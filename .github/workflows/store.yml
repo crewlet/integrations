@@ -1,0 +1,56 @@
+name: store
+
+on:
+  pull_request:
+    paths: ["store/**", ".github/workflows/store.yml"]
+  push:
+    branches: [main]
+    paths: ["store/**", ".github/workflows/store.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  # The engine that will read the list builds it. MAIN'S IMAGE, not a pinned
+  # one: no release carries this command yet.
+  ENGINE: ghcr.io/crewlet/crewlet:main
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: fetch and read every module listed
+        run: docker run --rm -v "$PWD/store:/store:ro" "$ENGINE" module store /store
+
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One at a time and none dropped midway: an engine refuses a list older
+    # than the one it has.
+    concurrency:
+      group: store
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: sign the list and publish it
+        env:
+          CREWLET_STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
+          CREWLET_REGISTRY_USER: ${{ github.actor }}
+          CREWLET_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          docker run --rm -v "$PWD/store:/store:ro"
+          -e CREWLET_STORE_SIGNING_KEY -e CREWLET_REGISTRY_USER -e CREWLET_REGISTRY_TOKEN
+          "$ENGINE" module store /store ghcr.io/crewlet/integrations/store

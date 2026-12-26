@@ -8,7 +8,7 @@ The apps [Crewlet](https://github.com/crewlet/crewlet) works with, as modules a 
 |---|---|
 | `sdk/` | What a module is built on, by us and by anyone else: the protocol, a Go library and a test kit |
 | `modules/` | The project's own modules, one folder each |
-| `store/` | The index the dashboard installs modules from |
+| [`store/`](store/README.md) | The list of modules the dashboard offers, and how one gets into it |
 
 ## What every module here is held to
 
