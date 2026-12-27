@@ -49,7 +49,7 @@ func monitorEntry(id int64) module.Target {
 }
 
 func hostEntry(name string) module.Target {
-	return module.Target{Kind: "host", Key: "datadog/host/" + name}
+	return module.Target{Kind: "host", Key: "datadog/host/" + module.KeySegment(name)}
 }
 
 // watched is the entry of what a monitor watches, which another part or another

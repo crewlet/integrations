@@ -165,15 +165,11 @@ func sameJSON(a, b string) bool {
 	return reflect.DeepEqual(one, other)
 }
 
-// withdraw deletes the webhooks that post to this address.
+// withdraw deletes the webhooks that are ours.
 //
 // ONE THAT POSTS SOMEWHERE ELSE IS LEFT: another deployment may have taken the name. A
-// person is told where it is the one this connection names. Without an address there is
-// nothing to tell ours by.
+// person is told where it is the one this connection names.
 func (dd api) withdraw(ctx context.Context, q module.WebhookQuestion, name string, older []string) error {
-	if q.Address == "" {
-		return nil
-	}
 	for _, one := range slices.Insert(older, 0, name) {
 		there, err := dd.hook(ctx, one)
 		switch {
@@ -181,13 +177,13 @@ func (dd api) withdraw(ctx context.Context, q module.WebhookQuestion, name strin
 			return refusedHook(q.Question, err)
 		case there == nil:
 			continue
-		case there.URL != q.Address && one == name:
+		case !there.ours(q.Address) && one == name:
 			return &module.Refused{
 				Said:   "The webhook " + one + " at Datadog posts to " + there.URL + " and not to this deployment, so Crewlet leaves it.",
 				Remedy: "Delete it at Datadog if nothing uses it, or disconnect without it",
 				URL:    "https://" + q.Company.Text("site.app") + "/integrations/webhooks",
 			}
-		case there.URL != q.Address:
+		case !there.ours(q.Address):
 			continue
 		}
 		if err := dd.call(ctx, http.MethodDelete, hookPath(one), nil, nil); err != nil && !gone(err) {
@@ -195,6 +191,15 @@ func (dd api) withdraw(ctx context.Context, q module.WebhookQuestion, name strin
 		}
 	}
 	return nil
+}
+
+// ours is whether the webhook posts to this deployment. One that has no address any more
+// knows its own by today's token.
+func (h hook) ours(address string) bool {
+	if address == "" {
+		return sameJSON(h.Headers, headers(withheld))
+	}
+	return h.URL == address
 }
 
 func refusedHook(q module.Question, err error) error {

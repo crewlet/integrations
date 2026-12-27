@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"net/http"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -147,12 +147,22 @@ func accounts(ctx context.Context, run *module.Run, q module.AccountsQuestion) (
 		}
 		return module.Account{
 			There: true, On: !account.Attributes.Disabled, ID: account.ID, Name: account.Attributes.Email,
-			// AN ACCOUNT WITH TWO ROLES HAS NO LEVEL OF OURS, and so the sync brings it back
-			// to the one it is to have.
-			Access:     module.Access{Level: strings.Join(account.roles(), " ")},
+			Access:     module.Access{Level: level(account.roles())},
 			Credential: standing(m, keys),
 		}, nil
 	}), nil
+}
+
+// level is the one role an account is to have. ONE WITH MORE HAS NO LEVEL OF OURS, and so
+// the sync brings it back to the one that was chosen.
+func level(roles []string) string {
+	switch len(roles) {
+	case 0:
+		return ""
+	case 1:
+		return roles[0]
+	}
+	return fmt.Sprintf("%s and %d more", roles[0], len(roles)-1)
 }
 
 // accountOf is the agent's account: the one the engine recorded, or the one at the
@@ -181,13 +191,13 @@ func standing(m module.Member, keys []key) string {
 	for _, k := range keys {
 		if m.Credential != nil && m.Credential.ID != "" {
 			if k.ID == m.Credential.ID {
-				return "good"
+				return module.Good
 			}
 		} else if k.Attributes.Name == keyName {
-			return "good"
+			return module.Good
 		}
 	}
-	return "gone"
+	return module.Gone
 }
 
 // role is one of the organization's.

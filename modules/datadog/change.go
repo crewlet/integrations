@@ -59,27 +59,10 @@ type changing struct {
 	q module.ChangeQuestion
 }
 
-// account is the id of the agent's account: the one a step before this one made, or the
-// one the engine recorded.
-func (c *changing) account() string {
-	for _, b := range slices.Backward(c.q.Before) {
-		if b.ID != "" {
-			return b.ID
-		}
-	}
-	if c.q.Agent.Account != nil {
-		return c.q.Agent.Account.ID
-	}
-	if c.q.Have != nil {
-		return c.q.Have.ID
-	}
-	return ""
-}
-
 // onAccount reads the account anew for do, which changes it. One that is gone is said to
 // be, and the engine makes another.
 func (c *changing) onAccount(ctx context.Context, do func(context.Context, user) (module.ChangeAnswer, error)) (module.ChangeAnswer, error) {
-	id := c.account()
+	id := c.q.AccountID()
 	if id == "" {
 		return module.ChangeAnswer{}, errors.New("the agent has no account to change")
 	}
@@ -224,7 +207,7 @@ func (c *changing) disable(ctx context.Context, account user) (module.ChangeAnsw
 // ONE THAT WAS NOT KEPT IS DELETED: Datadog shows a key once, so nobody could ever use
 // it or know of it.
 func (c *changing) mint(ctx context.Context) (module.ChangeAnswer, error) {
-	account := c.account()
+	account := c.q.AccountID()
 	if account == "" {
 		return module.ChangeAnswer{}, errors.New("the agent has no account to make a key for")
 	}
@@ -258,7 +241,7 @@ func (c *changing) retire(ctx context.Context) (module.ChangeAnswer, error) {
 	for _, b := range c.q.Before {
 		keep = cmp.Or(b.Made, keep)
 	}
-	keys, err := c.keys(ctx, c.account())
+	keys, err := c.keys(ctx, c.q.AccountID())
 	if err != nil {
 		return module.ChangeAnswer{}, c.refused(err, keysPermission)
 	}
@@ -269,7 +252,7 @@ func (c *changing) retire(ctx context.Context) (module.ChangeAnswer, error) {
 		if k.ID == keep || k.Attributes.Name != keyName {
 			continue
 		}
-		if err := c.deleteKey(ctx, c.account(), k.ID); err != nil {
+		if err := c.deleteKey(ctx, c.q.AccountID(), k.ID); err != nil {
 			return module.ChangeAnswer{}, c.refused(err, keysPermission)
 		}
 	}
@@ -278,7 +261,7 @@ func (c *changing) retire(ctx context.Context) (module.ChangeAnswer, error) {
 
 // revoke deletes every key of the account, a person's too: they would work again with it.
 func (c *changing) revoke(ctx context.Context) (module.ChangeAnswer, error) {
-	account := c.account()
+	account := c.q.AccountID()
 	if account == "" {
 		return module.ChangeAnswer{}, errors.New("the agent has no account whose keys to delete")
 	}
