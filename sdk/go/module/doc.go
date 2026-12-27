@@ -1,0 +1,49 @@
+// Package module is what the program of a Crewlet module is built on.
+//
+// A module brings a program for what its definition can't say. The engine starts it for
+// one question, such as an agent's call of a tool, does for it what it asks for
+// meanwhile, and reads its answer. The program has a handler for each question that the
+// definition hands it with `by: program`:
+//
+//	func main() {
+//		module.Serve(module.Program{
+//			Company: company,
+//			Tools:   map[string]module.Tool{"find_person": findPerson},
+//		})
+//	}
+//
+//	func findPerson(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
+//		var args struct {
+//			Name string `json:"name"`
+//		}
+//		if err := json.Unmarshal(q.Args, &args); err != nil {
+//			return nil, err
+//		}
+//		return tracker.New(run.HTTP("company")).People(ctx, args.Name)
+//	}
+//
+// # What a program can reach
+//
+// It is a WebAssembly command for WASI preview 1, which Go builds by itself:
+//
+//	GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o module.wasm .
+//
+// It has no socket, no file and no variable. [Run.HTTP] is its one way out: the engine
+// sends its requests to the definition's hosts, and signs them. NO PROGRAM IS GIVEN A
+// SECRET. In a question one reads true, and in a vendor's answer "[withheld]".
+//
+// It has 64 MiB of memory, and ten seconds of its own for one question. The time it
+// waits for the engine is not counted. The time it sleeps is.
+//
+// # What a handler returns
+//
+//   - An answer, whose words are shown to people as the app's own.
+//   - A [*Refused] as its error, where a person has to do something first.
+//   - Any other error, which is a fault. The engine says that the module's program
+//     failed, and shows the error's text beside that.
+//
+// Its context ends a little before the engine waits no longer. It answers with what it
+// has by then, or says what took so long.
+//
+// Package moduletest plays the engine for a program's own tests.
+package module
