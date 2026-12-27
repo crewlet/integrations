@@ -275,7 +275,8 @@ func (p *party) asked(name string, given module.Values) bool {
 }
 
 // value is what a name of the party's holds, by what was answered and kept. It is nil
-// where that is nothing.
+// where that is nothing. A choice's answer may stand for more, which is named after it, and
+// an address has its host there (`url.host`), with the port where it has one.
 func (p *party) value(named string, given module.Values) (any, error) {
 	name, further, isFurther := strings.Cut(named, ".")
 	s, is := p.Settings[name]
@@ -294,6 +295,12 @@ func (p *party) value(named string, given module.Values) (any, error) {
 		return v == true || v == "true", nil
 	case v == "", s.Kind == "list" && len(module.Values{"": v}.List("")) == 0:
 		return nil, nil
+	case s.Kind == "url" && further == "host":
+		u, err := url.Parse(fmt.Sprint(v))
+		if err != nil {
+			return nil, fmt.Errorf("%s is %v, which is no address", name, v)
+		}
+		return strings.ToLower(u.Host), nil
 	case s.Kind != "choice":
 		return v, nil
 	}
