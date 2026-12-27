@@ -36,3 +36,12 @@ jobs:
     changes: "https://shelf.example.com/{owner}/{name}/proposals/{number}"
     shown: "{repository}!{number}"
     under: ["{company.org}"]
+    files: true
+
+atlas:
+  parts:
+    repositories:
+      by: program
+      label: Repositories
+      needs: Read repositories
+      holds: [{kind: repository}]

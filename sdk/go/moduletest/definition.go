@@ -28,6 +28,7 @@ type definition struct {
 	Program *struct {
 		Protocol int
 		Reads    []reading
+		LooksAs  string `yaml:"looks_as"` // "agents", or nothing for the company
 	}
 	Company party
 	Agent   party

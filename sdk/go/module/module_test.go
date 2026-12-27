@@ -103,6 +103,7 @@ func TestHowAHandlerFails(t *testing.T) {
 		"another error":           {refuses("not told", errors.New("no such project")), asked, `{"failed":"no such project"}`},
 		"no such tool":            {module.Program{}, `{"do":"tool","tool":"find"}`, `{"failed":"the program has no tool \"find\""}`},
 		"no handler":              {module.Program{}, `{"do":"company"}`, `{"failed":"the program has no answer to \"company\""}`},
+		"no handler for a file":   {module.Program{}, `{"do":"code_file"}`, `{"failed":"the program has no answer to \"code_file\""}`},
 		"no such question":        {refuses("", nil), `{"do":"dance"}`, `{"failed":"the program has no answer to \"dance\""}`},
 		"a question in another shape": {refuses("", nil), `{"do":"tool","tool":7}`,
 			`{"failed":"reading the question: json: cannot unmarshal number into Go struct field ToolQuestion.tool of type string"}`},

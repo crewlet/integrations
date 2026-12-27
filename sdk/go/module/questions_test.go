@@ -207,21 +207,27 @@ func TestChecksAndTheAtlas(t *testing.T) {
 			},
 		}},
 		Atlas: map[string]module.AtlasPart{
-			"zones": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+			"zones": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 				if q.Part != "zones" {
 					t.Errorf("the handler has %+v", q)
 				}
-				return []module.Entry{entry}, nil
+				return module.AtlasAnswer{Entries: []module.Entry{entry}}, nil
 			},
-			"none": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) { return nil, nil },
-			"many": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return nil, fmt.Errorf("listing: %w", module.TooMany(5000))
+			"none": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{}, nil
 			},
-			"broken": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return []module.Entry{entry}, errors.New("page 2 is missing")
+			"less": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
+				of := module.Target{Kind: "repository", Key: "github.com/" + q.Agents[0].Handle + "/" + q.Agents[1].Handle}
+				return module.AtlasAnswer{Unread: []module.Target{of}, More: true}, nil
 			},
-			"refused": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return nil, &module.Refused{Said: "It may not."}
+			"many": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{More: true}, fmt.Errorf("listing: %w", module.TooMany(5000))
+			},
+			"broken": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{Entries: []module.Entry{entry}}, errors.New("page 2 is missing")
+			},
+			"refused": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{}, &module.Refused{Said: "It may not."}
 			},
 		},
 	}
@@ -233,6 +239,8 @@ func TestChecksAndTheAtlas(t *testing.T) {
 		`{"do":"check_holds","check":"test"}`:              `{"failed":"the program can't say whether the check \"test\" may be made"}`,
 		`{"do":"atlas","part":"zones"}`: `{"answer":{"entries":[{"at":"zones[0]","kind":"domain","key":"example.com","named":true,"says":{"name":"Ours"},` +
 			`"relates":[{"as":"served_by","to":{"kind":"vendor_account"}}]}]}}`,
+		`{"do":"atlas","part":"less","agents":[{"handle":"ada","name":"Ada","settings":{}},{"handle":"bo","name":"Bo","settings":{}}]}`: `{"answer":` +
+			`{"entries":[],"unread":[{"kind":"repository","key":"github.com/ada/bo"}],"more":true}}`,
 		`{"do":"atlas","part":"none"}`:    `{"answer":{"entries":[]}}`,
 		`{"do":"atlas","part":"many"}`:    `{"answer":{"over":5000}}`,
 		`{"do":"atlas","part":"broken"}`:  `{"failed":"page 2 is missing"}`,
