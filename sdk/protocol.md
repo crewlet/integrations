@@ -99,9 +99,12 @@ program:
   reads:
     - {post: "https://api.example.com/v1/*/search"}
     - {post: https://api.example.com/graphql, when: {json.operationName: [People, Teams]}}
+    - {put: https://api.example.com/v1/domains/crewlet-check.invalid, body: "{}"}
 ```
 
-A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing.
+A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
+
+The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
@@ -466,7 +469,7 @@ Each can also have a `name`, a `purpose`, an `environment` and an `importance`. 
 
 A key of your own, and the name of a pipeline, is made of letters, digits and `. _ ~ : + -`. It has up to 128 characters between two slashes and 512 in all, and none of its parts begins with a dot. In a name of the vendor's, write every byte but letters, digits and `. _ + -` as `~` and its two hex digits, so that no two names have one key: `eu west` is `eu~20west`.
 
-**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it.
+**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says: `Example Team` is `example-team` there. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it.
 
 | Fact | Its values |
 |---|---|

@@ -18,6 +18,7 @@ program:
     - {post: https://api.tracker.example.com/graphql, when: {json.operationName: [People, Issues]}}
     - {post: "https://{company.workspace}.tracker.example.com/v1/*/search"}
     - {put: https://api.tracker.example.com/v1/preview, when: {query.dry_run: "true", form.mode: plan}}
+    - {delete: https://api.tracker.example.com/v1/issues/0, body: "{}"}
 
 company:
   settings:

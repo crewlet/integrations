@@ -47,6 +47,10 @@ It uses the tools of Datadog's MCP server, with its own key. An admin has to tur
 
 An agent can also wait for a monitor, with the check **The state of one of the organization's monitors**.
 
+## Pages at Datadog
+
+Ask Crewlet can send a person to your organization's own Datadog, in the region you chose: its monitors and the form for a new one, its API and application keys, its users and roles, and its webhooks.
+
 ## The atlas
 
 Once an hour, unless you set another interval, Crewlet reads what Datadog watches:

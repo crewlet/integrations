@@ -350,9 +350,9 @@ func TestADefinitionAndItsProgram(t *testing.T) {
 		"another does a tool":  {does(nil), "    by: program\n    writes: true\n", "    get: https://api.tracker.example.com/\n", "the program has Tools[\"change\"], and tools.change is not by: program"},
 		"no program":           {does(nil), "\nprogram:", "\nprogramme:", "it has no program"},
 		"a later protocol":     {does(nil), "protocol: 1", "protocol: 2", "program.protocol is 2, and this kit plays 1"},
-		"a brace too many":     {does(nil), "Bearer {jwt}", "Bearer {jwt}}", `line 80: "Bearer {jwt}}" closes a brace it did not open`},
-		"a brace too few":      {does(nil), "Bearer {jwt}", "Bearer {jwt", `line 80: "Bearer {jwt" has a brace that holds no place`},
-		"no path":              {does(nil), "header.X-Reason", "header.", `line 95: "header." is no path: it names no header`},
+		"a brace too many":     {does(nil), "Bearer {jwt}", "Bearer {jwt}}", `line 81: "Bearer {jwt}}" closes a brace it did not open`},
+		"a brace too few":      {does(nil), "Bearer {jwt}", "Bearer {jwt", `line 81: "Bearer {jwt" has a brace that holds no place`},
+		"no path":              {does(nil), "header.X-Reason", "header.", `line 96: "header." is no path: it names no header`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			at := definedAs(t, c.old, c.now)
