@@ -65,7 +65,7 @@ Crewlet reads GitLab for what your company says about its code: tasks that wait 
 - **An approval counts for the commit it was given on.** GitLab keeps an approval when somebody pushes again, unless the project takes it back. Crewlet passes over one that is older than the newest commit.
 - **Checks.** The pipeline as a whole is the check `pipeline`, and each of its jobs is one by its name. A status that an agent sets counts for nothing, not even over a job that failed.
 - **A merge is the agent's own**, at the commit that was approved. The agent needs a role that may merge into the branch. GitLab's own rules hold as well, such as approvals and checks by other services.
-- **A project outside your group** is not among your company's code yet, though an agent can work in it.
+- **A project outside your group** is your company's code where the connection's settings name it.
 
 ## The atlas
 
