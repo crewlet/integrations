@@ -29,7 +29,10 @@ type Entry struct {
 	At string `json:"at,omitempty"`
 
 	Kind string `json:"kind"`
-	Key  string `json:"key"`
+
+	// Key is which one. A vendor_account without one is the account that the connection is
+	// to, whose key the engine makes of the settings. One with a key is another account.
+	Key string `json:"key,omitempty"`
 
 	// Named says that the vendor doesn't hold the thing itself and only tells something
 	// of it, so this is no claim that it exists.
@@ -48,10 +51,10 @@ type Relation struct {
 	To Target `json:"to"`
 }
 
-// Target is the entry that a line goes to.
+// Target is the entry that a line goes to, whose key is as [Entry.Key] is.
 type Target struct {
 	Kind string `json:"kind"`
-	Key  string `json:"key"`
+	Key  string `json:"key,omitempty"`
 }
 
 // TooMany is the error of a part that has more than the program reads: TooMany(5000) says

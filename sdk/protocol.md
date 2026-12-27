@@ -431,7 +431,7 @@ One part of what the company has at the vendor, for its atlas, the map of what i
 | Key | What it holds |
 |---|---|
 | `at` | Where the vendor's answer has it, for whoever asks why something is not on the atlas |
-| `kind`, `key` | What it is, and which one |
+| `kind`, `key` | What it is, and which one. A `vendor_account` without a `key` is the account that this connection is to |
 | `named` | `true` where the vendor does not hold the thing itself and only tells something of it. Any other entry says that the thing exists |
 | `says` | Its facts, each a text: a number in digits, a time as `2026-12-27T06:00:00Z` |
 | `relates` | Its lines to other entries |
@@ -444,7 +444,7 @@ These are the kinds. "Your own" is a key that begins with your vendor, which is 
 
 | `kind` | What it is | `key` | Facts |
 |---|---|---|---|
-| `vendor_account` | The company's account at the vendor | Your vendor, alone or with the account: `tracker/acme` | `account_ref`, `account_name`, `site`, `inbound_url`*, `region`*, `capability`* |
+| `vendor_account` | An account of the company's at the vendor | None for the one that this connection is to. For another, your vendor and the account: `tracker/acme` | `account_ref`, `account_name`, `site`, `inbound_url`*, `region`*, `capability`* |
 | `domain` | A zone that the company holds | `example.com` | |
 | `hostname` | One name, or all below one | `api.example.com`, `*.example.com` | `url`* |
 | `endpoint` | An address on which something answers | `https://api.example.com/v1` | |
@@ -463,7 +463,7 @@ Each can also have a `name`, a `purpose`, an `environment` and an `importance`. 
 
 A key of your own, and the name of a pipeline, is made of letters, digits and `. _ ~ : + -`. It has up to 128 characters between two slashes and 512 in all, and none of its parts begins with a dot. In a name of the vendor's, write every byte but letters, digits and `. _ + -` as `~` and its two hex digits, so that no two names have one key: `eu west` is `eu~20west`.
 
-The engine has an entry for the account that this connection is to, so name that one by the same key: your vendor, a slash and what `atlas.account` in the definition makes of the settings. Where that is nothing, it is the connection's name, unless the module has the same, and then your vendor alone.
+**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says.
 
 | Fact | Its values |
 |---|---|

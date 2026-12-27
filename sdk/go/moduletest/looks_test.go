@@ -213,6 +213,7 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 
 		"no kind":               {"servers", module.Entry{Kind: "server", Key: "rack/1"}, `entries[0]: the atlas has no kind "server"`},
 		"no key":                {"servers", module.Entry{At: "hosts[7]", Kind: "host", Key: "h-1"}, `hosts[7]: "h-1" is no key of a host, which is ` + ownKey},
+		"none at all":           {"servers", module.Entry{Kind: "host"}, `entries[0]: "" is no key of a host, which is ` + ownKey},
 		"a key with a space":    {"servers", module.Entry{Kind: "host", Key: "rack/h 1"}, `entries[0]: "rack/h 1" is no key of a host, which is ` + ownKey},
 		"another vendor's":      {"servers", module.Entry{Kind: "host", Key: "desk/h-1"}, "entries[0]: the host desk/h-1 is another vendor's: a key of this one's begins with rack/"},
 		"the engine's own":      {"servers", module.Entry{Kind: "host", Key: "ssh/h-1"}, "entries[0]: the engine itself tells of the host ssh/h-1"},
@@ -253,6 +254,37 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 				t.Errorf("it says\n%v\nwant\n%s", err, c.want)
 			}
 		})
+	}
+}
+
+// THE ACCOUNT THAT THE CONNECTION IS TO needs no key from the program, and a test sees the
+// one that the engine makes of the settings. One with a key is another account.
+func TestTheConnectionsOwnAccount(t *testing.T) {
+	const named = "  account: \"{company.site}\"\n"
+	for name, c := range map[string]struct{ atlas, site, own, other string }{
+		"named by a setting":          {named, " acme ", "rack/acme", "rack/other"},
+		"a setting nobody answered":   {named, "", "rack", "rack/other"},
+		"one that stands among words": {"  account: \"{company.site}-eu\"\n", "", "rack", "rack/other"},
+		"named by nothing":            {"", "acme", "rack", "rack/other"},
+		"the vendor by another word":  {"  vendor: google\n" + named, "acme", "google/acme", "google/other"},
+	} {
+		p := idle()
+		p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+			at := func(key string) []module.Relation {
+				return []module.Relation{{As: "monitored_by", To: module.Target{Kind: "vendor_account", Key: key}}}
+			}
+			return []module.Entry{{Kind: "vendor_account"}, {Kind: "host", Key: "addr/10.0.0.7", Relates: at("")}, {Kind: "host", Key: "addr/10.0.0.8", Relates: at(c.other)}}, nil
+		}}
+		engine := moduletest.New(t, definedFrom(t, rack, named, c.atlas), p, http.HandlerFunc(nobody))
+		engine.Given = module.Values{"key": "company-key", "site": c.site}
+		got, err := engine.Atlas("servers")
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if keys := []string{got[0].Key, got[1].Relates[0].To.Key, got[2].Relates[0].To.Key}; !slices.Equal(keys, []string{c.own, c.own, c.other}) {
+			t.Errorf("%s: the accounts are %q, want %q twice and then %q", name, keys, c.own, c.other)
+		}
 	}
 }
 
