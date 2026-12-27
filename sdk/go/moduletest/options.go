@@ -9,12 +9,13 @@ import (
 )
 
 // Options asks what an agent can be given now, as the engine does before it gives an
-// agent anything and when a person opens the form. Where the program looks as the agents and
-// one that is on can't sign in, others than those it lists can be named too.
+// agent anything and when a person opens the form. Which accounts the company can limit
+// (`spend`) is asked with it. Where the program looks as the agents and one that is on can't
+// sign in, others than those it lists can be named too.
 func (e *Engine) Options() (module.OptionsAnswer, error) {
 	e.t.Helper()
 	if !e.def.offers() {
-		return module.OptionsAnswer{}, errors.New("agent.access leaves the program nothing to offer, so the engine does not ask")
+		return module.OptionsAnswer{}, errors.New("agent.access leaves the program nothing to offer, and there is no spend, so the engine does not ask")
 	}
 	asks := map[string]any{}
 	r, every, err := e.looksAs("options", time.Minute, asks)
@@ -44,7 +45,7 @@ func (e *Engine) Options() (module.OptionsAnswer, error) {
 // person reads.
 func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 	a := &e.def.Agent.Access
-	if most := max(len(o.Levels), len(o.Grants), len(o.GrantScope)); most > maxOf {
+	if most := max(len(o.Levels), len(o.Grants), len(o.GrantScope), len(o.Spend)); most > maxOf {
 		return fmt.Errorf("it offers %d of one thing, and the most is %d", most, maxOf)
 	}
 	levels := map[string]bool{}
@@ -104,7 +105,7 @@ func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 		}
 	}
 	o.Where, o.VendorAccount = e.link(o.Where), e.shown(o.VendorAccount, maxFact)
-	return nil
+	return e.takesAccounts(o.Spend)
 }
 
 // offers holds what is offered to being there once, by a name.

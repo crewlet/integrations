@@ -32,7 +32,8 @@ type Program struct {
 	Accounts func(ctx context.Context, run *Run, q AccountsQuestion) (AccountsAnswer, error)
 
 	// Options says what an agent can be given now, where `agent.access` has a scope,
-	// grants, or levels that the program gives or lists.
+	// grants, or levels that the program gives or lists, and which ad accounts the company
+	// can set limits for, where the definition has `spend`.
 	Options func(ctx context.Context, run *Run, q OptionsQuestion) (OptionsAnswer, error)
 
 	// Change makes one step of a change to an agent's account, for `agent.access`.

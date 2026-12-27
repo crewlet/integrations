@@ -5,7 +5,7 @@ name: shop
 version: 2.0.0
 title: Acme Shop
 summary: Apps, and what their customers say.
-category: marketing
+category: advertising
 hosts: [api.shop.example.com]
 
 program:
@@ -24,7 +24,11 @@ agent:
       - {value: operate, label: Operate, note: Works on them too.}
       - {value: manage, label: Manage, note: Runs the account.}
   settings:
-    token: {kind: secret, label: Token, optional: true}
+    token: {kind: secret, label: Token}
+  check:
+    get: https://api.shop.example.com/v1/me
+    account: {id: id, name: name}
+    level: role
 
 auth:
   key:
@@ -35,6 +39,14 @@ auth:
 answers:
   says: ["errors[0].detail", error]
   gone: {when: {error: no_such_review}}
+
+spend:
+  account:
+    label: Advert account
+    hint: The number after act_ in the address of the page with your adverts.
+    example: act_1234567890
+    shape: {pattern: "act_[0-9]{1,18}", says: act_ and digits}
+  note: Acme Shop can spend more than a daily budget on a single day.
 
 tools:
   look:
@@ -55,6 +67,7 @@ tools:
     from: operate
   buy:
     about: Buy an advert.
+    args: {campaign: {about: Which campaign to add it to., optional: true}}
     by: program
     asks: {for: spend}
     from: manage

@@ -48,6 +48,7 @@ type definition struct {
 		Parts   map[string]*atlasPart
 	}
 	Tools map[string]*tool
+	Spend *spends
 	Jobs  jobs
 }
 
@@ -71,6 +72,10 @@ func readDefinition(file []byte) (*definition, error) {
 			return nil, fmt.Errorf("tools.%s says nothing", name)
 		case t.Asks != nil && slices.Index(classes, t.Asks.For) < 1: // nobody is asked for the first of them
 			return nil, fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
+		case t.Asks != nil && t.Asks.For == module.ClassSpend && t.By != byProgram:
+			return nil, fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
+		case t.Asks != nil && t.Asks.For == module.ClassSpend && d.Spend == nil:
+			return nil, fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
 		case t.From != "" && !slices.Contains(d.Agent.Access.Levels.all, t.From):
 			return nil, fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
 		}
@@ -101,10 +106,11 @@ func (d *definition) looks() bool {
 	return d.Agent.Access.By == byProgram || d.Agent.Check.By == byProgram
 }
 
-// offers is whether the program says what an agent can be given.
+// offers is whether the program says what an agent can be given, or which accounts the
+// company can limit.
 func (d *definition) offers() bool {
 	a := &d.Agent.Access
-	return a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
+	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
 }
 
 // party is what a definition asks and keeps of the company, or of an agent.

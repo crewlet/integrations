@@ -23,6 +23,10 @@ type OptionsAnswer struct {
 	Grants     []GrantOffer `json:"grants,omitempty"`
 	GrantScope []string     `json:"grant_scope,omitempty"`
 
+	// Spend are the ad accounts that the company can set limits for ([Money]), where the
+	// definition has `spend`. A person types one that is not among them.
+	Spend []SpendAccount `json:"spend,omitempty"`
+
 	// Where is the page at the vendor on which a person acts, and VendorAccount what the
 	// company is called there.
 	Where         string `json:"where,omitempty"`
@@ -89,4 +93,15 @@ type GrantOffer struct {
 
 	// AtMostHours is the longest it may be given for, and 0 for as long as is wanted.
 	AtMostHours int `json:"at_most_hours,omitempty"`
+}
+
+// SpendAccount is one ad account.
+type SpendAccount struct {
+	// ID is the vendor's, as a plan has it ([PlanAccount.ID]).
+	ID string `json:"id"`
+
+	// Name is what people call it, and Currency its own, as three capital letters. Without
+	// one a person says which it is.
+	Name     string `json:"name,omitempty"`
+	Currency string `json:"currency,omitempty"`
 }
