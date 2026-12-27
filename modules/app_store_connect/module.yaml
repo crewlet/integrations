@@ -1,0 +1,174 @@
+# App Store Connect, for the apps a company has there. Each agent signs its calls with a
+# team key of its own, which a person makes: Apple lets nobody else make one. A key reaches
+# every app of its team, so the program holds each call to the agent's apps, and says which
+# changes an administrator allows first.
+format: 1
+name: app_store_connect
+version: 0.1.0
+title: App Store Connect
+summary: Each agent works on its own apps with its own team key, and an administrator allows what customers will see.
+category: mobile
+hosts: [api.appstoreconnect.apple.com]
+
+program:
+  protocol: 1
+  looks_as: agents
+
+company:
+  steps:
+    - "The Account Holder requests access to the API once, under [Users and Access > Integrations](https://appstoreconnect.apple.com/access/integrations/api)."
+    - "Connect, then turn agents on under **Agents**. Each one's key is made at Apple then, and the first proves the team."
+  settings:
+    issuer_id:
+      kind: text
+      label: Issuer ID
+      hint: "Above the team keys on [Users and Access > Integrations](https://appstoreconnect.apple.com/access/integrations/api)."
+      example: 57246542-96fe-1a63-e053-0824d011072a
+      shape: {pattern: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", says: "an ID such as 57246542-96fe-1a63-e053-0824d011072a"}
+    vendor_number:
+      kind: text
+      label: Vendor number
+      hint: "Only for agents that read sales. Its digits stand on **Payments and Financial Reports**."
+      optional: true
+      shape: {pattern: "[0-9]{1,20}", says: digits alone}
+
+agent:
+  access:
+    levels:
+      - value: read
+        label: Read
+        note: "Reads apps, listings, reviews, TestFlight and reports. Its key has the role Marketing, or Sales to read sales."
+      - value: operate
+        label: Operate
+        note: "Also edits drafts and internal testing, and asks before customers or external testers see a change. App Manager, or Customer Support for reviews."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "Also asks to manage users, certificates, devices and profiles, and to delete for good. App Manager."
+        administers: true
+    scope:
+      label: Apps
+      one: app
+      shape: {pattern: "[0-9]{1,20}", says: "an app's Apple ID, which is digits alone"}
+      required: true
+    changes:
+      level: ["Make a key with the role that {level} names, and give it to {agent}"]
+  leaves: "Its key stays good at Apple. Revoke it there: Users and Access, Integrations, Team Keys."
+  steps:
+    - "As the Account Holder or an Admin, open [Users and Access > Integrations > Team Keys](https://appstoreconnect.apple.com/access/integrations/api) and press **Generate API Key**, or **+**."
+    - "Name it **crewlet-{agent.handle}**. Under **Access**, choose the role that {agent.level} names, and never **Admin**. Press **Generate**."
+    - "On its row, press **Download API Key**. Apple offers the file once."
+  settings:
+    key:
+      kind: secret
+      label: Key
+      hint: "Choose the file **AuthKey_….p8**, or paste all of it."
+    key_id:
+      kind: text
+      label: Key ID
+      hint: "Ten letters and digits, in the file's name and on the key's row."
+      shape: {pattern: "[A-Z0-9]{10}", says: ten capital letters and digits}
+    team_resources:
+      kind: toggle
+      label: What no app owns
+      hint: "Let it work on users, beta testers, devices, certificates and reports, which are the whole team's."
+  check: {by: program}
+
+pages:
+  home: {label: App Store Connect, url: "https://appstoreconnect.apple.com/", paths: true}
+  team_keys: {label: [Users and Access, Integrations, Team Keys], url: "https://appstoreconnect.apple.com/access/integrations/api"}
+  users: {label: [Users and Access], url: "https://appstoreconnect.apple.com/access/users"}
+
+auth:
+  # A token says which request it is for, so one that reaches a log repeats that one alone.
+  agent:
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt:
+      algorithm: ES256
+      key: "{agent.key}"
+      key_id: "{agent.key_id}"
+      issuer: "{company.issuer_id}"
+      audience: appstoreconnect-v1
+      lasts: 10m
+      request: {claim: scope, without: [limit, cursor, sort]}
+
+answers:
+  says: ["errors[0].detail", "errors[0].title"]
+
+tools:
+  operations:
+    about: >-
+      Find an operation of the App Store Connect API: its ID, what it takes, whether a call is made at once or
+      asks an administrator, and which roles a key needs for it. Start here: read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or path, such as appStoreVersionLocalizations or betaGroups create.", optional: true}
+      kind: {about: What it does. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  read:
+    about: >-
+      Make any read of the App Store Connect API on your apps. You get Apple's document without its links. Metrics and
+      logs come as Apple's own JSON, codes as CSV, and a sales report as text with your apps' rows. A long answer comes
+      in parts: ask for fewer with limit and fields[...], or go on with from.
+    args:
+      operation: {about: "The operation's ID, such as apps_appStoreVersions_getToManyRelated."}
+      id: {about: "What stands for {id} in its path.", optional: true}
+      query: {about: "Its parameters as Apple names them, each as name=value: filter[platform]=IOS, include=build, limit=20, cursor=…", kind: list, optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  change:
+    about: >-
+      Change something of your apps. What nobody outside the team sees is made at once: a draft's text, a draft page or
+      event, internal TestFlight. What customers or external testers see is put to an administrator first: a submission,
+      a release, a price, live text or media, external TestFlight.
+    args:
+      operation: {about: "The operation's ID, such as appStoreVersionLocalizations_updateInstance."}
+      id: {about: "What stands for {id} in its path.", optional: true}
+      body: {about: "The JSON that Apple takes: {\"data\": {…}}, or for a delete under relationships the list of what it removes, {\"data\": [{\"type\": \"…\", \"id\": \"…\"}]}.", optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  administer:
+    about: >-
+      Ask an administrator for a change to the team's account, or for a delete that nobody can undo: users,
+      invitations, certificates, devices, bundle IDs, profiles, sandbox testers and webhooks.
+    args:
+      operation: {about: "The operation's ID, such as appStoreVersionLocalizations_updateInstance."}
+      id: {about: "What stands for {id} in its path.", optional: true}
+      body: {about: "The JSON that Apple takes: {\"data\": {…}}, or for a delete under relationships the list of what it removes, {\"data\": [{\"type\": \"…\", \"id\": \"…\"}]}.", optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}
+  reviews:
+    about: >-
+      Read the customer reviews of one of your apps, newest first: the rating, title, text, territory and date of
+      each, and the team's reply. The reviewer's name is left out.
+    args:
+      app: {about: The app's Apple ID.}
+      rating: {about: 1 to 5., kind: number, optional: true}
+      territory: {about: "A territory's code, such as USA.", optional: true}
+      replied: {about: "Only those with a published reply, or only those without.", kind: toggle, optional: true}
+      limit: {about: "How many, 1 to 200. 50 where you leave it out.", kind: number, optional: true}
+      cursor: {about: The next_cursor of the page before., optional: true}
+    by: program
+    writes: false
+  reply_to_reviews:
+    about: >-
+      Reply to 1 to 10 reviews of one of your apps. An administrator reads each reply beside its review, and allows all
+      or none. A reply takes the place of the one before it, and Apple publishes it within a day.
+    args:
+      app: {about: The app's Apple ID.}
+      replies: {about: "Each as the review's ID, a colon and the whole reply: 0000…: Thank you for writing.", kind: list}
+    by: program
+    from: operate
+    asks: {for: public}
+  sales:
+    about: >-
+      Read the units and the proceeds of your apps on one day in Pacific time, by territory, kind of product and
+      currency. It takes a key with the role Sales. Apple has a day by about 8 a.m. Pacific time the day after.
+    args:
+      date: {about: "The day, as 2026-01-31. Yesterday where you leave it out.", optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
