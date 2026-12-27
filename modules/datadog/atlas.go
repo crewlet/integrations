@@ -39,10 +39,8 @@ func (l listing) unread(ctx context.Context, run *module.Run, q module.Question,
 	return &module.Refused{Said: "The keys may not read the organization's " + l.name + no.reason(), Remedy: "Give the user behind the application key a role with the permission " + l.needs, URL: page(q, "roles")}
 }
 
-// account is the entry of the organization, which the engine keys by its region.
-func account(q module.Question) module.Target {
-	return module.Target{Kind: "vendor_account", Key: "datadog/" + q.Company.Text("site")}
-}
+// account is the entry of the organization, whose key the engine makes of the region.
+var account = module.Target{Kind: "vendor_account"}
 
 func monitorEntry(id int64) module.Target {
 	return module.Target{Kind: "monitor", Key: "datadog/monitor/" + strconv.FormatInt(id, 10)}
@@ -74,8 +72,7 @@ func organization(ctx context.Context, run *module.Run, q module.AtlasQuestion) 
 	if err != nil {
 		return nil, err
 	}
-	at := account(q.Question)
-	return []module.Entry{{At: "org", Kind: at.Kind, Key: at.Key, Says: says(map[string]string{"account_name": of.Name, "account_ref": of.ID})}}, nil
+	return []module.Entry{{At: "org", Kind: account.Kind, Says: says(map[string]string{"account_name": of.Name, "account_ref": of.ID})}}, nil
 }
 
 // monitor is one monitor, WITHOUT ITS QUERY AND ITS MESSAGE, which people write anything
@@ -129,7 +126,7 @@ func monitors(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]m
 			at, entry := "monitors["+strconv.FormatInt(m.ID, 10)+"]", monitorEntry(m.ID)
 			out = append(out, module.Entry{At: at, Kind: entry.Kind, Key: entry.Key,
 				Says:    says(map[string]string{"name": m.Name, "monitor_state": m.state(), "state_since": m.since()}),
-				Relates: []module.Relation{{As: "belongs_to", To: account(q.Question)}}})
+				Relates: []module.Relation{{As: "belongs_to", To: account}}})
 			for i, tag := range m.Tags {
 				tagged := at + ".tags[" + strconv.Itoa(i) + "]"
 				switch key, value, _ := strings.Cut(tag, ":"); {
@@ -174,7 +171,7 @@ func services(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]m
 		for _, d := range body.Data {
 			schema := d.Attributes.Schema
 			entry := module.Entry{At: "services[" + schema.Service + "]", Kind: "service", Key: schema.Service,
-				Relates: []module.Relation{{As: "monitored_by", To: account(q.Question)}}}
+				Relates: []module.Relation{{As: "monitored_by", To: account}}}
 			for _, l := range schema.Links {
 				if repo := repository(l.URL); l.Type == "repo" && repo != "" {
 					entry.Relates = append(entry.Relates, module.Relation{As: "built_from", To: module.Target{Kind: "repository", Key: repo}})
@@ -208,7 +205,7 @@ func hosts(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]modu
 			entry := hostEntry(h.Name)
 			out = append(out, module.Entry{At: "hosts[" + h.Name + "]", Kind: entry.Kind, Key: entry.Key,
 				Says:    says(map[string]string{"name": h.Name, "environment": environment(h.Tags)}),
-				Relates: []module.Relation{{As: "monitored_by", To: account(q.Question)}}})
+				Relates: []module.Relation{{As: "monitored_by", To: account}}})
 		}
 		return len(body.Hosts), nil
 	})
