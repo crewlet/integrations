@@ -8,7 +8,7 @@ What the program of a Crewlet module is built on, by us and by anyone else.
 | [`go/module`](go/module) | The library a program in Go is built on |
 | [`go/moduletest`](go/moduletest) | Plays the engine in a program's own tests |
 
-Most of a module is its definition, `module.yaml`, and one that needs nothing else brings no program. A program is for what the definition can't say, such as a tool that takes several requests, each resting on the last. It also plans the calls that an administrator has to allow, and the engine makes them. The format is being built in [crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722), so all of this can still change.
+Most of a module is its definition, `module.yaml`, and one that needs nothing else brings no program. A program is for what the definition can't say, such as a tool that takes several requests, each resting on the last. It also plans the calls that an administrator has to allow, and the engine makes them. Where the app has the company's code, it says how a pull request stands, and merges it. The format is being built in [crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722), so all of this can still change.
 
 ## In Go
 

@@ -161,7 +161,7 @@ func TestWhatIsGivenHasToBeWhole(t *testing.T) {
 			`the engine asks nothing yet: teams is "B", and has to be lower-case letters`},
 		"an agent has no token":  {func(e *moduletest.Engine) { delete(e.Agents["ada"].Given, "token") }, "the engine does not turn ada on: token has no answer"},
 		"there is no such agent": {func(e *moduletest.Engine) { delete(e.Agents, "ada") }, `there is no agent "ada"`},
-		"an agent is turned off": {func(e *moduletest.Engine) { e.Agents["ada"].Off = true }, "the connection is turned off for ada, who has none of its tools"},
+		"an agent is turned off": {func(e *moduletest.Engine) { e.Agents["ada"].Off = true }, "the connection is turned off for ada, so nothing is done there as this agent"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			engine := plays(t, does(func(context.Context, *module.Run) (string, error) { return "", nil }), nobody)

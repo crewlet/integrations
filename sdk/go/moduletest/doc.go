@@ -70,6 +70,16 @@
 //
 // Nobody is asked here, so what an administrator would read is in the plan alone.
 //
+// # The company's code
+//
+// [Engine.CodeChange], [Engine.CodeMerge] and the four beside them ask what the engine asks
+// where the definition has `jobs.code_host`, each as one agent:
+//
+//	got, err := engine.CodeChange("ada", module.CodeChangeQuestion{Repository: "acme/web", Number: 42, Reviews: true})
+//	if err != nil || !slices.Contains(got.Approved, "cyd") {
+//		t.Errorf("the change stands like this: %+v, %v", got, err)
+//	}
+//
 // # Time
 //
 // The time a program is told is the test's. In a bubble of [testing/synctest] a sleep of

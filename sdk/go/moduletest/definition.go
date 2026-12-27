@@ -44,6 +44,7 @@ type definition struct {
 		Parts   map[string]*atlasPart
 	}
 	Tools map[string]*tool
+	Jobs  jobs
 }
 
 // byProgram is what a part of a definition says that the program does.

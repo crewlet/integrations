@@ -50,6 +50,9 @@ type Program struct {
 	// Plans answer the calls that an administrator may have to allow, each by the name of
 	// its tool. One that has `asks` in the definition has its handler here, and none in Tools.
 	Plans map[string]Plan
+
+	// Code answers for the company's code, for `jobs.code_host`.
+	Code Code
 }
 
 // memory is how much Go may hold before it collects harder. A program has 64 MiB in all,
@@ -173,7 +176,7 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 			return answer.planned()
 		})
 	}
-	return nil, fmt.Errorf("the program has no answer to %q", do)
+	return p.Code.ask(ctx, run, do, question)
 }
 
 // part is one part of the atlas as the engine reads it: what is there, or how much more

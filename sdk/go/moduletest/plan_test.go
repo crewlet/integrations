@@ -431,7 +431,7 @@ func TestWhoCanCallATool(t *testing.T) {
 		{level: "operate", tool: "publish", called: asksFirst("publish")},
 		{level: "operate", tool: "buy", called: asksFirst("buy"), planned: has + `"operate", and the tool "buy" is there from "manage" on`},
 		{level: "manage", tool: "buy", called: asksFirst("buy")},
-		{level: "manage", tool: "buy", off: true, called: asksFirst("buy"), planned: "the connection is turned off for ada, who has none of its tools"},
+		{level: "manage", tool: "buy", off: true, called: asksFirst("buy"), planned: "the connection is turned off for ada, so nothing is done there as this agent"},
 		{level: "manage", tool: "close", called: `the definition has no tool "close" by: program`, planned: `the definition has no tool "close" by: program`},
 	} {
 		engine := opens(t, always(release()), func(http.ResponseWriter, *http.Request) {})
