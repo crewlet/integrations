@@ -41,6 +41,10 @@ type Engine struct {
 	// Agents are the company's, by their handles.
 	Agents map[string]*Agent
 
+	// Spend is what the company lets them spend, by the id of each ad account. The engine
+	// makes no call of [module.ClassSpend] in one that is not here.
+	Spend map[string]Limits
+
 	t       testing.TB
 	def     *definition
 	program Program
@@ -67,7 +71,7 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 			t.Fatalf("%s: %v", file, err)
 		}
 	}
-	return &Engine{Given: module.Values{}, Agents: map[string]*Agent{}, t: t, def: def, program: program, vendor: vendor}
+	return &Engine{Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor}
 }
 
 // fits is whether a program has a handler for each thing that the definition says it
@@ -90,7 +94,7 @@ func (d *definition) fits(p module.Program) error {
 	one(d.Company.Check.By == byProgram, p.Company != nil, "company.check", "Company")
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
 	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
-	one(d.offers(), p.Options != nil, "what agent.access has to choose from", "Options")
+	one(d.offers(), p.Options != nil, "what agent.access or spend has to choose from", "Options")
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
 	var reads, holds []string
 	for name, c := range p.Checks {

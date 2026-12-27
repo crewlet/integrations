@@ -27,6 +27,9 @@ const (
 func plans(plan module.Plan) module.Program {
 	tool := func(context.Context, *module.Run, module.ToolQuestion) (any, error) { return "done", nil }
 	return module.Program{
+		Options: func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+			return module.OptionsAnswer{}, nil
+		},
 		Tools: map[string]module.Tool{"look": tool, "archive": tool},
 		Plans: map[string]module.Plan{"publish": plan, "buy": plan, "access": plan},
 	}
@@ -291,7 +294,7 @@ func TestWhatNoPlanHolds(t *testing.T) {
 		"another agent":    {write: `,"agent":"bob"`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "agent" within "/0"`},
 		"a secret's place": {write: `,"body":[{"secret":"company.key","in":"json"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no secret to write into a body`},
 		"a file":           {write: `,"body":[{"file":"image"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no file for a body`},
-		"another key":      {beside: `,"money":{}`, begins: untaken + "answer: ", ends: `: unknown object member name "money"`},
+		"another key":      {beside: `,"costs":1`, begins: untaken + "answer: ", ends: `: unknown object member name "costs"`},
 		"64 KiB of spaces": {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-2) + `]`},
 		"one space more":   {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-1) + `]`, begins: untaken + "plan: ", ends: "judged is 65537 bytes long, and the most is 65536"},
 	} {
@@ -481,8 +484,11 @@ func TestACallAboveItsTool(t *testing.T) {
 		{"manage", "access", module.ClassAdmin, ""},
 	} {
 		plan := release()
-		plan.Class = c.class
+		if plan.Class = c.class; c.class == module.ClassSpend {
+			plan = raise(0, 0)
+		}
 		engine := opens(t, always(plan), nobody)
+		engine.Spend["act_7"] = most
 		engine.Agents["ada"].Level = c.level
 		if _, err := engine.Plan("ada", c.tool, nil); fmt.Sprint(err) != c.want && (err != nil || c.want != "") {
 			t.Errorf("%s of the class %s: %v, want %q", c.tool, c.class, err, c.want)
@@ -708,10 +714,16 @@ func TestTheToolsThatAsk(t *testing.T) {
 			want: `tools.buy is by: program, and the program has no Plans["buy"]` + "\n" + `the program has Plans["by"], and tools.by is not by: program`},
 		"a plan of the engine's": {program: other(func(p module.Program) { p.Plans["close"] = plan }),
 			want: `the program has Plans["close"], and tools.close is not by: program`},
+		"nobody lists the accounts": {program: module.Program{Tools: plans(plan).Tools, Plans: plans(plan).Plans},
+			want: "what agent.access or spend has to choose from is by: program, and the program has no Options"},
 		"nobody is asked for it": {program: plans(plan), old: "asks: {for: public}", now: "asks: {for: operate}",
 			want: `tools.publish asks for "operate", and somebody is asked for what is public, spend or admin`},
 		"no such class": {program: plans(plan), old: "asks: {for: public}", now: "asks: {for: pubic}",
 			want: `tools.publish asks for "pubic", and somebody is asked for what is public, spend or admin`},
+		"a request that spends": {program: plans(plan), old: "asks: {for: admin, to: close", now: "asks: {for: spend, to: close",
+			want: "tools.close asks for spend, and only a program can say what a call adds to a day: it needs by: program"},
+		"accounts that nobody named": {program: plans(plan), old: "\nspend:\n", now: "\nx-spend:\n",
+			want: "tools.buy asks for spend, and the definition has no spend, which says of what accounts the company limits that"},
 		"no such level": {program: plans(plan), old: "asks: {for: public}\n    from: operate", now: "asks: {for: public}\n    from: write",
 			want: `tools.publish is from "write", and agent.access.levels has no such level`},
 		"an empty tool": {program: plans(plan), old: "tools:\n", now: "tools:\n  nothing:\n", want: "tools.nothing says nothing"},

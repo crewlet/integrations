@@ -48,6 +48,9 @@
 //
 // It is asked again before anything is sent, and has to answer the same: see [PlanAnswer].
 //
+// A plan that spends says how much ([Money]), and the engine holds it to what the company
+// lets the account spend. Nobody is asked about one that goes past that.
+//
 // # The company's code
 //
 // An app that has the company's repositories says so under `jobs.code_host`, and its program

@@ -308,12 +308,13 @@ The answer has `keep` and `found` as that of [`company`](#company) has them, and
 
 ### `options`
 
-What can an agent be given now? The question has no keys of its own.
+What can an agent be given now, and which ad accounts can the company set limits for? The question has no keys of its own.
 
 ```json
 {"levels": [{"value": "admin", "closed": {"why": "The company's token can't give it.", "fix": "Add members:write to the token.", "url": "https://example.com/tokens"}}],
  "scope": {"entries": [{"value": "p-7", "label": "Shop", "detail": "12 members", "group": "Web"}]},
  "grants": [{"value": "labels.write", "label": "Change labels", "in_level": "write"}],
+ "spend": [{"id": "act_1234567890", "name": "Acme", "currency": "EUR"}],
  "where": "https://example.com/members", "vendor_account": "Acme"}
 ```
 
@@ -323,6 +324,7 @@ What can an agent be given now? The question has no keys of its own.
 | `scope` | What an agent can be narrowed to, as `entries`. `"open":true` says that others can be named too, as for a list that is too long, and `why_not` why there is no list |
 | `grants` | The permissions that can stand beside a level |
 | `grant_scope` | What a grant can name, where that is not the scope's entries |
+| `spend` | The ad accounts, where the definition has [`spend`](#plan): the `id` of each as a plan names it, its `name`, and its `currency` as three capital letters. A person types an account that is not among them, and the currency of one that comes without |
 | `where` | The page at the vendor on which a person acts |
 | `vendor_account` | What the company is called there |
 
@@ -638,6 +640,7 @@ This is the question of a [`tool`](#tool). The engine has the agent say why it c
 | `to` | What the call does, as the middle of the question "May Ada … at Acme?": one line of at most 160 characters, with no full stop or question mark at its end. It has to be there |
 | `final` | Whether nobody can undo it. The administrator then has to say that they know |
 | `account` | What the call is made in, such as an app or an ad account: its `id`, and its `name` for people. The engine makes one allowed call at a time in it. Left out, it is the whole connection |
+| `money` | What a call of the class `spend` [adds to a day](#what-a-call-spends) of its account. It has to be there for that class, with the `account`, and no other class has it |
 | `target` | The id of the one thing that changes, for the access log. Left out where there are several |
 | `changes` | What the administrator reads, 1 to 10. Only the class `operate` needs none |
 | `notes` | What they should know besides, 10 at the most, each of up to 600 characters |
@@ -651,10 +654,10 @@ Each class is above the ones before it. A plan has the highest that fits, and no
 
 | `class` | The call |
 |---|---|
-| `operate` | Nobody outside the company sees it, and it costs nothing. The engine asks nobody, and makes it at once |
+| `operate` | Nobody outside the company sees it, and it costs nothing. The engine asks nobody, and makes it at once. So pausing an advert or lowering a budget is one, and nothing holds it up |
 | `public` | Customers can see it, or anybody else outside |
-| `spend` | It spends money |
-| `admin` | It manages the account itself, such as its members and its keys |
+| `spend` | It has to do with what an ad account can spend in a day, such as a budget, or a bid within one |
+| `admin` | It manages the account itself, such as its members and its keys, or costs money that is no part of a day's, such as a refund |
 
 A change has the keys below. Its words are shown in one line, all but the `text`, and what is too long for that is cut. That loses nothing, since the administrator has every request whole beside it.
 
@@ -676,11 +679,51 @@ A write is a [request](#requests) without `agent`, `keeps` and the place of a se
 
 The name of a field, and one under `answer`, is written as those in the definition are: small letters and digits with single underscores between them, a letter first, and at most 40 characters.
 
-**A plan comes out the same for as long as nothing has changed.** The engine asks as the agent calls, whenever somebody opens the call, and twice more once it is allowed. **The administrator allows all of it but the `notes`**, so where one word is another by then, nothing is sent, and the agent has to call again. Leave out the time and anything random, keep each list in one order, and leave out what moves by itself, such as a counter. What may move and is worth knowing all the same is a note.
+**A plan comes out the same for as long as nothing has changed.** The engine asks as the agent calls, whenever somebody opens the call, and twice more once it is allowed. **The administrator allows all of it but the `notes`**, so where one word is another by then, nothing is sent, and the agent has to call again. Leave out the time and anything random, keep each list in one order, and leave out what moves by itself, such as a counter. What may move and is worth knowing all the same is a note. The amounts of `money` may move [within bounds](#what-a-call-spends).
 
 Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 2.1 is on sale already."}}`.
 
 **The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done. It may have been done where no answer came, where one broke off or was too long to read, and where it was `down`: a gateway says that of a request that was done, too.
+
+#### What a call spends
+
+A tool can ask for `spend` where the definition says which accounts the company limits:
+
+```yaml
+spend:
+  account:
+    label: Ad account
+    hint: The number after act_ in the address of the page with your adverts.
+    example: act_1234567890
+    shape: {pattern: "act_[0-9]{1,18}", says: act_ and digits}
+  note: Acme can spend more than a daily budget on a single day.
+```
+
+The company sets two limits for each of its accounts: what one call may add to what the account can spend in a day, and what a day may come to. The engine holds a plan to both, before it asks anybody and again before it sends anything. The program works the amounts out, and is not told the limits.
+
+```json
+{"class": "spend",
+ "to": "raise the budget of Summer to 50 EUR a day",
+ "account": {"id": "act_1234567890", "name": "Acme"},
+ "money": {"currency": "EUR", "adds": "10000000", "daily": "320000000", "serves": true, "state": ""},
+ "target": "campaigns/77",
+ "changes": [{"about": "Summer", "fields": [{"name": "daily_budget", "label": "Daily budget", "before": "40 EUR", "after": "50 EUR"}]}],
+ "writes": [{"method": "POST", "url": "https://api.example.com/v1/campaigns/77", "as": "company", "body": ["{\"daily_budget\":5000}"]}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `currency` | The account's own, as the vendor has it now: three capital letters |
+| `adds` | What the call adds to what the account can spend in a day. It is `"0"` for one that adds nothing, such as a bid, and below that for one that takes something off |
+| `daily` | What the account can spend in a day without the call |
+| `serves` | Whether the vendor shows the account's adverts. Where it does not, the engine refuses the call |
+| `state` | The vendor's own word for why it does not |
+
+**An amount is a whole number of millionths of the currency, as text**: `"10000000"` is 10 EUR. Work it out in whole numbers from what the vendor writes, since a number with a fraction loses some of them. An amount that is missing is not taken for 0.
+
+**What an account can spend in a day** is the budgets of all its campaigns that are switched on and have not ended, also of those that show no adverts right now. A daily budget counts as it is, one that several campaigns share counts once, and one for a whole campaign counts as what is left of it over the days that are left, rounded up. `adds` counts in the same way.
+
+**The amounts may have moved once the call is allowed**, since others work in the account too. Then `daily` may be any other, and `adds` less than what was allowed, but not more. The `currency` has to be the same. The engine holds the new amounts to the limits as they are by then. So of two calls that are allowed, each within the limits, the second is not made where the first has left no room for it.
 
 ### `code_change`
 

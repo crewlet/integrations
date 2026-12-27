@@ -40,6 +40,14 @@ answers:
   says: ["errors[0].detail", error]
   gone: {when: {error: no_such_review}}
 
+spend:
+  account:
+    label: Advert account
+    hint: The number after act_ in the address of the page with your adverts.
+    example: act_1234567890
+    shape: {pattern: "act_[0-9]{1,18}", says: act_ and digits}
+  note: Acme Shop can spend more than a daily budget on a single day.
+
 tools:
   look:
     about: Look something up.
@@ -59,6 +67,7 @@ tools:
     from: operate
   buy:
     about: Buy an advert.
+    args: {campaign: {about: Which campaign to add it to., optional: true}}
     by: program
     asks: {for: spend}
     from: manage
