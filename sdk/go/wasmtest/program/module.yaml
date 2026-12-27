@@ -1,0 +1,20 @@
+format: 1
+name: program
+version: 1.0.0
+title: Program
+summary: What the library has to get right under WebAssembly.
+category: test
+hosts: [api.example.com]
+program:
+  protocol: 1
+company:
+  settings:
+    key: {kind: secret, label: Key}
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}"}
+tools:
+  side_by_side: {about: Twenty requests at once., by: program, writes: false}
+  slow: {about: Gives a request up., by: program, writes: false}
+  large: {about: Reads a long list., by: program, writes: false}
+  prints: {about: Prints., by: program, writes: false}
