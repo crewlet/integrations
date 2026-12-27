@@ -52,8 +52,15 @@ func idle() module.Program {
 	}
 }
 
-func nothing(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-	return nil, nil
+func nothing(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+	return module.AtlasAnswer{}, nil
+}
+
+// tells is a part of the atlas with these entries.
+func tells(all ...module.Entry) module.AtlasPart {
+	return func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+		return module.AtlasAnswer{Entries: all}, nil
+	}
 }
 
 // racks is the engine for the rack, with what has to be given.

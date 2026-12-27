@@ -1,0 +1,92 @@
+# A made-up storehouse whose requests are signed in each way that makes one good for itself
+# alone, or shows a second secret.
+format: 1
+name: stores
+version: 1.0.0
+title: Acme Stores
+summary: Where things are kept, and what is said of them.
+category: cloud
+hosts:
+  - api.stores.example.com
+  - example.amazonaws.com
+  - "{company.bucket}.s3.amazonaws.com"
+
+program:
+  protocol: 1
+  reads:
+    - {post: "https://{company.bucket}.s3.amazonaws.com/*/search"}
+    - {post: "https://example.amazonaws.com/*/search"}
+
+company:
+  settings:
+    bucket: {kind: text, label: Bucket, shape: {pattern: "[a-z0-9-]{3,63}", says: "small letters, digits and dashes"}}
+    region: {kind: text, label: Region}
+    key_id: {kind: text, label: Key ID}
+    key: {kind: secret, label: Secret key}
+    sign_in:
+      kind: choice
+      label: Sign in with
+      default: key
+      options:
+        - {value: key, label: A key}
+        - {value: session, label: A session}
+    session: {kind: secret, label: Session token, only: {sign_in: session}}
+    plan:
+      kind: choice
+      label: Plan
+      optional: true
+      options:
+        - {value: free, label: Free, with: {tier: "0"}}
+        - {value: paid, label: Paid, with: {tier: "1"}}
+  check: {by: program}
+
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+  keeps:
+    session:
+      secret: true
+      issued: {post: https://api.stores.example.com/v1/sessions, as: timed, parts: {id: id, key: key, token: token}, lasts: 1h}
+
+auth:
+  files:
+    sigv4: {service: s3, region: "{company.region}", key_id: "{company.key_id}", secret: "{company.key}", token: "{company.session}"}
+  queue:
+    sigv4: {service: service, region: "{company.region}", key_id: "{company.key_id}", secret: "{company.key}", token: "{company.session}"}
+  own:
+    headers: {X-Region: "{company.region}", X-Tier: "{company.plan.tier}"}
+    query: {for: "{company.region} & co"}
+    sigv4: {service: s3, region: "{company.region}", key_id: "{company.key_id}@{agent.handle}", secret: "{agent.token}"}
+  lent:
+    sigv4: {service: s3, region: us-east-1, key_id: "{agent.session.id}", secret: "{agent.session.key}", token: "{agent.session.token}"}
+  scoped:
+    headers: {Authorization: "Bearer {jwt}"}
+    query: {region: "{company.region}"}
+    jwt: {algorithm: HS256, key: "{company.key}", lasts: 10m, request: {claim: scope, without: [limit, cursor]}}
+  timed:
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt: {algorithm: HS256, key: "{company.key}", lasts: 10m}
+  proven:
+    headers: {Authorization: "Bearer {company.key_id}"}
+    query: {proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.key_id}", secret: "{company.key}", value: "{hex}"}
+  sealed:
+    headers: {X-Proof: "v1 {hmac}"}
+    json: {proof: "{hmac}"}
+    hmac: {hash: sha1, signs: "{agent.token}", secret: "{company.key}", value: "sha1={base64}"}
+
+  shown:
+    headers: {X-Proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{agent.session.id}", secret: "{agent.session.key}", value: "{hex}"}
+
+tools:
+  look:
+    about: Look something up.
+    args: {name: {about: What to look for., optional: true}}
+    by: program
+    writes: false
+  change:
+    about: Change something.
+    args: {name: {about: What to change.}}
+    by: program
+    writes: true

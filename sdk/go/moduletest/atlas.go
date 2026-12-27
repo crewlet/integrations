@@ -51,35 +51,52 @@ func (h *holdings) UnmarshalYAML(n *yaml.Node) error {
 // again. An account without a key comes back with the key of the one that the connection is
 // to. What the atlas would leave out of the part is an error here, for each entry with where
 // the vendor's answer has it. A part with more than can be read is a [module.TooMany].
-func (e *Engine) Atlas(part string) ([]module.Entry, error) {
+//
+// WHERE THE PROGRAM LOOKS AS THE AGENTS and one that is on has no credential yet, the answer
+// has More, whatever the program says: the engine takes no part for whole without them all.
+func (e *Engine) Atlas(part string) (module.AtlasAnswer, error) {
 	e.t.Helper()
+	var none module.AtlasAnswer
 	p := e.def.Atlas.Parts[part]
 	if p == nil || p.By != byProgram {
-		return nil, fmt.Errorf("the definition has no part %q of the atlas by: program", part)
+		return none, fmt.Errorf("the definition has no part %q of the atlas by: program", part)
 	}
-	r := &run{Engine: e, do: "atlas", within: 10 * time.Minute, memory: &e.memory}
+	asks := map[string]any{"part": part}
+	r, every, err := e.looksAs("atlas", 10*time.Minute, asks)
+	if err != nil {
+		return none, err
+	}
 	var answer struct {
 		Entries []module.Entry  `json:"entries"`
+		Unread  []module.Target `json:"unread"`
+		More    bool            `json:"more"`
 		Over    jsontext.Value  `json:"over"`
 		Refused *module.Refused `json:"refused"`
 	}
-	if err := r.ask(map[string]any{"part": part}, &answer); err != nil {
-		return nil, err
+	if err := r.ask(asks, &answer); err != nil {
+		return none, err
 	}
 	if answer.Refused != nil {
-		return nil, e.refused(answer.Refused)
+		return none, e.refused(answer.Refused)
 	}
 	if answer.Over != nil {
 		over, err := strconv.Atoi(string(answer.Over))
-		if err != nil || over < 1 || answer.Entries != nil {
-			return nil, fmt.Errorf("the engine does not take the answer: over is %s, and it is a number that stands in place of the entries", answer.Over)
+		if err != nil || over < 1 || answer.Entries != nil || answer.Unread != nil || answer.More {
+			return none, fmt.Errorf("the engine does not take the answer: over is %s, and it is a number that stands in place of the entries", answer.Over)
 		}
-		return nil, module.TooMany(over)
+		return none, module.TooMany(over)
 	}
 	if answer.Entries == nil {
-		return nil, errors.New("the engine does not take the answer: it has no entries, and a part without any is an empty list")
+		return none, errors.New("the engine does not take the answer: it has no entries, and a part without any is an empty list")
 	}
 	var all []error
+	for i := range answer.Unread {
+		of := &answer.Unread[i]
+		e.ownAccount(of.Kind, &of.Key)
+		if err := e.def.takesKey(of.Kind, of.Key); err != nil {
+			all = append(all, fmt.Errorf("unread[%d]: %w", i, err))
+		}
+	}
 	for i := range answer.Entries {
 		entry := &answer.Entries[i]
 		at := entry.At
@@ -95,9 +112,9 @@ func (e *Engine) Atlas(part string) ([]module.Entry, error) {
 		}
 	}
 	if len(all) > 0 {
-		return nil, fmt.Errorf("the atlas does not take all of it:\n%w", errors.Join(all...))
+		return none, fmt.Errorf("the atlas does not take all of it:\n%w", errors.Join(all...))
 	}
-	return answer.Entries, nil
+	return module.AtlasAnswer{Entries: answer.Entries, Unread: answer.Unread, More: answer.More || !every}, nil
 }
 
 // ownAccount fills in the key of the account that the connection is to, which a program
@@ -191,6 +208,11 @@ func (d *definition) leavesOut(p *atlasPart, entry *module.Entry) (all []error) 
 func (h *holding) holds(kind, key string) bool {
 	if h.Under == "" || h.Kind != kind {
 		return h.Kind == kind
+	}
+	if kind == "pipeline" { // whose key has the code host in the vendor's place
+		_, name, _ := strings.Cut(key, "#")
+		begins, _, _ := strings.Cut(name, ":")
+		return begins == h.Under
 	}
 	first, own, _ := strings.Cut(key, "/")
 	if kind == "host" && first == "addr" { // one that only its address names

@@ -191,8 +191,10 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 // part is one part of the atlas as the engine reads it: what is there, or how much more
 // than can be read.
 type part struct {
-	Entries []Entry `json:"entries,omitzero"`
-	Over    int     `json:"over,omitempty"`
+	Entries []Entry  `json:"entries,omitzero"`
+	Unread  []Target `json:"unread,omitempty"`
+	More    bool     `json:"more,omitempty"`
+	Over    int      `json:"over,omitempty"`
 }
 
 func (p Program) part(ctx context.Context, run *Run, q AtlasQuestion) (part, error) {
@@ -200,14 +202,14 @@ func (p Program) part(ctx context.Context, run *Run, q AtlasQuestion) (part, err
 	if read == nil {
 		return part{}, fmt.Errorf("the program has no part %q of the atlas", q.Part)
 	}
-	entries, err := read(ctx, run, q)
+	answer, err := read(ctx, run, q)
 	if over, ok := errors.AsType[TooMany](err); ok && over > 0 {
 		return part{Over: int(over)}, nil
 	}
-	if entries == nil && err == nil {
-		entries = []Entry{} // an empty part, which an answer without any is not
+	if answer.Entries == nil && err == nil {
+		answer.Entries = []Entry{} // an empty part, which an answer without any is not
 	}
-	return part{Entries: entries}, err
+	return part{Entries: answer.Entries, Unread: answer.Unread, More: answer.More}, err
 }
 
 // orRefuses is handler with nothing of its answer beside a refusal: nobody goes anywhere then.

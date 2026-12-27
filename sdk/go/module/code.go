@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -35,11 +38,25 @@ type Code struct {
 	// Merge merges a change. All the others only look.
 	Merge func(ctx context.Context, run *Run, q CodeMergeQuestion) (CodeMergeAnswer, error)
 
-	// Repositories lists every one that the agent's account reaches, 10,000 at the most.
+	// Repositories lists every one that the agent's account reaches, 10,000 at the most, also
+	// one whose code it may not read.
 	Repositories func(ctx context.Context, run *Run, q CodeQuestion) ([]CodeRepository, error)
 
 	// Branches lists those of a repository.
 	Branches func(ctx context.Context, run *Run, q CodeBranchesQuestion) (CodeBranchesAnswer, error)
+
+	// THE LAST THREE ARE FOR A CODE HOST WITH `files: true`: the engine reads the deploy and
+	// dependency files of each default branch through them, for the atlas. What such a file
+	// means is the engine's to say.
+
+	// Commit is the newest commit of a branch, and "" for a branch without any.
+	Commit func(ctx context.Context, run *Run, q CodeCommitQuestion) (string, error)
+
+	// Files lists the files of a commit that are asked for, by their names.
+	Files func(ctx context.Context, run *Run, q CodeFilesQuestion) (CodeFilesAnswer, error)
+
+	// File reads one of them.
+	File func(ctx context.Context, run *Run, q CodeFileQuestion) (CodeFileAnswer, error)
 }
 
 // CodeQuestion is what every question about the company's code says.
@@ -239,6 +256,11 @@ type CodeRepository struct {
 	// Branch is its default one.
 	Branch   string `json:"branch,omitempty"`
 	Archived bool   `json:"archived,omitempty"`
+
+	// Stamp is any text that is another one once Branch may have moved, such as the time of
+	// the last push. With the stamp it had when its files were read, the repository is not
+	// asked about again. Leave it out where the host's list says nothing of the kind.
+	Stamp string `json:"stamp,omitempty"`
 }
 
 // CodeBranchesQuestion asks for a repository's branches.
@@ -251,6 +273,66 @@ type CodeBranchesQuestion struct {
 type CodeBranchesAnswer struct {
 	Branches []string `json:"branches"`
 	More     bool     `json:"more,omitempty"`
+}
+
+// CodeCommitQuestion asks which commit a branch is at.
+type CodeCommitQuestion struct {
+	CodeQuestion
+	Repository string `json:"repository"`
+	Branch     string `json:"branch"`
+}
+
+// CodeFilesQuestion asks for the files that Commit has, wherever they are, whose name is one
+// of Names: each a pattern of [path.Match] for the last part of a path, whatever its case.
+type CodeFilesQuestion struct {
+	CodeQuestion
+	Repository string   `json:"repository"`
+	Commit     string   `json:"commit"`
+	Names      []string `json:"names"`
+}
+
+// Wants reports whether the file at this path is asked for. Leave out one that is not: an
+// answer has no room for every file of a large repository.
+func (q CodeFilesQuestion) Wants(file string) bool {
+	name := strings.ToLower(path.Base(file))
+	return slices.ContainsFunc(q.Names, func(like string) bool {
+		fits, err := path.Match(strings.ToLower(like), name)
+		return err == nil && fits
+	})
+}
+
+// CodeFilesAnswer has regular files alone: no directory, no submodule and no symbolic link,
+// whose content is a path.
+type CodeFilesAnswer struct {
+	Files []CodeFile `json:"files"`
+
+	// Over is that these are not all of them: the host does not list the whole tree, or
+	// there are more than 10,000. The engine then reads none.
+	Over bool `json:"over,omitempty"`
+}
+
+// CodeFile is a file by its path, and by the id that git gives its bytes.
+type CodeFile struct {
+	Path string `json:"path"`
+	ID   string `json:"id"`
+
+	// Size is in bytes, and nil where the host's list does not say it.
+	Size *int64 `json:"size,omitempty"`
+}
+
+// CodeFileQuestion asks for the bytes of the file with this id, if they are no more than Most.
+type CodeFileQuestion struct {
+	CodeQuestion
+	Repository string `json:"repository"`
+	ID         string `json:"id"`
+	Most       int64  `json:"most"`
+}
+
+// CodeFileAnswer is the file's bytes just as git has them, or Over for a file with more than
+// were asked for. A file may have none.
+type CodeFileAnswer struct {
+	Bytes []byte
+	Over  bool
 }
 
 // ask has the handler for a question about the company's code answer it.
@@ -268,6 +350,12 @@ func (c *Code) ask(ctx context.Context, run *Run, do string, question json.RawMe
 		return ask(ctx, run, do, question, under("repositories", c.Repositories))
 	case "code_branches":
 		return ask(ctx, run, do, question, c.Branches)
+	case "code_commit":
+		return ask(ctx, run, do, question, under("commit", c.Commit))
+	case "code_files":
+		return ask(ctx, run, do, question, c.Files)
+	case "code_file":
+		return ask(ctx, run, do, question, bytesOrOver(c.File))
 	}
 	return nil, fmt.Errorf("the program has no answer to %q", do)
 }
@@ -280,5 +368,20 @@ func under[Q, A any](name string, handler func(context.Context, *Run, Q) (A, err
 	return func(ctx context.Context, run *Run, q Q) (map[string]A, error) {
 		answer, err := handler(ctx, run, q)
 		return map[string]A{name: answer}, err
+	}
+}
+
+// bytesOrOver is a handler with the one or the other in its answer. A file without bytes is
+// said to have none, since an answer that says neither is no answer.
+func bytesOrOver(handler func(context.Context, *Run, CodeFileQuestion) (CodeFileAnswer, error)) func(context.Context, *Run, CodeFileQuestion) (map[string]any, error) {
+	if handler == nil {
+		return nil
+	}
+	return func(ctx context.Context, run *Run, q CodeFileQuestion) (map[string]any, error) {
+		answer, err := handler(ctx, run, q)
+		if answer.Over {
+			return map[string]any{"over": true}, err
+		}
+		return map[string]any{"bytes": append([]byte{}, answer.Bytes...)}, err
 	}
 }

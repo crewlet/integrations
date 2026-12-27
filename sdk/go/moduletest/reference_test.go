@@ -96,8 +96,10 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			Holds bool `json:"holds"`
 		}{}},
 		"atlas": {module.AtlasQuestion{}, struct {
-			Entries []module.Entry `json:"entries"`
-			Over    int            `json:"over"`
+			Entries []module.Entry  `json:"entries"`
+			Unread  []module.Target `json:"unread"`
+			More    bool            `json:"more"`
+			Over    int             `json:"over"`
 		}{}},
 		"tool": {module.ToolQuestion{}, struct {
 			Output any `json:"output"`
@@ -116,6 +118,14 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			Repositories []module.CodeRepository `json:"repositories"`
 		}{}},
 		"code_branches": {module.CodeBranchesQuestion{}, module.CodeBranchesAnswer{}},
+		"code_commit": {module.CodeCommitQuestion{}, struct {
+			Commit string `json:"commit"`
+		}{}},
+		"code_files": {module.CodeFilesQuestion{}, module.CodeFilesAnswer{}},
+		"code_file": {module.CodeFileQuestion{}, struct {
+			Bytes []byte `json:"bytes"`
+			Over  bool   `json:"over"`
+		}{}},
 	}
 	var listed []string
 	for _, row := range table(sections[""], "`do`") {
