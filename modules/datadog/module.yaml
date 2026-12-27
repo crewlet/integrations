@@ -1,0 +1,187 @@
+# Datadog, for alerts and for reading what they are about. A monitor's alert wakes the
+# agent the monitor is tagged with, and each agent reads Datadog as a service account of
+# its own, which the program makes and keeps to the role chosen here.
+format: 1
+name: datadog
+version: 1.0.0
+title: Datadog
+summary: An alert wakes the agent its monitor is tagged with, and each agent reads Datadog as its own service account.
+category: alerts
+hosts:
+  - "api.{company.site}"
+  - "{company.site.mcp}"
+
+program: {protocol: 1}
+
+company:
+  settings:
+    site:
+      kind: choice
+      label: Datadog region
+      hint: The region your organization is in, as the address of your Datadog says.
+      default: datadoghq.com
+      options:
+        - {value: datadoghq.com, label: US1, with: {app: app.datadoghq.com, mcp: mcp.datadoghq.com}}
+        - {value: us3.datadoghq.com, label: US3, with: {app: us3.datadoghq.com, mcp: mcp.us3.datadoghq.com}}
+        - {value: us5.datadoghq.com, label: US5, with: {app: us5.datadoghq.com, mcp: mcp.us5.datadoghq.com}}
+        - {value: datadoghq.eu, label: EU1, with: {app: app.datadoghq.eu, mcp: mcp.datadoghq.eu}}
+        - {value: ap1.datadoghq.com, label: AP1, with: {app: ap1.datadoghq.com, mcp: mcp.ap1.datadoghq.com}}
+        - {value: ap2.datadoghq.com, label: AP2, with: {app: ap2.datadoghq.com, mcp: mcp.ap2.datadoghq.com}}
+        # Datadog serves no tools there.
+        - {value: ddog-gov.com, label: US1-FED, with: {app: app.ddog-gov.com}}
+    api_key:
+      kind: secret
+      label: API key
+      hint: "Create one on your [API keys page](https://{company.site.app}/organization-settings/api-keys)."
+    app_key:
+      kind: secret
+      label: Application key
+      hint: "Create one on your [application keys page](https://{company.site.app}/organization-settings/application-keys), as a user who may manage users and service accounts."
+      more: "Crewlet acts as that user. It needs the permissions **User Access Manage** and **Service Account Write**, which the Datadog Admin Role holds."
+    webhook_name:
+      kind: text
+      label: Webhook name
+      hint: "Add **@webhook-{company.webhook_name}** to the message of each monitor whose alerts an agent should see."
+      default: crewlet
+      shape: {pattern: "[^ @,]{1,255}", says: "a name without a space, an @ or a comma"}
+    handle_tag:
+      kind: text
+      label: Monitor tag
+      hint: "A monitor tagged **{company.handle_tag}:ada** wakes the agent ada."
+      default: crewlet
+      shape: {pattern: "[^:, ]{1,100}", says: "a tag's key, without a colon, a comma or a space"}
+    route_to:
+      kind: agent
+      label: Fallback agent
+      hint: An alert wakes it when no tag names an agent. Leave it empty to dismiss those alerts.
+      optional: true
+    email_domain:
+      kind: text
+      label: Domain of the agents' addresses
+      hint: Datadog wants an address for each account. Nothing is ever sent there.
+      default: agents.crewlet.invalid
+      shape: {pattern: "[a-z0-9-]+(\\.[a-z0-9-]+)+", says: a domain}
+  keeps:
+    webhook_token: {secret: true, make: token}
+    registered: {label: Registered webhook, by: program}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels: program
+    rotates: true
+    changes:
+      create:
+        - "Create a Datadog service account with the role {level}"
+        - "Make its application key"
+      enable:
+        - "Turn its service account back on, with the role {level}"
+        - "Make a new application key"
+        - "Delete the keys it replaces"
+      level: ["Move its service account to the role {level}"]
+      mint: ["Make a new application key", "Delete the keys it replaces"]
+      disable:
+        - {say: "Disable its service account", note: "Datadog keeps the account and its history, so turning the agent back on needs nobody."}
+      revoke: ["Delete its application keys"]
+      remove:
+        - {say: "Stop managing its disabled service account", note: "Datadog never deletes a user, so the account stays there, disabled."}
+      rotate: ["Make a new application key", "Delete the keys it replaces"]
+  keeps:
+    app_key: {label: Application key, secret: true, by: program}
+  servers:
+    datadog: {url: "https://{company.site.mcp}/v1/mcp"}
+
+auth:
+  # The two keys go together: Datadog answers a call with one of them alone only where
+  # it judges that key.
+  company:
+    headers: {DD-API-KEY: "{company.api_key}", DD-APPLICATION-KEY: "{company.app_key}"}
+  api_key:
+    headers: {DD-API-KEY: "{company.api_key}"}
+  agent:
+    headers: {DD_API_KEY: "{company.api_key}", DD_APPLICATION_KEY: "{agent.app_key}"}
+
+answers:
+  says: ["errors[0].detail", "errors[0]"]
+  wait: X-RateLimit-Reset
+
+webhook:
+  register: {by: program}
+  proof: {kind: token, header: X-Crewlet-Token, secret: "{company.webhook_token}"}
+  id: id
+  at: date
+  events:
+    - when: {alert_transition: [Recovered, OK]}
+      did: A Datadog monitor has recovered
+      do: >-
+        Confirm the recovery is real, since a monitor with no data recovers too. Then close out anything you or a
+        colleague reported about it, where it was reported, with the cause if you know it.
+      for:
+        - {mention: tags, as: "{company.handle_tag}:{handle}", because: The monitor is tagged as yours, waits: true}
+        - {agent: "{company.route_to}", otherwise: true, because: "No tag of the monitor names an agent, so its alerts come to you. If it isn't yours, hand it to the colleague it belongs to"}
+      by: nobody
+      about: [monitor_id, title]
+      title: title
+      link: link
+      text: message
+      facts: {State: alert_transition, Priority: priority, Scope: scope}
+    # An alert that brings no state is one that fires.
+    - when: {alert_transition: {not: [Recovered, OK]}}
+      did: A Datadog monitor changed state
+      do: >-
+        Decide whether this is real. If it is, say what is affected and what you are doing about it in the channel your
+        team reads, and escalate to your manager if it is beyond what you can safely act on. If it is the threshold that
+        is wrong, saying so is a complete answer.
+      for:
+        - {mention: tags, as: "{company.handle_tag}:{handle}", because: The monitor is tagged as yours, waits: true}
+        - {agent: "{company.route_to}", otherwise: true, because: "No tag of the monitor names an agent, so its alerts come to you. If it isn't yours, hand it to the colleague it belongs to"}
+      by: nobody
+      about: [monitor_id, title]
+      title: title
+      link: link
+      text: message
+      facts: {State: alert_transition, Priority: priority, Scope: scope}
+
+atlas:
+  account: "{company.site}"
+  does: [monitoring, alerting]
+  parts:
+    organization:
+      by: program
+      label: The organization
+      needs: no permission of its own
+      holds: {kind: vendor_account}
+    monitors:
+      by: program
+      label: Monitors and their states
+      needs: monitors_read
+      holds:
+        - {kind: monitor}
+        - {relation: monitored_by, from: [service, host], to: monitor}
+    services:
+      by: program
+      label: The service catalogue
+      needs: apm_service_catalog_read
+      holds: {kind: service}
+    hosts:
+      by: program
+      label: Hosts
+      needs: hosts_read
+      holds: {kind: host}
+    tests:
+      by: program
+      label: Synthetic tests
+      needs: synthetics_read
+      holds: {relation: monitored_by, from: [endpoint, hostname]}
+
+checks:
+  monitor:
+    about: The state of one of the organization's monitors.
+    needs: monitors_read
+    args:
+      monitor: {from: {atlas: monitor}}
+    by: program
+    fields: [state]
+    said: "The state of monitor {args.monitor} is {state}."
+    holds: {by: program}
