@@ -3,4 +3,4 @@ source: ghcr.io/crewlet/integrations/app_store_connect
 versions:
   0.1.0:
     published: 2026-12-27
-    digest: "sha256:8fd5d0463eac1c05cb6277b246cda980bf089aeadd6ef20623109a06e3e89d94"
+    digest: "sha256:6855fa05193c7fa18f7cefebe605319d6c61b03bb1dc380ff8cbcf5e85952852"
