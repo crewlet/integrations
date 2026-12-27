@@ -3,7 +3,7 @@
 # One more robot that may only view shows the account's projects.
 format: 1
 name: expo
-version: 0.1.0
+version: 0.2.0
 title: Expo
 summary: Each agent builds, submits and updates your apps as a robot user of its own.
 category: mobile
@@ -50,6 +50,31 @@ agent:
   check: {by: program}
   box:
     env: {EXPO_TOKEN: "{agent.token}"}
+
+pages:
+  home: {label: Dashboard, url: "https://expo.dev/"}
+  account:
+    label: "{company.account}"
+    url: "https://expo.dev/accounts/{company.account}"
+    paths: true
+  projects: {label: ["{company.account}", Projects], url: "https://expo.dev/accounts/{company.account}/projects"}
+  access_tokens:
+    label: ["{company.account}", Access tokens]
+    url: "https://expo.dev/accounts/{company.account}/settings/access-tokens"
+  project:
+    label: "{args.project}"
+    url: "https://expo.dev/accounts/{company.account}/projects/{args.project}"
+    args: {project: {from: {atlas: service}}}
+    paths: true
+  builds:
+    label: ["{args.project}", Builds]
+    url: "https://expo.dev/accounts/{company.account}/projects/{args.project}/builds"
+    args: {project: {from: {atlas: service}}}
+  channels:
+    label: ["{args.project}", Channels]
+    url: "https://expo.dev/accounts/{company.account}/projects/{args.project}/channels"
+    args: {project: {from: {atlas: service}}}
+  settings: {label: Account settings, url: "https://expo.dev/settings"}
 
 auth:
   agent:
