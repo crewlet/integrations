@@ -466,6 +466,7 @@ webhook:
     - when: {object_kind: merge_request, object_attributes.action: merge}
       did: A GitLab merge request was merged
       do: If somebody waits for the result of it, tell them where they asked. Otherwise this is news and needs no answer.
+      tells: {change: {address: object_attributes.url, state: merged, at: object_attributes.updated_at}}
       for:
         - {account: "assignees[].username", because: The merge request is assigned to you}
         - {account: object_attributes.author_id, because: You opened the merge request}
@@ -479,6 +480,7 @@ webhook:
     - when: {object_kind: merge_request, object_attributes.action: close}
       did: A GitLab merge request was closed without being merged
       do: If the work was yours, stop what is still under way on it and find out why. Otherwise this is news and needs no answer.
+      tells: {change: {address: object_attributes.url, state: closed, at: object_attributes.updated_at}}
       for:
         - {account: "assignees[].username", because: The merge request is assigned to you}
         - {account: object_attributes.author_id, because: You opened the merge request}
@@ -544,6 +546,19 @@ webhook:
       title: [merge_request.title, commit.title]
       link: [object_attributes.url, "{project.web_url}/-/pipelines/{object_attributes.id}"]
       facts: {Project: project.path_with_namespace, Pipeline: object_attributes.id, Branch: object_attributes.ref, Commit: object_attributes.sha}
+
+jobs:
+  # GitLab puts a project in groups, one in another, so a repository's path may be long.
+  code_host:
+    by: program
+    files: true
+    called: merge request
+    repositories: "{company.url}/{repository}"
+    changes: "{company.url}/{repository}/-/merge_requests/{number}"
+    issues: "{company.url}/{repository}/-/issues/{number}"
+    commits: "{company.url}/{repository}/-/commit/{commit}"
+    shown: "{repository}!{number}"
+    under: ["{company.group}", "{company.projects}"]
 
 atlas:
   account: "{company.url}/{company.group}"

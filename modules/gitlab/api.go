@@ -30,6 +30,11 @@ func asCompany(run *module.Run, q module.Question) api {
 	return api{http: run.HTTP("company"), web: strings.TrimRight(q.Company.Text("url"), "/")}
 }
 
+// asAgent is the API as the account of the agent that a question is about.
+func asAgent(run *module.Run, q module.CodeQuestion) api {
+	return api{http: run.HTTP("agent"), web: strings.TrimRight(q.Company.Text("url"), "/")}
+}
+
 // fault is an answer of GitLab's that is not the one asked for.
 type fault struct {
 	what    string
@@ -64,16 +69,38 @@ func gone(err error) bool { return faultOf(err, module.OutcomeGone) != nil }
 
 // call sends one request and decodes its answer into out, which may be nil.
 func (gl api) call(ctx context.Context, method, path string, body, out any) error {
+	_, err := gl.told(ctx, method, path, body, out)
+	return err
+}
+
+// told is call, and what stands above the answer.
+func (gl api) told(ctx context.Context, method, path string, body, out any) (http.Header, error) {
+	resp, err := gl.send(ctx, method, path, body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if out == nil {
+		return resp.Header, nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return nil, fmt.Errorf("reading GitLab's answer to %s: %w", named(method, path), err)
+	}
+	return resp.Header, nil
+}
+
+// send sends one request, and is its answer where that is a yes. The caller closes it.
+func (gl api) send(ctx context.Context, method, path string, body any) (*http.Response, error) {
 	var sent []byte
 	if body != nil {
 		var err error
 		if sent, err = json.Marshal(body); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, gl.web+"/api/v4"+path, bytes.NewReader(sent))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
@@ -81,22 +108,20 @@ func (gl api) call(ctx context.Context, method, path string, body, out any) erro
 	}
 	resp, err := gl.http.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer resp.Body.Close()
-	route, _, _ := strings.Cut(path, "?")
-	what := method + " " + route
 	if outcome := module.OutcomeOf(resp); outcome != module.OutcomeYes {
+		defer resp.Body.Close()
 		text, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return &fault{what: what, status: resp.StatusCode, outcome: outcome, said: reasonIn(text)}
+		return nil, &fault{what: named(method, path), status: resp.StatusCode, outcome: outcome, said: reasonIn(text)}
 	}
-	if out == nil {
-		return nil
-	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("reading GitLab's answer to %s: %w", what, err)
-	}
-	return nil
+	return resp, nil
+}
+
+// named is a request without its query.
+func named(method, path string) string {
+	route, _, _ := strings.Cut(path, "?")
+	return method + " " + route
 }
 
 func (gl api) get(ctx context.Context, path string, out any) error {

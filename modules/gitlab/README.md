@@ -58,11 +58,20 @@ It reads and writes issues, merge requests, comments and approvals, and reads pi
 
 Give each person's GitLab username on their seat. Agents then know who wrote and who asked, and how to mention them.
 
+## Code
+
+Crewlet reads GitLab for what your company says about its code: tasks that wait for a merge request, who may merge what, and which checks have to pass first. It asks with the account of an agent, so it sees what that agent sees.
+
+- **An approval counts for the commit it was given on.** GitLab keeps an approval when somebody pushes again, unless the project takes it back. Crewlet passes over one that is older than the newest commit.
+- **Checks.** The pipeline as a whole is the check `pipeline`, and each of its jobs is one by its name. A status that an agent sets counts for nothing, not even over a job that failed.
+- **A merge is the agent's own**, at the commit that was approved. The agent needs a role that may merge into the branch. GitLab's own rules hold as well, such as approvals and checks by other services.
+- **A project outside your group** is not among your company's code yet, though an agent can work in it.
+
 ## The atlas
 
-It gets the group, its projects, each project's pipeline with its last result on the default branch, and the 20 environments nearest to production with the address each one serves. It never keeps a file, a variable, a description or anybody's name.
+It gets the group, its projects, each project's pipeline with its last result on the default branch, and the 20 environments nearest to production with the address each one serves. From each default branch Crewlet also reads the files that say what a project deploys and depends on, such as `compose.yaml` and `package.json`, and keeps what they declare. It never keeps a file itself, a variable, a description or anybody's name.
 
 ## What it does not do
 
-- **It does not merge.** An agent brings a merge request to the point where it can be merged.
-- **It does not read files through GitLab.** An agent reads code in its own checkout.
+- **No tool merges.** An agent brings a merge request to the point where it can be merged, and your company's rule merges it.
+- **No tool reads files.** An agent reads code in its own checkout.
