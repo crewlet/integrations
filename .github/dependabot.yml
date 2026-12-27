@@ -10,7 +10,7 @@ updates:
     commit-message:
       prefix: build(deps)
   - package-ecosystem: gomod
-    directories: [/sdk/go, /sdk/go/wasmtest]
+    directories: [/sdk/go, /sdk/go/wasmtest, "/modules/*"]
     schedule:
       interval: weekly
     commit-message:
