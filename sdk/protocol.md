@@ -82,7 +82,7 @@ A number is free again once the call is over: when its result has been read, and
 | Key | What it holds |
 |---|---|
 | `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` |
-| `url` | The whole address with its query. Its host must be one of the definition's `hosts` |
+| `url` | The whole address with its query. Its host must be one of the definition's `hosts`, and no part of its path may be `.` or `..`, where a `%2F` counts as a slash and a `%2E` as a dot |
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
@@ -90,6 +90,25 @@ A number is free again once the call is over: when its result has been read, and
 | `keeps` | What of the answer the engine is to keep |
 
 **The engine signs the request**, and a program is refused what the auth or the engine writes itself: a header, a query parameter or a field of the body that the auth adds, and `Host`, `User-Agent`, `Accept-Encoding`, `Content-Length` and the other headers of the connection. An auth that adds to a body needs one to add to: a form, or a JSON object. An empty body counts as either.
+
+**What signs a request may be good for that one alone**, or show a secret that isn't sent. The definition says so under `auth`, and the program writes its requests as for any other:
+
+```yaml
+auth:
+  scoped:  # a token that says which request it is for
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt: {algorithm: ES256, key: "{company.key}", lasts: 10m, request: {claim: scope, without: [limit, cursor]}}
+  proven:  # the hash of one secret under another
+    headers: {Authorization: "Bearer {agent.token}"}
+    query: {proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{agent.token}", secret: "{company.app_secret}", value: "{hex}"}
+  files:   # all of the request, by AWS's Signature Version 4
+    sigv4: {service: s3, region: "{company.region}", key_id: "{company.key_id}", secret: "{company.key}", token: "{company.session}"}
+```
+
+- The claim of a `jwt` is a list of one text: the method, the path, and the query's parameters in the order of their names, none of it escaped, such as `GET /v1/apps?filter[name]=a b`. `without` names the parameters that the vendor leaves out of it.
+- An `hmac` is written as `value` says, with `{hex}` or `{base64}`, in the place `{hmac}`. Its `hash` is `sha1`, `sha256` or `sha512`.
+- With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
 
 **A question that only looks may send only what reads.** `GET` and `HEAD` do. For any other request that changes nothing, such as a search by `POST`, the definition says so:
 
@@ -129,7 +148,7 @@ A vendor's no keeps nothing. A yes keeps all of the request's values or none of 
 
 **No answer shows a secret that the engine holds** for the company, or for an agent the question is about. Where the vendor repeats one, the program reads `[withheld]`.
 
-The engine waits where the vendor asks it to, and tries again what only reads, before a program hears `busy` or `down`. It follows a redirect to the same host, and to another one without the credential and only for a `GET` or a `HEAD`. Any other redirect is the answer.
+The engine waits where the vendor asks it to, and tries again what only reads, before a program hears `busy` or `down`. It follows a redirect to the same host, unless what signs the request is good for its one address, and to another host without the credential and only for a `GET` or a `HEAD`. Any other redirect is the answer.
 
 A piece is 64 KiB at the most and cuts no character in two. Ask for the next one with `more`, one at a time. An answer that is not read to its end holds its place among the open calls, so close what you are done with.
 
