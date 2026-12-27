@@ -41,9 +41,9 @@ func projects(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]m
 	if err != nil {
 		return nil, err
 	}
-	// The key that the engine gives the account itself, so that both tell of one entry.
-	owner := module.Target{Kind: "vendor_account", Key: "expo/" + strings.ToLower(account)}
-	entries := []module.Entry{{At: "account", Kind: owner.Kind, Key: owner.Key, Says: map[string]string{"account_name": name}}}
+	// The account that the connection is to, which the engine has a key for.
+	owner := module.Target{Kind: "vendor_account"}
+	entries := []module.Entry{{At: "account", Kind: owner.Kind, Says: map[string]string{"account_name": name}}}
 	for _, p := range all {
 		entries = append(entries, p.entries(owner, account)...)
 	}
