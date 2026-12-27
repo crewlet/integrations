@@ -52,6 +52,9 @@ company:
     ticket:
       secret: true
       issued: {post: https://api.tracker.example.com/v1/tickets, as: company, value: ticket, lasts: 10m}
+    grant:
+      secret: true
+      issued: {post: https://api.tracker.example.com/v1/grants, as: company, parts: {id: grant.id, key: grant.key}, lasts: 10m}
   check: {by: program}
 
 agent:
@@ -68,6 +71,8 @@ auth:
     headers: {X-Session: "{company.session}"}
   ticket:
     headers: {X-Ticket: "{company.ticket}"}
+  grant:
+    headers: {X-Grant-Id: "{company.grant.id}", X-Grant-Key: "{company.grant.key}"}
   basic:
     basic: {user: "{agent.handle}", password: "{agent.token}"}
   query:

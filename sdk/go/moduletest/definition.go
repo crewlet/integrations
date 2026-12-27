@@ -108,7 +108,29 @@ type keep struct {
 	Secret bool
 	By     string
 	Make   string
-	Issued yaml.Node
+	Issued *issued // nil for one that no request fetches
+}
+
+// issued is a value that a request fetches. One that is several values has each as a
+// part, which a place names after it.
+type issued struct{ Parts map[string]yaml.Node }
+
+// kept is what the party keeps under a name, which names the part of one that has any.
+func (p *party) kept(name string) (k keep, is bool) {
+	whole, part, isPart := strings.Cut(name, ".")
+	k, is = p.Keeps[whole]
+	if parts := k.parts(); isPart || len(parts) > 0 {
+		is = slices.Contains(parts, part)
+	}
+	return k, is
+}
+
+// parts are the names of the values that this one is, none for one value.
+func (k keep) parts() []string {
+	if k.Issued == nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(k.Issued.Parts))
 }
 
 func (p *party) UnmarshalYAML(n *yaml.Node) error {
@@ -158,7 +180,8 @@ func made(form string) string {
 
 // secret is whether a name of the party's holds one.
 func (p *party) secret(name string) bool {
-	return p.Settings[name].Kind == "secret" || p.Keeps[name].Secret
+	k, kept := p.kept(name)
+	return p.Settings[name].Kind == "secret" || kept && k.Secret
 }
 
 // secrets are those among what was given that the engine looks for in an answer. One of a
@@ -233,11 +256,11 @@ func (p *party) asked(name string, given module.Values) bool {
 
 // value is what a name of the party's holds, by what was answered and kept. It is nil
 // where that is nothing.
-func (p *party) value(name string, given module.Values) (any, error) {
-	name, further, isFurther := strings.Cut(name, ".")
+func (p *party) value(named string, given module.Values) (any, error) {
+	name, further, isFurther := strings.Cut(named, ".")
 	s, is := p.Settings[name]
 	if !is {
-		return given[name], nil
+		return given[named], nil
 	}
 	if !p.asked(name, given) {
 		return nil, nil
@@ -291,7 +314,7 @@ func (p *party) told(given module.Values) (module.Values, error) {
 		}
 	}
 	for name, k := range p.Keeps {
-		if k.Issued.IsZero() { // else it is fetched when a request needs it
+		if k.Issued == nil { // else it is fetched when a request needs it
 			all = append(all, put(name, k.Secret))
 		}
 	}
@@ -303,7 +326,11 @@ func (p *party) wrong(given module.Values) error {
 	var all []error
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		_, asked := p.Settings[name]
-		if _, kept := p.Keeps[name]; !asked && !kept {
+		_, kept := p.kept(name)
+		switch parts := p.Keeps[name].parts(); {
+		case len(parts) > 0:
+			all = append(all, fmt.Errorf("%s is several values: give each by its name, such as %s.%s", name, name, parts[0]))
+		case !asked && !kept:
 			all = append(all, fmt.Errorf("%s is no name of the definition's", name))
 		}
 	}

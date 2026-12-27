@@ -131,7 +131,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"a file":             {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"file":"a"}]`, `the question "tool" has no file for a body`},
 		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret to write into a body`},
 		"as nobody it names": {`"method":"GET","url":"` + people + `"`,
-			`a request goes out as one of the definition's auths (agent, app, basic, company, form, json, query, session, ticket) or as "nobody", and this one as ""`},
+			`a request goes out as one of the definition's auths (agent, app, basic, company, form, grant, json, query, session, ticket) or as "nobody", and this one as ""`},
 		"as another agent": {`"method":"GET","url":"` + people + `","as":"agent","agent":"bob"`, `the question is not about an agent "bob"`},
 		"a header":         {`"method":"GET","url":"` + people + `","as":"nobody","headers":{"accept":"text/plain"}`, "GET " + people + " Accept: text/plain"},
 		"a header of the engine's": {`"method":"GET","url":"` + people + `","as":"nobody","headers":{"user-agent":"x"}`,
@@ -174,6 +174,7 @@ func TestARequestIsSigned(t *testing.T) {
 		"with the company's key": {`"method":"GET","url":"` + people + `","as":"company"`, "look", "GET " + people + " Authorization: Bearer company-key"},
 		"with the agent's own":   {`"method":"GET","url":"` + people + `","as":"agent"`, "look", "GET " + people + " Authorization: Bearer adas-token"},
 		"with that, by its name": {`"method":"GET","url":"` + people + `","as":"agent","agent":"ada"`, "look", "GET " + people + " Authorization: Bearer adas-token"},
+		"with both of two":       {`"method":"GET","url":"` + people + `","as":"grant"`, "look", "GET " + people + " X-Grant-Id: grant-1 X-Grant-Key: key-of-the-grant"},
 		"with nobody's own":      {`"method":"GET","url":"` + people + `","as":"agent"`, "", `"agent" signs with an agent's own, and the request names no agent`},
 		"with a name and a password": {`"method":"GET","url":"` + people + `","as":"basic"`, "look",
 			"GET " + people + " Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("ada:adas-token"))},
@@ -194,7 +195,7 @@ func TestARequestIsSigned(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var got []string
 			engine := plays(t, asks(&got, `"send":{`+c.send+`}`), echo)
-			engine.Given["ticket"] = "a-ticket"
+			engine.Given["ticket"], engine.Given["grant.id"], engine.Given["grant.key"] = "a-ticket", "grant-1", "key-of-the-grant"
 			if got := sends(t, engine, &got, c.tool); got != c.want {
 				t.Errorf("it is\n  %s\nwant\n  %s", got, c.want)
 			}
@@ -456,15 +457,15 @@ func TestAnAnswerAsAProgramReadsIt(t *testing.T) {
 		w.Header().Set("Set-Cookie", "session=1")
 		w.Header().Set("X-Echo", r.Header.Get("Authorization"))
 		fmt.Fprint(w, "you sent adas-token as "+r.Header.Get("Authorization")+" "+long)
-		fmt.Fprint(w, `, others have company-key and "line one\n\"two\"\/three", "line one\n\"two\"/three", and short is no secret`)
+		fmt.Fprint(w, `, others have company-key, key-of-the-grant and "line one\n\"two\"\/three", "line one\n\"two\"/three", and short is no secret`)
 	})
-	engine.Given["app_key"], engine.Given["session"] = "line one\n\"two\"/three", "short"
+	engine.Given["app_key"], engine.Given["session"], engine.Given["grant.key"] = "line one\n\"two\"/three", "short", "key-of-the-grant"
 	for as, sent := range map[string]string{"basic": "Basic [withheld]", module.Nobody: ""} {
 		signer = as
 		if _, err := engine.Tool("ada", "look", nil); err != nil {
 			t.Fatal(err)
 		}
-		want := "you sent [withheld] as " + sent + " " + long + `, others have [withheld] and "[withheld]", "[withheld]", and short is no secret`
+		want := "you sent [withheld] as " + sent + " " + long + `, others have [withheld], [withheld] and "[withheld]", "[withheld]", and short is no secret`
 		if string(body) != want {
 			t.Errorf("signed by %s, the program reads %d bytes, %.60q and at the end %q, want %d", as, len(body), body, body[max(0, len(body)-120):], len(want))
 		}
