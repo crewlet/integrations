@@ -23,10 +23,10 @@ The title, the logo, the README, the licence and what the module asks for are re
 
 1. Publish it: `crewlet module push <folder> ghcr.io/acme/crewlet-stripe`, then make the package public.
 2. Add its file here, or the new version to it, in a pull request. Never change a listed version's digest: publish a new version.
-3. The `store` check fetches every version listed and reads it as an engine does. Run the same check yourself with `crewlet module store store`.
+3. The `store` check fetches every version listed and reads it as an engine does. Run the same check yourself with `scripts/crewlet.sh module store store`.
 
 A listed module is one we looked at once. It is still its author's: an engine shows what it asks for before a company installs it, and asks again when an update wants more.
 
 ## How it reaches an engine
 
-When a change here lands on `main`, the `store` workflow builds the list, signs it and publishes it to `ghcr.io/crewlet/integrations/store`. An engine reads it from there and takes it only with our signature. Each module in the list carries its digest, so an engine installs exactly the bytes that were checked.
+When a change here lands on `main`, the last job of its checks builds the list, signs it and publishes it to `ghcr.io/crewlet/integrations/store`. An engine reads it from there and takes it only with our signature. Each module in the list carries its digest, so an engine installs exactly the bytes that were checked.
