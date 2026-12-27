@@ -31,8 +31,9 @@
 // It has no socket, no file and no variable. [Run.HTTP] is its one way out: the engine
 // sends its requests to the definition's hosts, and signs them.
 //
-// It has 64 MiB of memory, and ten seconds of its own for one question. The time it
-// waits for the engine is not counted. The time it sleeps is.
+// It has 64 MiB of memory, and for one question ten seconds of its own, or a tenth of the
+// time until [Question.Until] where that is more. The time it waits for the engine is not
+// counted. The time it sleeps is.
 //
 // # Secrets
 //
