@@ -1,0 +1,104 @@
+# Expo, for an app's builds, submissions and updates. Each agent works there as a robot
+# user of its own: a person makes the robot, and the program reads back what it may do.
+# One more robot that may only view shows the account's projects.
+format: 1
+name: expo
+version: 0.1.0
+title: Expo
+summary: Each agent builds, submits and updates your apps as a robot user of its own.
+category: mobile
+hosts: [api.expo.dev]
+
+program:
+  protocol: 1
+  reads:
+    # Expo has one address for all it does, and says by the operation what that is.
+    - post: https://api.expo.dev/graphql
+      when: {json.operationName: [Viewer, Role, Projects, LatestBuild]}
+
+company:
+  steps:
+    - "Find the name of your account or organization on the [Expo dashboard](https://expo.dev/accounts)."
+    - "Connect, then turn agents on under **Agents**. Each one's robot is made at Expo then."
+  settings:
+    account:
+      kind: text
+      label: Account name
+      hint: "As in **expo.dev/accounts/acme**: the account or organization your projects belong to."
+      example: acme
+      shape: {pattern: "[A-Za-z0-9][A-Za-z0-9._-]*", says: "the name alone, without @ or an address"}
+    atlas_token:
+      kind: secret
+      label: Token of a robot for the atlas
+      hint: "Shows your projects and their latest builds in the atlas. Its robot is made for that alone, with the role **Viewer**, on the [access tokens page](https://expo.dev/accounts/{company.account}/settings/access-tokens)."
+      optional: true
+  check: {by: program}
+
+agent:
+  access:
+    levels:
+      - {value: viewer, label: Viewer, note: View all projects.}
+      - {value: runner, label: Runner, note: View all projects and perform low-risk actions on them.}
+      - {value: developer, label: Developer, note: "Create builds, publish updates to unprotected channels and manage credentials."}
+      - {value: release_manager, label: Release Manager, note: "All a Developer does, and publish to protected channels."}
+  leaves: "Its robot stays at Expo. Delete it there, on the account's access tokens page."
+  steps:
+    - "On the account's [access tokens page](https://expo.dev/accounts/{company.account}/settings/access-tokens), press **Add robot**. Name it **crewlet-{agent.handle}** and give it the role you chose here."
+    - "Press **Create token** on its row and paste the token."
+  settings:
+    token: {kind: secret, label: Robot's token}
+  check: {by: program}
+  box:
+    env: {EXPO_TOKEN: "{agent.token}"}
+
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+  atlas:
+    headers: {Authorization: "Bearer {company.atlas_token}"}
+
+answers:
+  # A refusal comes with the status 200 and says what it is inside: in Expo's own word
+  # for it, or in that of its GraphQL server.
+  ok: {errors: {present: false}}
+  refused:
+    - {when: {"errors[].extensions.errorCode": [UNAUTHENTICATED, UNAUTHENTICATED_ERROR]}}
+    - {when: {"errors[].extensions.code": [UNAUTHENTICATED]}}
+  forbidden:
+    - {when: {"errors[].extensions.errorCode": [UNAUTHORIZED_ERROR, FORBIDDEN]}}
+    - {when: {"errors[].extensions.code": [FORBIDDEN]}}
+  gone: {when: {"errors[].extensions.errorCode": [ENTITY_NOT_FOUND, NOT_FOUND_ERROR, EXPERIENCE_NOT_FOUND]}}
+  busy: {when: {"errors[].extensions.errorCode": [TOO_MANY_REQUESTS, RATE_LIMITED]}}
+  down: {when: {"errors[].extensions.isTransient": "true"}}
+  says: "errors[0].message"
+
+atlas:
+  account: "{company.account}"
+  does: app_delivery
+  parts:
+    projects:
+      by: program
+      label: Projects and their latest builds
+      needs: the role Viewer, held by a robot made for the atlas
+      optional: true
+      holds:
+        - {kind: vendor_account}
+        - {kind: service}
+        - {kind: pipeline}
+        - {relation: belongs_to, from: [service, pipeline]}
+        - {relation: depends_on, from: service}
+        - {relation: built_from, from: [service, pipeline]}
+        - {relation: deployed_by, from: service}
+
+checks:
+  build:
+    about: The latest build of a project on one platform.
+    needs: The atlas's robot sees the account's builds
+    args:
+      project: {from: {atlas: service}}
+      platform: {shape: {pattern: "ios|android", says: ios or android}}
+      profile: {shape: {pattern: "[A-Za-z0-9][A-Za-z0-9._-]*", says: a build profile's name}, optional: true}
+    by: program
+    fields: [status, app_version, build_version, updated_at]
+    said: "The latest {args.platform} build of {args.project} is {status}."
+    holds: {by: program}

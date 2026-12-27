@@ -193,7 +193,7 @@ func TestWhatCanBeGiven(t *testing.T) {
 // leaves it out would be one nobody can tell from a mistake.
 func TestChecksAndTheAtlas(t *testing.T) {
 	entry := module.Entry{At: "zones[0]", Kind: "domain", Key: "example.com", Named: true, Says: map[string]string{"name": "Ours"},
-		Relates: []module.Relation{{As: "served_by", To: module.Target{Kind: "vendor_account", Key: "tracker"}}}}
+		Relates: []module.Relation{{As: "served_by", To: module.Target{Kind: "vendor_account"}}}}
 	p := module.Program{
 		Checks: map[string]module.Check{"build": {
 			Read: func(_ context.Context, _ *module.Run, q module.CheckQuestion) (module.CheckAnswer, error) {
@@ -232,7 +232,7 @@ func TestChecksAndTheAtlas(t *testing.T) {
 		`{"do":"check_holds","check":"build"}`:             `{"answer":{"holds":true}}`,
 		`{"do":"check_holds","check":"test"}`:              `{"failed":"the program can't say whether the check \"test\" may be made"}`,
 		`{"do":"atlas","part":"zones"}`: `{"answer":{"entries":[{"at":"zones[0]","kind":"domain","key":"example.com","named":true,"says":{"name":"Ours"},` +
-			`"relates":[{"as":"served_by","to":{"kind":"vendor_account","key":"tracker"}}]}]}}`,
+			`"relates":[{"as":"served_by","to":{"kind":"vendor_account"}}]}]}}`,
 		`{"do":"atlas","part":"none"}`:    `{"answer":{"entries":[]}}`,
 		`{"do":"atlas","part":"many"}`:    `{"answer":{"over":5000}}`,
 		`{"do":"atlas","part":"broken"}`:  `{"failed":"page 2 is missing"}`,

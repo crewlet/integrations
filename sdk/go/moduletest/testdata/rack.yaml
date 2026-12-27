@@ -16,6 +16,7 @@ program:
 company:
   settings:
     key: {kind: secret, label: Key}
+    site: {kind: text, label: Site, optional: true}
   keeps:
     org: {label: Organization, by: program}
     hook: {label: Webhook, by: program}
@@ -74,6 +75,7 @@ checks:
     holds: {by: program}
 
 atlas:
+  account: "{company.site}"
   parts:
     servers:
       label: Servers
@@ -81,6 +83,7 @@ atlas:
       by: program
       holds:
         - {kind: host}
+        - {kind: vendor_account}
         - {kind: datastore, under: db}
         - {relation: monitored_by, from: host, to: monitor}
         - {relation: fronted_by, from: hostname}

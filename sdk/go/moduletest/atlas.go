@@ -1,6 +1,7 @@
 package moduletest
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -47,7 +48,8 @@ func (h *holdings) UnmarshalYAML(n *yaml.Node) error {
 }
 
 // Atlas reads one part of what the company has at the vendor, as the engine does again and
-// again. What the atlas would leave out of it is an error here, for each entry with where
+// again. An account without a key comes back with the key of the one that the connection is
+// to. What the atlas would leave out of the part is an error here, for each entry with where
 // the vendor's answer has it. A part with more than can be read is a [module.TooMany].
 func (e *Engine) Atlas(part string) ([]module.Entry, error) {
 	e.t.Helper()
@@ -78,12 +80,17 @@ func (e *Engine) Atlas(part string) ([]module.Entry, error) {
 		return nil, errors.New("the engine does not take the answer: it has no entries, and a part without any is an empty list")
 	}
 	var all []error
-	for i, entry := range answer.Entries {
+	for i := range answer.Entries {
+		entry := &answer.Entries[i]
 		at := entry.At
 		if at == "" {
 			at = fmt.Sprintf("entries[%d]", i)
 		}
-		for _, err := range e.def.leavesOut(p, &entry) {
+		e.ownAccount(entry.Kind, &entry.Key)
+		for i := range entry.Relates {
+			e.ownAccount(entry.Relates[i].To.Kind, &entry.Relates[i].To.Key)
+		}
+		for _, err := range e.def.leavesOut(p, entry) {
 			all = append(all, fmt.Errorf("%s: %w", at, err))
 		}
 	}
@@ -92,6 +99,26 @@ func (e *Engine) Atlas(part string) ([]module.Entry, error) {
 	}
 	return answer.Entries, nil
 }
+
+// ownAccount fills in the key of the account that the connection is to, which a program
+// leaves out: the vendor's name, and what atlas.account makes of the settings, in lower case
+// as the atlas has every account. Where that is nothing the engine takes the connection's
+// name, unless that is the module's, as here.
+func (e *Engine) ownAccount(kind string, key *string) {
+	if kind != "vendor_account" || *key != "" {
+		return
+	}
+	*key = e.def.vendor()
+	name, _, _ := e.def.Atlas.Account.text(func(place string) (any, error) {
+		return e.def.Company.value(strings.TrimPrefix(place, "company."), e.Given)
+	})
+	if name = strings.TrimSpace(name); name != "" {
+		*key += "/" + strings.ToLower(name)
+	}
+}
+
+// vendor is the word for it on the atlas.
+func (d *definition) vendor() string { return cmp.Or(d.Atlas.Vendor, d.Name) }
 
 // leavesOut is what the atlas leaves out of an entry.
 func (d *definition) leavesOut(p *atlasPart, entry *module.Entry) (all []error) {
@@ -170,10 +197,7 @@ func (d *definition) takesKey(kind, key string) error {
 	if len(key) > 512 || !k.key.fits(key) {
 		return fmt.Errorf("%.120q is no key of a %s, which is %s", key, kind, k.key.says)
 	}
-	vendor := d.Atlas.Vendor
-	if vendor == "" {
-		vendor = d.Name
-	}
+	vendor := d.vendor()
 	first, _, _ := strings.Cut(key, "/")
 	switch {
 	case kind == "host" && first == "ssh", first == "gitlet" && (kind == "repository" || kind == "pipeline"),
@@ -217,6 +241,19 @@ const segment = `[A-Za-z0-9_~:+-][A-Za-z0-9._~:+-]{0,127}`
 
 func label() value {
 	return value{func(s string) bool { return inLine(s) != "" }, "a name"}
+}
+
+// account is the vendor's id for one.
+func account() value {
+	id := matches(`[A-Za-z0-9]([A-Za-z0-9._:/-]{0,126}[A-Za-z0-9])?`, "the vendor's id for the account")
+	return value{func(s string) bool { return id.fits(s) && !strings.Contains(s, "..") && !strings.Contains(s, "//") }, id.says}
+}
+
+func accountKey() value {
+	return value{func(s string) bool {
+		_, id, more := strings.Cut(s, "/")
+		return !more || account().fits(id)
+	}, "the vendor's name, and after a slash the company's account there"}
 }
 
 func instant() value {
@@ -277,16 +314,15 @@ var kinds = sync.OnceValue(func() map[string]kind {
 		port    = number(1, 65535)
 		engine  = word("postgres", "mysql", "mariadb", "sqlite", "redis", "valkey", "mongodb", "elasticsearch", "opensearch",
 			"clickhouse", "nats", "kafka", "rabbitmq", "other")
-		data    = map[string]value{"port": port, "region": region, "engine_version": version, "engine": engine}
-		account = `[A-Za-z0-9]([A-Za-z0-9._:/-]{0,126}[A-Za-z0-9])?`
-		does    = word("chat", "tracker", "knowledge", "code_hosting", "ci", "monitoring", "alerting", "dns", "cdn", "compute",
+		data = map[string]value{"port": port, "region": region, "engine_version": version, "engine": engine}
+		does = word("chat", "tracker", "knowledge", "code_hosting", "ci", "monitoring", "alerting", "dns", "cdn", "compute",
 			"object_storage", "database", "email", "model_api", "app_delivery", "identity", "analytics", "monetization", "advertising")
 		repo = `[^/#:\s]+(/` + segment + `){2,}`
 	)
 	return map[string]kind{
 		"vendor_account": {
-			key: matches(`[a-z0-9_-]+(/`+account+`)?`, "the vendor's name, and after a slash the company's account there"),
-			facts: map[string]value{"capability": does, "account_ref": matches(account, "the vendor's id for the account"),
+			key: accountKey(),
+			facts: map[string]value{"capability": does, "account_ref": account(),
 				"account_name": label(), "site": link(), "region": region, "inbound_url": link()}},
 		"domain":   {shared: true, key: value{func(s string) bool { return isHostname(s) && !strings.HasPrefix(s, "*.") }, "a zone's name"}},
 		"hostname": {shared: true, key: hostname(), facts: map[string]value{"url": link()}},
