@@ -87,7 +87,7 @@ auth:
       lasts: 10m
 
 answers:
-  ok: {ok: {not: false}}
+  ok: {ok: {not: false}, errors: {present: false}}
   gone: {when: {error: [no_such_issue, no_such_person]}}
   busy: {status: 403, when: {message: {has: Rate limit}}}
   refused:
