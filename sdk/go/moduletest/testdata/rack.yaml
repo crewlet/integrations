@@ -83,6 +83,7 @@ atlas:
         - {kind: host}
         - {kind: datastore, under: db}
         - {relation: monitored_by, from: host, to: monitor}
+        - {relation: fronted_by, from: hostname}
     names:
       label: Host names
       needs: Its key may read names

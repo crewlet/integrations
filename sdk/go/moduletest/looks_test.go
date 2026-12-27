@@ -231,6 +231,8 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 		"to no key":     {"servers", host(nil, to("monitored_by", "monitor", "m")), `hosts[0]: monitored_by: "m" is no key of a monitor, which is ` + ownKey},
 		"another part's": {"names", module.Entry{Kind: "host", Key: "rack/h-1", Named: true, Relates: []module.Relation{to("monitored_by", "monitor", "rack/m-1")}},
 			"entries[0]: the part does not hold that a host is monitored_by a monitor: write it under the part's holds"},
+		"another part's, of its own": {"names", module.Entry{Kind: "hostname", Key: "shop.example.com", Relates: []module.Relation{to("fronted_by", "vendor_account", "rack/acme")}},
+			"entries[0]: the part does not hold that a hostname is fronted_by a vendor_account: write it under the part's holds"},
 		"nobody's": {"names", module.Entry{Kind: "service", Key: "shop", Named: true, Relates: []module.Relation{to("exposes", "endpoint", anywhere)}},
 			"entries[0]: the part does not hold that a service is exposes a endpoint: write it under the part's holds"},
 	} {

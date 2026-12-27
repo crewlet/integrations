@@ -569,6 +569,12 @@ func TestAChangeThatStops(t *testing.T) {
 			return module.ChangeAnswer{}, nil
 		},
 			2, "", "u-1", "an-old-token"},
+		"another in its place": {"rotate", func(ctx context.Context, run *module.Run, step int) (module.ChangeAnswer, error) {
+			if step == 0 {
+				return module.ChangeAnswer{Made: "t-1"}, made(ctx, run)
+			}
+			return module.ChangeAnswer{Dead: []string{"token"}}, nil
+		}, 2, "", "u-1", "the-token"},
 		"gone": {"disable", func(context.Context, *module.Run, int) (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{Gone: true}, nil
 		},
@@ -607,6 +613,30 @@ func TestAChangeThatStops(t *testing.T) {
 				t.Errorf("a person reads %+v", did[0])
 			}
 		})
+	}
+}
+
+// A step knows what the ones before it came to. What a person alone reads, and what the
+// engine alone acts on, is left out.
+func TestAStepIsToldOfTheOnesBefore(t *testing.T) {
+	first := module.ChangeAnswer{ID: "u-1", Name: "crewlet-ada", Also: []string{"7"}, Off: true, Made: "t-9", Did: "Turned it on.", Settles: time.Minute}
+	var before [][]module.ChangeAnswer
+	p := idle()
+	p.Accounts = func(context.Context, *module.Run, module.AccountsQuestion) (module.AccountsAnswer, error) {
+		return module.AccountsAnswer{Agents: map[string]module.Account{"ada": {There: true, ID: "u-1"}}}, nil
+	}
+	p.Change = func(_ context.Context, _ *module.Run, q module.ChangeQuestion) (module.ChangeAnswer, error) {
+		before = append(before, q.Before)
+		return first, nil
+	}
+	engine := racks(t, p, http.HandlerFunc(nobody))
+	engine.Agents["ada"] = &moduletest.Agent{Account: &module.Known{ID: "u-1"}, Given: module.Values{"token": "a-token"}}
+	if _, err := engine.Change("ada", "enable"); err != nil {
+		t.Fatal(err)
+	}
+	first.Did, first.Settles = "", 0
+	if len(before) != 2 || len(before[0]) != 0 || len(before[1]) != 1 || fmt.Sprint(before[1][0]) != fmt.Sprint(first) {
+		t.Errorf("the steps are told %+v, want nothing and then %+v", before, first)
 	}
 }
 

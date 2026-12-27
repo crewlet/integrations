@@ -202,6 +202,18 @@ func TestARequestIsSigned(t *testing.T) {
 	}
 }
 
+// A test may compare the whole of a body that the engine has signed.
+func TestASignedBodyHasOneOrder(t *testing.T) {
+	var got, all []string
+	engine := plays(t, asks(&got, `"send":{"method":"POST","url":"https://api.tracker.example.com/","as":"json","body":["{\"b\":1,\"a\":2,\"d\":3,\"c\":4}"]}`), echo)
+	for range 20 {
+		all = append(all, sends(t, engine, &got, "change"))
+	}
+	if all = slices.Compact(all); len(all) != 1 {
+		t.Errorf("the vendor has it as\n%s", strings.Join(all, "\n"))
+	}
+}
+
 // WHAT NOBODY WAS ASKED FOR IS NO REASON TO STOP: a header that is one such value alone is
 // left out. Inside words it is another matter.
 func TestWhatNobodyGave(t *testing.T) {
