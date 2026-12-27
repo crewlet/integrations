@@ -65,7 +65,7 @@ agent:
 
 auth:
   company:
-    headers: {Authorization: "Bearer {company.key}", X-Partner: "{company.partner}", X-App: "{company.app_id}"}
+    headers: {Authorization: "Bearer {company.key}", X-Partner: "{company.partner}", X-App: "{company.app_id}", X-Server: "{company.own.host}"}
   agent:
     headers: {Authorization: "Bearer {agent.token}"}
   session:
