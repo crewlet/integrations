@@ -55,6 +55,7 @@ func TestTheWebhookIsMadeOnceAndPutRight(t *testing.T) {
 		"other event": func() { made["push_events"] = true },
 		"certificate": func() { made["enable_ssl_verification"] = false },
 		"no key":      func() { delete(made, "signing_token_present") },
+		"older key":   func() { made["description"] = strings.Replace(made["description"].(string), keyed, keyed+"0", 1) },
 	} {
 		change()
 		g.wrote = nil
@@ -66,6 +67,14 @@ func TestTheWebhookIsMadeOnceAndPutRight(t *testing.T) {
 		if len(g.wrote) != 1 || !strings.HasPrefix(g.wrote[0], "PUT /groups/1/hooks/") {
 			t.Errorf("%s: a sync asks for %q", what, g.wrote)
 		}
+	}
+
+	// The engine has a new key, and moved as well: the webhook is still known by its mark.
+	e.Given["signing_key"], g.wrote = "whsec_"+strings.Repeat("bmV3", 11), nil
+	made["url"] = "https://older.example.com/webhooks/gitlab"
+	kept(t, e)
+	if len(g.wrote) != 1 || made["signing_token"] != e.Given["signing_key"] || len(g.hooks[""]) != 1 {
+		t.Errorf("a new key asks for %q, and leaves %v", g.wrote, g.hooks[""])
 	}
 
 	// GitLab stopped sending, and one more of ours is there.

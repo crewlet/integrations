@@ -72,6 +72,9 @@ func (h hook) stopped() bool { return h.Alert != "" && h.Alert != "executable" }
 // deployment's webhook has.
 func markOf(mark string) string { return "Kept by Crewlet. An edit is undone. Mark: " + mark }
 
+// keyed is what stands behind the mark, before the fingerprint of the key.
+const keyed = ", key: "
+
 // hooking is the webhook of one connection on its way to what it has to be.
 type hooking struct {
 	*owner
@@ -81,13 +84,24 @@ type hooking struct {
 	found []module.Found
 }
 
+// ours is whether the webhook is this connection's, whichever key it was made with.
 func (w *hooking) ours(h hook) bool {
-	return w.q.Address != "" && h.URL == w.q.Address || w.mark != "" && h.Description == markOf(w.mark)
+	marked, _, _ := strings.Cut(h.Description, keyed)
+	return w.q.Address != "" && h.URL == w.q.Address || w.mark != "" && marked == markOf(w.mark)
+}
+
+// described is the webhook's description: the mark, and which key GitLab was given with
+// it. GitLab shows that it has a key and never which, so this is how an older one is seen.
+func (w *hooking) described() string {
+	if w.q.Fingerprint == "" { // an engine that is older than fingerprints
+		return markOf(w.mark)
+	}
+	return markOf(w.mark) + keyed + w.q.Fingerprint
 }
 
 // right is whether the webhook is what [hooking.body] makes one.
 func (w *hooking) right(h hook) bool {
-	if h.URL != w.q.Address || h.Name != hookName || h.Description != markOf(w.mark) || !h.Signs || !h.Checks {
+	if h.URL != w.q.Address || h.Name != hookName || h.Description != w.described() || !h.Signs || !h.Checks {
 		return false
 	}
 	for name, on := range events {
@@ -104,7 +118,7 @@ func (w *hooking) right(h hook) bool {
 // along with each delivery as it is.
 func (w *hooking) body() map[string]any {
 	body := map[string]any{
-		"url": w.q.Address, "name": hookName, "description": markOf(w.mark),
+		"url": w.q.Address, "name": hookName, "description": w.described(),
 		"signing_token": module.Secret("company.signing_key"), "enable_ssl_verification": true,
 	}
 	for name, on := range events {
@@ -310,7 +324,7 @@ func (w *hooking) confirm(ctx context.Context, place string, id int64) error {
 	if err := w.get(ctx, w.hooksPath(place)+"/"+number(id), &h); err != nil {
 		return w.refusedHook(place, err)
 	}
-	if h.Signs && h.Description == markOf(w.mark) {
+	if h.Signs && h.Description == w.described() {
 		return nil
 	}
 	return &module.Refused{
