@@ -1,6 +1,9 @@
 package moduletest
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"maps"
 	"time"
@@ -12,7 +15,7 @@ import (
 // [module.WantKept] that they come to address, as the engine asks for again and again, and
 // with [module.WantGone] that none comes there any more. With test the program only
 // looks. What it keeps is then in [Engine.Given], beside the secret that the engine made
-// for the vendor's proof.
+// for the vendor's proof. With another secret there, the question has another fingerprint.
 //
 // With a refusal comes what the answer says beside it.
 func (e *Engine) Webhook(want module.Want, address string, test bool) (module.WebhookAnswer, error) {
@@ -29,8 +32,14 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 		return module.WebhookAnswer{}, errors.New("the engine asks for no webhook without a public address")
 	}
 	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, within: time.Minute, memory: &e.memory}
-	if place := e.def.Webhook.Proof.Secret.alone(); r.keeping {
-		if of, name := e.def.half(place); of != nil && of.Keeps[name].Make != "" {
+	question := map[string]any{"want": want, "address": address, "test": test}
+	place := e.def.Webhook.Proof.Secret.alone()
+	if of, name := e.def.half(place); kept && of != nil && of.Keeps[name].Make != "" {
+		e.def.Company.makes(e.Given)
+		if secret := e.Given.Text(name); secret != "" {
+			question["fingerprint"] = fingerprint(secret)
+		}
+		if r.keeping {
 			r.told = place
 		}
 	}
@@ -38,7 +47,7 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 		module.WebhookAnswer
 		Refused *module.Refused `json:"refused"`
 	}
-	if err := r.ask(map[string]any{"want": want, "address": address, "test": test}, &answer); err != nil {
+	if err := r.ask(question, &answer); err != nil {
 		return module.WebhookAnswer{}, err
 	}
 	if err := errors.Join(e.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
@@ -51,4 +60,12 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 		return answer.WebhookAnswer, e.refused(answer.Refused)
 	}
 	return answer.WebhookAnswer, nil
+}
+
+// fingerprint is what the engine tells of the secret that it made for the vendor's proof,
+// so that a test which puts another one into [Engine.Given] sees the vendor told again.
+func fingerprint(secret string) string {
+	sum := hmac.New(sha256.New, []byte(secret))
+	sum.Write([]byte("crewlet webhook fingerprint"))
+	return hex.EncodeToString(sum.Sum(nil)[:6])
 }

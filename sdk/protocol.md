@@ -244,7 +244,7 @@ Where nothing works, answer `refused`.
 See to it that the vendor sends its events to the engine, or that it sends them no longer. The first is asked again and again, so look for the webhook before you make one.
 
 ```json
-{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false}
+{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false, "fingerprint": "5f1c0a9be274"}
 ```
 
 | Key | What it holds |
@@ -252,6 +252,7 @@ See to it that the vendor sends its events to the engine, or that it sends them 
 | `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there |
 | `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
+| `fingerprint` | 12 letters and digits that change with the secret that proves the events. It is there with `kept`, and only where the engine made that secret |
 
 The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `approval_required`, `registration_orphaned` and `coverage_partial`.
 
@@ -262,6 +263,8 @@ The answer has `keep` and `found` as that of [`company`](#company) has them, and
 ```
 
 `in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` names.
+
+**Some vendors never show which secret a webhook has.** Keep the `fingerprint` with `keep` once the vendor was told the secret, or write it where the vendor shows it, such as the webhook's description. Where the one that you find is another, the vendor still signs with an older secret, so tell it again.
 
 ### `options`
 
