@@ -159,3 +159,19 @@ checks:
     fields: [exists, content, proxied]
     said: "The {args.type} record {args.name} points at {content}."
     holds: {by: program}
+
+pages:
+  home: {label: Dashboard, url: "https://dash.cloudflare.com/"}
+  account: {label: Account home, url: "https://dash.cloudflare.com/{company.account_id}", paths: true}
+  api_tokens: {label: Account API tokens, url: "https://dash.cloudflare.com/?to=/:account/api-tokens"}
+  zone:
+    label: "{args.zone}"
+    url: "https://dash.cloudflare.com/{company.account_id}/{args.zone}"
+    args: {zone: {from: {setting: zones, atlas: domain}}}
+    paths: true
+  dns_records:
+    label: ["{args.zone}", DNS, Records]
+    url: "https://dash.cloudflare.com/{company.account_id}/{args.zone}/dns/records"
+    args: {zone: {from: {setting: zones, atlas: domain}}}
+  profile: {label: My Profile, url: "https://dash.cloudflare.com/profile", paths: true}
+  user_api_tokens: {label: [My Profile, API Tokens], url: "https://dash.cloudflare.com/profile/api-tokens"}
