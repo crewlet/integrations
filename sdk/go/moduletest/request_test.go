@@ -359,6 +359,10 @@ func TestWhatOnlyReads(t *testing.T) {
 		`"method":"PUT","url":"` + preview + `?dry_run=true&dry_run=false","body":["mode=plan"]`:                          false,
 		`"method":"PUT","url":"` + preview + `?dry_run=true","body":["mode=plan&mode=apply"]`:                             false,
 		`"method":"PUT","url":"` + preview + `?dry_run=true","body":["mode=apply"]`:                                       false,
+		`"method":"DELETE","url":"https://api.tracker.example.com/v1/issues/0","body":["{}"]`:                             true,
+		`"method":"DELETE","url":"https://api.tracker.example.com/v1/issues/0","body":["{\"force\":true}"]`:               false,
+		`"method":"DELETE","url":"https://api.tracker.example.com/v1/issues/0"`:                                           false,
+		`"method":"DELETE","url":"https://api.tracker.example.com/v1/issues/7","body":["{}"]`:                             false,
 	} {
 		var got []string
 		engine := plays(t, asks(&got, `"send":{`+request+`,"as":"nobody"}`), func(http.ResponseWriter, *http.Request) {})

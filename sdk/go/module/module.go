@@ -46,6 +46,10 @@ type Program struct {
 
 	// Tools answer an agent's calls, each by its name under `tools`.
 	Tools map[string]Tool
+
+	// Plans answer the calls that an administrator may have to allow, each by the name of
+	// its tool. One that has `asks` in the definition has its handler here, and none in Tools.
+	Plans map[string]Plan
 }
 
 // memory is how much Go may hold before it collects harder. A program has 64 MiB in all,
@@ -155,6 +159,18 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 			}
 			answer.Output, err = tool(ctx, run, q)
 			return answer, err
+		})
+	case "plan":
+		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q PlanQuestion) (planned, error) {
+			plan := p.Plans[q.Tool]
+			if plan == nil {
+				return planned{}, fmt.Errorf("the program has no plan for the tool %q", q.Tool)
+			}
+			answer, err := plan(ctx, run, q)
+			if err != nil {
+				return planned{}, err // nothing of a plan stands beside a refusal
+			}
+			return answer.planned()
 		})
 	}
 	return nil, fmt.Errorf("the program has no answer to %q", do)

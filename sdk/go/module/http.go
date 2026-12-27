@@ -1,6 +1,7 @@
 package module
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -183,17 +184,28 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // send has the engine send req, and is its answer.
 func (t *transport) send(req *http.Request, kept *Kept) (*result, error) {
+	r, err := requestOf(req, t.as)
+	if err != nil {
+		return nil, err
+	}
+	r.Agent, r.Keeps = t.run.agent, kept.places()
+	return t.run.talk.ask(req.Context(), t.run.over, "send", r, true)
+}
+
+// requestOf is req as the engine reads it, signed as this one of the definition's auths. It
+// reads the body to its end.
+func requestOf(req *http.Request, as string) (request, error) {
 	var body []byte
 	if req.Body != nil {
 		defer req.Body.Close()
 		var err error
 		// One byte more than fits says that it does not.
 		if body, err = io.ReadAll(io.LimitReader(req.Body, maxLine+1)); err != nil {
-			return nil, err
+			return request{}, err
 		}
 	}
 	if req.Host != "" && req.Host != req.URL.Host {
-		return nil, fmt.Errorf("a request goes to the host of its address, and can't name another one (%s)", req.Host)
+		return request{}, fmt.Errorf("a request goes to the host of its address, and can't name another one (%s)", req.Host)
 	}
 	to := *req.URL
 	to.Fragment, to.RawFragment = "", ""
@@ -201,15 +213,11 @@ func (t *transport) send(req *http.Request, kept *Kept) (*result, error) {
 	if of, _, err := mime.ParseMediaType(req.Header.Get("Content-Type")); err == nil && of == "application/x-www-form-urlencoded" {
 		in = "form"
 	}
-	r := request{Method: req.Method, URL: to.String(), As: t.as, Agent: t.run.agent, Keeps: kept.places(),
-		Headers: headers(req.Header), Body: pieces(body, in)}
+	r := request{Method: cmp.Or(req.Method, http.MethodGet), URL: to.String(), As: as, Headers: headers(req.Header), Body: pieces(body, in)}
 	if marks().MatchString(r.URL) || slices.ContainsFunc(slices.Collect(maps.Values(r.Headers)), marks().MatchString) {
-		return nil, errors.New("a Secret stands in the body of a request alone, and this one has it in its address or in a header")
+		return request{}, errors.New("a Secret stands in the body of a request alone, and this one has it in its address or in a header")
 	}
-	if r.Method == "" {
-		r.Method = http.MethodGet
-	}
-	return t.run.talk.ask(req.Context(), t.run.over, "send", r, true)
+	return r, nil
 }
 
 // piece is a part of a body, as a text wherever it is one. There is none for no bytes.
