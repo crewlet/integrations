@@ -201,6 +201,8 @@ The definition decides what is asked:
 | [`atlas`](#atlas) | `by: program` in a part of the atlas | No | 10 minutes away |
 | [`tool`](#tool) | `by: program` in a tool without `asks` | Where the tool has `writes: true` | 1 minute away |
 | [`plan`](#plan) | `by: program` in a tool with `asks` | No | 1 minute away |
+| [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
+| [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -628,3 +630,171 @@ The name of a field, and one under `answer`, is written as those in the definiti
 Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 2.1 is on sale already."}}`.
 
 **The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done. It may have been done where no answer came, where one broke off or was too long to read, and where it was `down`: a gateway says that of a request that was done, too.
+
+### `code_change`
+
+How does a change stand? That is a pull request, or whatever the host calls one. This question and the five after it are for an app that has the company's code:
+
+```yaml
+jobs:
+  code_host:
+    by: program
+    called: pull request
+    repositories: "https://code.example.com/{owner}/{name}"
+    changes: "https://code.example.com/{owner}/{name}/pull/{number}"
+    shown: "{repository}#{number}"
+    under: ["{company.org}"]
+```
+
+**The program says how things stand, and the engine decides what follows**: whose approval counts, whether a change may be merged, and what goes on once it is.
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "number": 42, "reviews": true, "files": true}
+```
+
+| Key | What it holds |
+|---|---|
+| `agent` | Whose account the program looks with. Each of the six is about one agent, and its answer is what that account sees |
+| `repository` | Its path as `repositories` has it: `acme/web`, or more parts where that has `{repository}` |
+| `number` | The change's |
+| `reviews` | Whether `waits_for`, `reviewed`, `approved` and `merges_itself` are wanted |
+| `files` | Whether `paths` and `whole` are. These and the reviews take more requests, and nobody reads them where they are not wanted |
+
+```json
+{"title": "Make the search fast", "state": "open", "author": "bo-lind", "draft": false,
+ "head": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "base": "main", "labels": ["search"], "added": 120, "removed": 14,
+ "merges": "held", "why": "A review is missing",
+ "waits_for": ["ana-torres"], "reviewed": ["cyd"], "approved": ["cyd"], "merges_itself": true,
+ "paths": ["search/index.go", "search/find.go"], "whole": true}
+```
+
+| Key | What it holds |
+|---|---|
+| `title` | What people call it |
+| `state` | `open`, `merged`, or `closed` without a merge. It has to be there |
+| `at` | When it was merged or closed. It has to be there once it is |
+| `author` | The account that opened it |
+| `draft` | Whether its author says that it is not ready |
+| `head`, `base` | Its newest commit, and the branch it goes into. An open one has both |
+| `merged_as` | The commit that `base` moved to with it |
+| `labels` | Their names, 500 at the most |
+| `added`, `removed` | How many lines |
+| `merges` | Whether the host would merge it now: `clean`, `conflict` where its base has changed the same lines, or `held` by a rule of the base. Leave it out while the host has not said |
+| `why` | The host's own word on that |
+| `waits_for` | The accounts that were asked for a review and have given none |
+| `reviewed`, `approved` | The accounts that gave one of `head`, and those whose latest one approves it. The engine passes over the author's |
+| `merges_itself` | Whether the host merges it as soon as it may |
+| `paths`, `whole` | The files it touches, a renamed one by both its names, and whether these are all of them. The engine reads 10,000 |
+
+A commit is its whole id, of 40 or 64 digits. An account is the id by which the definition's events name it, and 1,000 of them are the most.
+
+**A `refused` is this account's alone**: it may not see the change, or for this account there is none. The engine asks with another agent's then, where any will do. The `remedy` is what would let this one. Leave it out where the account just does not reach the repository, since people are told the remedy of whoever has one. Everything else that goes wrong is a `failed`, also where the host asked for fewer requests: the engine has seen that itself, and gives the host time.
+
+### `code_checks`
+
+What does a branch require of a change before it is merged there, and what was reported on a commit?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "branch": "main", "commit": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "declared": false}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). Without a `commit` it is the branch's newest. `declared` is whether the company requires checks of its own. Where it doesn't, and the branch requires none either, nobody reads the reports, so leave them out.
+
+```json
+{"required": [{"name": "build", "by": "app-7"}], "unsaid": false,
+ "reports": [{"name": "build", "by": "app-7", "account": "builder", "result": "passed"}],
+ "unread": [{"needs": "Statuses: read", "unnamed": true}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `required` | What the branch requires, by its `name`. A host that ties a check to one reporter says so in `by` |
+| `unsaid` | Whether the account can't read what the branch requires. **That is not the same as none** |
+| `reports` | Everything that was reported, the newest first. Where one reporter said two things of one check, the first counts. `by` is the reporter, by the same id as in `required`, and `account` the account behind the report |
+| `unread` | The kinds of report that the account may not read: the permission that it `needs`, as the host's people know it, and whether such a report is `unnamed`, which is that it has no `by` |
+
+| `result` | The check |
+|---|---|
+| `passed` | It is good |
+| `failed` | It is not |
+| `pending` | It has not ended |
+| `skipped` | It did not run, and the host lets that stand |
+
+**What an agent reports counts for nothing, and the engine tells an agent by the `account` alone.** So leave that out only for a report that no account can make, such as one of the host's own pipeline.
+
+An answer has 5,000 checks and reports at the most. A longer one is not taken, since the check that failed could be among the rest.
+
+### `code_contains`
+
+Is a commit in the history of another one, or of a branch?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "ancestor": "85de840f8b53a6677c4c23e9de47f3b377250cc9", "branch": "main"}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). The `ancestor` is looked for in the history of a `commit`, or of the newest one of a `branch`: the question has one of the two. A commit is in its own history.
+
+```json
+{"contains": true}
+```
+
+`contains` has to be there.
+
+### `code_merge`
+
+Merge a change.
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "number": 42, "head": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "method": "squash"}
+```
+
+The `agent`, the `repository` and the `number` are those of a [`code_change`](#code_change), and the `method` is `merge` or `squash`. **The change is merged at `head` or not at all**, since that commit is what somebody approved. Have the host itself compare it, where it can.
+
+```json
+{"commit": "17549890bdd0f13d96d84d72cc6bfeffef52c67c"}
+```
+
+`commit` is the one that the base moved to. Where the host did not merge a change that the agent may merge, `not_made` says why, as in `{"not_made": "moved"}`:
+
+| `not_made` | The change |
+|---|---|
+| `moved` | It has a newer commit than `head` |
+| `held` | It has a conflict, or a rule of its base is in the way |
+
+**The merge is the agent's own.** The engine sends no request of this run that may change something, unless its `as` signs with something of the agent's.
+
+### `code_repositories`
+
+Which repositories does this agent's account reach?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}}
+```
+
+The `agent` is that of a [`code_change`](#code_change).
+
+```json
+{"repositories": [{"path": "acme/web", "branch": "main"}, {"path": "acme/shop", "branch": "trunk", "archived": true}]}
+```
+
+Each has its `path`, its default `branch`, and `archived` where nobody can change it any more. A list of more than 10,000 is not taken.
+
+### `code_branches`
+
+Which branches does a repository have?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}, "repository": "acme/web"}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change).
+
+```json
+{"branches": ["main", "release/2"], "more": true}
+```
+
+`branches` has 500 at the most, and `more` is whether there are others.

@@ -589,6 +589,8 @@ func TestAnAnswerAboutTheWebhook(t *testing.T) {
 // A HANDLER THAT IS MISSING, OR THAT NOBODY ASKS, IS SEEN AT ONCE, for each question.
 func TestEachQuestionHasItsHandler(t *testing.T) {
 	bare := idle()
+	coded := idle()
+	coded.Code.Contains = has[module.CodeContainsQuestion](true)
 	bare.Checks, bare.Atlas = map[string]module.Check{"deploy": idle().Checks["build"]}, map[string]module.AtlasPart{"names": nothing, "rooms": nothing}
 	for name, c := range map[string]struct {
 		file    string
@@ -613,6 +615,15 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 			`the program has Atlas["rooms"], and atlas.parts.rooms is not by: program`,
 			`atlas.parts.servers is by: program, and the program has no Atlas["servers"]`,
 		}},
+		"none about code": {shelf, module.Program{}, []string{
+			"jobs.code_host is by: program, and the program has no Code.Change",
+			"jobs.code_host is by: program, and the program has no Code.Checks",
+			"jobs.code_host is by: program, and the program has no Code.Contains",
+			"jobs.code_host is by: program, and the program has no Code.Merge",
+			"jobs.code_host is by: program, and the program has no Code.Repositories",
+			"jobs.code_host is by: program, and the program has no Code.Branches",
+		}},
+		"one about code": {rack, coded, []string{"the program has Code.Contains, and jobs.code_host is not by: program"}},
 	} {
 		failed := make(chan string, 1)
 		go func() {

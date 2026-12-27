@@ -120,6 +120,15 @@ func (d *definition) fits(p module.Program) error {
 			one(asks, plan, "tools."+name, fmt.Sprintf("Plans[%q]", name))
 		}
 	}
+	for _, c := range []struct {
+		name string
+		has  bool
+	}{
+		{"Change", p.Code.Change != nil}, {"Checks", p.Code.Checks != nil}, {"Contains", p.Code.Contains != nil},
+		{"Merge", p.Code.Merge != nil}, {"Repositories", p.Code.Repositories != nil}, {"Branches", p.Code.Branches != nil},
+	} {
+		one(d.Jobs.CodeHost != nil && d.Jobs.CodeHost.By == byProgram, c.has, "jobs.code_host", "Code."+c.name)
+	}
 	return errors.Join(all...)
 }
 
@@ -212,15 +221,9 @@ func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map
 	case def.Asks == nil && plans:
 		return nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
 	}
-	who, err := e.agent(agent)
+	who, err := e.turnedOn(agent)
 	if err != nil {
 		return nil, err
-	}
-	if who.Off {
-		return nil, fmt.Errorf("the connection is turned off for %s, who has none of its tools", agent)
-	}
-	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
-		return nil, fmt.Errorf("the engine does not turn %s on: %w", agent, err)
 	}
 	if !e.has(who, def) {
 		return nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
@@ -241,6 +244,21 @@ func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map
 		return nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
 	return map[string]any{"tool": tool, "args": plain, "agent": about}, nil
+}
+
+// turnedOn is an agent that the connection is on for, with all it takes to be used.
+func (e *Engine) turnedOn(handle string) (*Agent, error) {
+	who, err := e.agent(handle)
+	if err != nil {
+		return nil, err
+	}
+	if who.Off {
+		return nil, fmt.Errorf("the connection is turned off for %s, so nothing is done there as this agent", handle)
+	}
+	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
+		return nil, fmt.Errorf("the engine does not turn %s on: %w", handle, err)
+	}
+	return who, nil
 }
 
 // has is whether an agent's level has a tool. The levels stand in the definition from the
@@ -269,6 +287,7 @@ type run struct {
 	do      string
 	about   []string // the agents whose question it is, none for the company's
 	writes  bool     // whether a request may change something at the vendor
+	own     bool     // whether one that does has to be signed with the agent's own
 	keeping bool     // whether what a request brings is kept
 	told    string   // the place of the one secret that a body may have, if any
 	within  time.Duration

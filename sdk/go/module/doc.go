@@ -48,6 +48,13 @@
 //
 // It is asked again before anything is sent, and has to answer the same: see [PlanAnswer].
 //
+// # The company's code
+//
+// An app that has the company's repositories says so under `jobs.code_host`, and its program
+// has every handler of [Program.Code]: how a pull request stands, what its branch requires
+// and what was reported, and the merge. It says how things stand, and what follows from that
+// is the engine's to decide.
+//
 // # What a program can reach
 //
 // It is a WebAssembly command for WASI preview 1, which Go builds by itself:

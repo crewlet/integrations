@@ -340,3 +340,81 @@ func TestTheWebhook(t *testing.T) {
 		t.Errorf("the handler is asked for %q, want %q", got, want)
 	}
 }
+
+// THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
+// it is written as the engine reads it. A change that is not closed says no time.
+func TestTheQuestionsAboutCode(t *testing.T) {
+	const (
+		about = base + `,"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}`
+		web   = about + `,"repository":"acme/web"`
+	)
+	asked := func(q module.CodeQuestion, what, want string) {
+		t.Helper()
+		if q.Agent.Handle != "ada" || q.Agent.Settings.Text("team") != "shop" || q.Connection != "tracker-eu" || !q.Company.Has("region") || what != want {
+			t.Errorf("the handler has %s of %+v, want %s", what, q, want)
+		}
+	}
+	at := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+	p := module.Program{Code: module.Code{
+		Change: func(_ context.Context, _ *module.Run, q module.CodeChangeQuestion) (module.CodeChangeAnswer, error) {
+			asked(q.CodeQuestion, fmt.Sprint(q.Repository, q.Number, q.Reviews, q.Files), "acme/web42 true false")
+			return module.CodeChangeAnswer{
+				Title: "Make it fast", State: module.CodeMerged, At: at, Author: "bo", Draft: true, Head: "a1", Base: "main", MergedAs: "b2", Labels: []string{"search"},
+				Added: 3, Removed: 1, Merges: module.MergesHeld, Why: "A review is missing", WaitsFor: []string{"ana"}, Reviewed: []string{"cyd"},
+				Approved: []string{"cyd"}, MergesItself: true, Paths: []string{"a.go"}, Whole: true,
+			}, nil
+		},
+		Checks: func(_ context.Context, _ *module.Run, q module.CodeChecksQuestion) (module.CodeChecksAnswer, error) {
+			asked(q.CodeQuestion, fmt.Sprint(q.Repository, q.Branch, q.Commit, q.Declared), "acme/webmaina1true")
+			return module.CodeChecksAnswer{
+				Required: []module.CodeRequired{{Name: "build", By: "app-7"}, {Name: "docs"}}, Unsaid: true,
+				Reports: []module.CodeReport{{Name: "build", By: "app-7", Account: "builder", Result: module.CodeSkipped}, {Name: "docs", Result: module.CodePending}},
+				Unread:  []module.CodeUnread{{Needs: "Statuses: read", Unnamed: true}},
+			}, nil
+		},
+		Contains: func(_ context.Context, _ *module.Run, q module.CodeContainsQuestion) (bool, error) {
+			asked(q.CodeQuestion, fmt.Sprint(q.Repository, q.Ancestor, q.Commit, q.Branch), "acme/webb2a1main")
+			return false, nil
+		},
+		Merge: func(_ context.Context, _ *module.Run, q module.CodeMergeQuestion) (module.CodeMergeAnswer, error) {
+			asked(q.CodeQuestion, fmt.Sprint(q.Repository, q.Number, q.Head, q.Method), "acme/web42a1squash")
+			return module.CodeMergeAnswer{NotMade: module.NotMadeMoved}, nil
+		},
+		Repositories: func(_ context.Context, _ *module.Run, q module.CodeQuestion) ([]module.CodeRepository, error) {
+			asked(q, "", "")
+			return []module.CodeRepository{{Path: "acme/web", Branch: "main"}, {Path: "acme/old", Archived: true}}, nil
+		},
+		Branches: func(_ context.Context, _ *module.Run, q module.CodeBranchesQuestion) (module.CodeBranchesAnswer, error) {
+			asked(q.CodeQuestion, q.Repository, "acme/web")
+			return module.CodeBranchesAnswer{Branches: []string{"main"}, More: true}, nil
+		},
+	}}
+	for question, answer := range map[string]string{
+		`"do":"code_change",` + web + `,"number":42,"reviews":true,"files":false`: `{"title":"Make it fast","state":"merged","at":"2026-12-26T10:00:00Z","author":"bo",` +
+			`"draft":true,"head":"a1","base":"main","merged_as":"b2","labels":["search"],"added":3,"removed":1,"merges":"held","why":"A review is missing",` +
+			`"waits_for":["ana"],"reviewed":["cyd"],"approved":["cyd"],"merges_itself":true,"paths":["a.go"],"whole":true}`,
+		`"do":"code_checks",` + web + `,"branch":"main","commit":"a1","declared":true`: `{"required":[{"name":"build","by":"app-7"},{"name":"docs"}],"unsaid":true,` +
+			`"reports":[{"name":"build","by":"app-7","account":"builder","result":"skipped"},{"name":"docs","result":"pending"}],` +
+			`"unread":[{"needs":"Statuses: read","unnamed":true}]}`,
+		`"do":"code_contains",` + web + `,"ancestor":"b2","commit":"a1","branch":"main"`: `{"contains":false}`,
+		`"do":"code_merge",` + web + `,"number":42,"head":"a1","method":"squash"`:        `{"not_made":"moved"}`,
+		`"do":"code_repositories",` + about:                                              `{"repositories":[{"path":"acme/web","branch":"main"},{"path":"acme/old","archived":true}]}`,
+		`"do":"code_branches",` + web:                                                    `{"branches":["main"],"more":true}`,
+	} {
+		asks(t, p, `{`+question+`}`).ends(`{"answer":` + answer + `}`)
+	}
+
+	open := module.Program{Code: module.Code{
+		Change: func(context.Context, *module.Run, module.CodeChangeQuestion) (module.CodeChangeAnswer, error) {
+			return module.CodeChangeAnswer{State: module.CodeOpen}, nil
+		},
+		Contains: func(context.Context, *module.Run, module.CodeContainsQuestion) (bool, error) {
+			return false, &module.Refused{Said: "The app does not reach it."}
+		},
+	}}
+	asks(t, open, `{"do":"code_change"}`).ends(`{"answer":{"state":"open"}}`)
+	asks(t, open, `{"do":"code_contains"}`).ends(`{"answer":{"contains":false,"refused":{"said":"The app does not reach it."}}}`)
+	for _, do := range []string{"code_repositories", "code_merge", "code_rename"} {
+		asks(t, open, `{"do":"`+do+`"}`).ends(`{"failed":"the program has no answer to \"` + do + `\""}`)
+	}
+}
