@@ -25,6 +25,7 @@ type definition struct {
 	Name    string
 	Version string
 	Hosts   []template
+	Pages   map[string]struct{ URL template }
 	Program *struct {
 		Protocol int
 		Reads    []reading
@@ -33,8 +34,10 @@ type definition struct {
 	Company party
 	Agent   party
 	Webhook struct {
+		Address  string // "agent" where each agent has one of its own
 		Register struct{ By string }
 		Proof    struct{ Secret template }
+		Events   []yaml.Node
 	}
 	Auth    map[string]*auth
 	Answers answers
@@ -111,8 +114,8 @@ type party struct {
 	Check    struct{ By string }
 	Access   access // an agent's alone
 
-	// credential is the first secret that the program brings: what an agent signs in
-	// with, where the program makes that.
+	// credential is what an agent signs in with, where the program makes that: the first
+	// secret that it can bring again, or else the first that it brings.
 	credential string
 }
 
@@ -120,6 +123,7 @@ type keep struct {
 	Secret bool
 	By     string
 	Make   string
+	Once   bool    // the vendor gives it out a single time
 	Issued *issued // nil for one that no request fetches
 }
 
@@ -155,8 +159,9 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 			continue
 		}
 		for names := n.Content[i+1].Content; len(names) > 1; names = names[2:] {
-			if p.credential == "" && p.brings(names[0].Value) {
-				p.credential = names[0].Value
+			name := names[0].Value
+			if p.brings(name) && (p.credential == "" || p.revokes(name) && !p.revokes(p.credential)) {
+				p.credential = name
 			}
 		}
 	}
@@ -167,6 +172,9 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 func (p *party) brings(name string) bool {
 	return p.Keeps[name].Secret && p.Keeps[name].By == byProgram
 }
+
+// revokes is whether a revoke deletes it, as it does each that the program can bring again.
+func (p *party) revokes(name string) bool { return p.brings(name) && !p.Keeps[name].Once }
 
 // makes makes the secrets that the engine makes itself, where a test gave none.
 func (p *party) makes(given module.Values) {
@@ -437,6 +445,17 @@ func (d *definition) reaches(u *url.URL, from values) bool {
 		at, err := h.address(from)
 		return err == nil && origin(at) == origin(u)
 	})
+}
+
+// leads is whether a person may be sent to u: to one of the definition's hosts, or to where
+// one of its pages is.
+func (d *definition) leads(u *url.URL, from values) bool {
+	for _, p := range d.Pages {
+		if at, err := p.URL.host().address(from); err == nil && origin(at) == origin(u) {
+			return true
+		}
+	}
+	return d.reaches(u, from)
 }
 
 // methods are those a request may have.

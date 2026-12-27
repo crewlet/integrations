@@ -48,6 +48,32 @@
 //
 // It is asked again before anything is sent, and has to answer the same: see [PlanAnswer].
 //
+// # What only a person does at the vendor
+//
+// Some vendors have a person make an agent's app, or let it in, on their own pages. The
+// definition has the way there and back under `agent.access.trips`, and a step that waits
+// for it says so ([Waits]). [Program.Trip] then answers where the button on the agent's row
+// leads, and [Program.TripBack] keeps what the person comes back with:
+//
+//	func trip(_ context.Context, _ *module.Run, q module.TripQuestion) (module.TripAnswer, error) {
+//		if q.Agent.Settings.Has("token") {
+//			return module.TripAnswer{}, &module.Refused{Said: q.Agent.Name + " has an app already."}
+//		}
+//		manifest, err := json.Marshal(tracker.App{Name: q.Agent.Name, Back: q.Back, Events: q.Webhook})
+//		return module.TripAnswer{Send: &module.Form{
+//			URL:    "https://tracker.example.com/apps/new?state=" + q.State,
+//			Fields: map[string]string{"manifest": string(manifest)},
+//		}}, err
+//	}
+//
+//	func tripBack(ctx context.Context, run *module.Run, q module.TripBackQuestion) (module.TripBackAnswer, error) {
+//		ctx, token := module.Keep(ctx, "agent.token", "token")
+//		if err := tracker.New(run.HTTP(module.Nobody)).Convert(ctx, q.Query["code"]); err != nil {
+//			return module.TripBackAnswer{}, err
+//		}
+//		return module.TripBackAnswer{}, token.Err()
+//	}
+//
 // # The company's code
 //
 // An app that has the company's repositories says so under `jobs.code_host`, and its program

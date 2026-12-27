@@ -83,6 +83,11 @@ func (e *Engine) takesFound(found []module.Found, kinds []module.Kind) error {
 	return nil
 }
 
+// untaken is why the engine does not take an answer.
+func untaken(format string, args ...any) error {
+	return fmt.Errorf("the engine does not take the answer: "+format, args...)
+}
+
 // refused is a program's refusal as an error, with what a person reads of its words.
 func (e *Engine) refused(r *module.Refused) error {
 	r.Said, r.Remedy, r.URL = e.shown(r.Said, maxSaid), e.shown(r.Remedy, maxSaid), e.link(r.URL)
