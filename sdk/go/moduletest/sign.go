@@ -1,18 +1,23 @@
 package moduletest
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1" //nolint:gosec // what some vendors still ask for, and an HMAC loses nothing by it
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	jsonv2 "encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"hash"
 	"maps"
 	"net/url"
 	"slices"
@@ -28,6 +33,8 @@ type auth struct {
 	JSON    map[string]template
 	Basic   *struct{ User, Password template }
 	JWT     *jwt
+	HMAC    *keyed
+	SigV4   *sigV4
 }
 
 // ofAgent is whether it signs with an agent's own.
@@ -42,27 +49,68 @@ func (a *auth) ofAgent() bool {
 	if j := a.JWT; j != nil {
 		all = slices.AppendSeq(append(all, j.Key, j.KeyID, j.Issuer, j.Subject, j.Audience), maps.Values(j.Claims))
 	}
+	if h := a.HMAC; h != nil {
+		all = append(all, h.Signs, h.Secret)
+	}
+	if s := a.SigV4; s != nil {
+		all = append(all, s.Region, s.KeyID, s.Secret, s.Token)
+	}
 	return slices.ContainsFunc(slices.Concat(all...), func(p part) bool { return strings.HasPrefix(p.place, "agent.") })
+}
+
+// bound is whether what signs a request is good for its one address.
+func (a *auth) bound() bool { return a.SigV4 != nil || a.JWT != nil && a.JWT.Request != nil }
+
+// heads are the headers that are written for a way to sign, and not under `headers`.
+func (a *auth) heads() []string {
+	switch {
+	case a.SigV4 != nil:
+		return a.SigV4.heads()
+	case a.Basic != nil:
+		return []string{"Authorization"}
+	}
+	return nil
+}
+
+// addresses writes u as it goes out, where the address is signed too, or says why nobody
+// can sign it.
+func (a *auth) addresses(u *url.URL, as string) error {
+	if !a.bound() {
+		return nil
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return refuse("%q can't sign an address with this query: %v", as, err)
+	}
+	if a.SigV4 != nil {
+		a.SigV4.addresses(u, query)
+	}
+	return nil
 }
 
 // signs adds to a request what a says, whose name is as. What the request has written
 // itself it may not write again.
 func (t *turn) signs(o *outgoing, a *auth, as string) error {
-	token := ""
+	now, made := time.Now(), map[string]string{} // once for all the places that have it
 	var from values
-	from = func(place string) (v any, err error) {
-		if place == "jwt" && a.JWT != nil {
-			if token == "" {
-				token, err = a.JWT.sign(from, time.Now())
-				o.signed(token)
+	from = func(place string) (any, error) {
+		var err error
+		switch {
+		case made[place] != "":
+			return made[place], nil
+		case place == "jwt" && a.JWT != nil:
+			made[place], err = a.JWT.sign(o, from, now)
+		case place == "hmac" && a.HMAC != nil:
+			made[place], err = a.HMAC.sign(o, from)
+		default:
+			v, no := t.place(place)
+			if s, isText := v.(string); isText && t.def.secret(place) {
+				o.signed(s)
 			}
-			return token, err
+			return v, no
 		}
-		v, err = t.place(place)
-		if s, isText := v.(string); isText && t.def.secret(place) {
-			o.signed(s)
-		}
-		return v, err
+		o.signed(made[place])
+		return made[place], err
 	}
 	fill := func(with template) (string, bool, error) {
 		s, there, err := with.text(from)
@@ -91,10 +139,21 @@ func (t *turn) signs(o *outgoing, a *auth, as string) error {
 	}
 
 	inHeader := func(name string) bool { return len(o.header.Values(name)) > 0 }
+	if i := slices.IndexFunc(a.heads(), inHeader); i >= 0 {
+		return refuse("the request writes the header %s itself, which %q adds", a.heads()[i], as)
+	}
+	// The address is whole before a token says which request it is for.
+	query := url.Values{}
+	if err := add(a.Query, o.url.Query().Has, query.Set); err != nil {
+		return err
+	}
+	o.url.RawQuery = strings.Trim(o.url.RawQuery+"&"+query.Encode(), "&")
+	if err := a.addresses(o.url, as); err != nil {
+		return err
+	}
+	o.bound = a.bound()
+
 	if a.Basic != nil {
-		if inHeader("Authorization") {
-			return refuse("the request writes the header Authorization itself, which %q adds", as)
-		}
 		user, _, err := fill(a.Basic.User)
 		if err != nil {
 			return err
@@ -112,12 +171,6 @@ func (t *turn) signs(o *outgoing, a *auth, as string) error {
 	if err := add(a.Headers, inHeader, o.header.Set); err != nil {
 		return err
 	}
-
-	query := url.Values{}
-	if err := add(a.Query, o.url.Query().Has, query.Set); err != nil {
-		return err
-	}
-	o.url.RawQuery = strings.Trim(o.url.RawQuery+"&"+query.Encode(), "&")
 
 	if len(a.Form) > 0 {
 		form, err := url.ParseQuery(string(o.body))
@@ -146,6 +199,9 @@ func (t *turn) signs(o *outgoing, a *auth, as string) error {
 			return err
 		}
 	}
+	if a.SigV4 != nil {
+		return a.SigV4.sign(o, func(t template) (string, error) { s, _, err := fill(t); return s, err }, now)
+	}
 	return nil
 }
 
@@ -170,10 +226,17 @@ type jwt struct {
 	Audience  template
 	Claims    map[string]template
 	Lasts     string
+
+	// Request is the claim that says which one request the token is for, and the
+	// parameters of its query that the vendor leaves out of that. Nil for any request.
+	Request *struct {
+		Claim   string
+		Without []string
+	}
 }
 
-// sign is the token, by the clock's now.
-func (j *jwt) sign(from values, now time.Time) (string, error) {
+// sign is the token for a request, by the clock's now.
+func (j *jwt) sign(o *outgoing, from values, now time.Time) (string, error) {
 	lasts, err := time.ParseDuration(j.Lasts)
 	if err != nil {
 		return "", err
@@ -193,10 +256,10 @@ func (j *jwt) sign(from values, now time.Time) (string, error) {
 	for name, t := range j.Claims {
 		all = append(all, put(claims, name, t))
 	}
-	key, there, err := j.Key.text(from)
-	if err == nil && !there {
-		err = missing(j.Key.alone())
+	if r := j.Request; r != nil {
+		claims[r.Claim] = []string{o.asked(r.Without)}
 	}
+	key, err := j.Key.filled(from)
 	if err = errors.Join(append(all, err)...); err != nil {
 		return "", err
 	}
@@ -214,11 +277,65 @@ func (j *jwt) sign(from values, now time.Time) (string, error) {
 	return token + "." + encoding.EncodeToString(signature), err
 }
 
+// asked is the request in one text, none of it escaped, with its parameters in the order
+// of their names: `GET /v1/apps?filter[name]=a b&limit=5`.
+func (o *outgoing) asked(without []string) string {
+	query := o.url.Query()
+	maps.DeleteFunc(query, func(name string, _ []string) bool { return slices.Contains(without, name) })
+	text, mark := o.method+" "+cmp.Or(o.url.Path, "/"), "?"
+	for _, name := range slices.Sorted(maps.Keys(query)) {
+		for _, v := range query[name] {
+			text, mark = text+mark+name+"="+v, "&"
+		}
+	}
+	return text
+}
+
+// keyed is the hash of a text under a secret. It shows a vendor that whoever asks has the
+// secret, which is not in the request.
+type keyed struct {
+	Hash   string
+	Signs  template
+	Secret template
+	Value  template // which has the hash in {hex} or {base64}
+}
+
+// sign is the hash as the vendor reads it.
+func (k *keyed) sign(o *outgoing, from values) (string, error) {
+	of, is := map[string]func() hash.Hash{"sha1": sha1.New, "sha256": sha256.New, "sha512": sha512.New}[k.Hash]
+	if !is {
+		return "", fmt.Errorf("%q is no hash of an hmac", k.Hash)
+	}
+	text, err := k.Signs.filled(from)
+	if err != nil {
+		return "", err
+	}
+	secret, err := k.Secret.filled(from)
+	if err != nil {
+		return "", err
+	}
+	sum := under(of, []byte(secret), text)
+	written := map[string]string{"hex": hex.EncodeToString(sum), "base64": base64.StdEncoding.EncodeToString(sum)}
+	s, _, err := k.Value.text(func(as string) (any, error) {
+		if written[as] == "" {
+			return nil, fmt.Errorf("{%s} is no way to write a hash", as)
+		}
+		o.signed(written[as])
+		return written[as], nil
+	})
+	return s, err
+}
+
+// under is the HMAC of a text.
+func under(of func() hash.Hash, key []byte, text string) []byte {
+	mac := hmac.New(of, key)
+	mac.Write([]byte(text))
+	return mac.Sum(nil)
+}
+
 func signature(algorithm, key, of string) ([]byte, error) {
 	if algorithm == "HS256" {
-		mac := hmac.New(sha256.New, []byte(key))
-		mac.Write([]byte(of))
-		return mac.Sum(nil), nil
+		return under(sha256.New, []byte(key), of), nil
 	}
 	private, err := privateKey(key)
 	if err != nil {

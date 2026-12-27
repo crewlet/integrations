@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -195,6 +196,7 @@ type outgoing struct {
 	body   []byte
 
 	writes  bool     // whether it may change something there
+	bound   bool     // whether what signs it is good for its one address
 	secrets []string // what signs it, as an answer may show it
 }
 
@@ -325,8 +327,15 @@ func (t *turn) allows(q request) (*outgoing, error) {
 		return nil, refuse("%q is no address: %v", q.URL, err)
 	case u.Host == "", u.User != nil, u.Fragment != "":
 		return nil, refuse("%q must be a host, a path and a query, and nothing else", q.URL)
+	case steps.MatchString(u.Path):
+		return nil, refuse("%q has a part of its path that is only dots", q.URL)
 	case !t.def.reaches(u, t.place):
 		return nil, refuse("the definition's hosts have no %s", origin(u))
+	}
+	if a != nil { // what is judged below is what the vendor gets
+		if err := a.addresses(u, q.As); err != nil {
+			return nil, err
+		}
 	}
 	o.url, o.writes = u, t.def.writes(q.Method, u, o.body, t.place)
 	if o.writes && !t.writes {
@@ -343,6 +352,11 @@ func (t *turn) allows(q request) (*outgoing, error) {
 	o.header.Set("User-Agent", userAgent)
 	return o, nil
 }
+
+// steps are the parts of a path that a server may take for a step along it, and so read
+// another address than the one that was judged. The path has nothing escaped any more, as
+// some servers have it before they look for its parts.
+var steps = regexp.MustCompile(`(^|/)\.{1,2}(/|$)`)
 
 // heads gives o the request's own headers.
 func (o *outgoing) heads(of map[string]string) error {
@@ -434,7 +448,7 @@ func follow(ctx context.Context, o *outgoing, req *http.Request, resp *http.Resp
 	to := onward(req.URL, resp.Header.Get("Location"))
 	same := to != nil && origin(to) == origin(req.URL)
 	switch {
-	case to == nil, !same && !reads:
+	case to == nil, !same && !reads, same && o.bound:
 		return nil, nil
 	case !same && to.Scheme != "https":
 		return nil, fmt.Errorf("the vendor sent it on to %s, where there is no TLS", origin(to))
