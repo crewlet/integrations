@@ -147,7 +147,11 @@ func (t *turn) signs(o *outgoing, a *auth, as string) error {
 	if err := add(a.Query, o.url.Query().Has, query.Set); err != nil {
 		return err
 	}
-	o.url.RawQuery = strings.Trim(o.url.RawQuery+"&"+query.Encode(), "&")
+	more := query.Encode()
+	if o.url.RawQuery != "" && more != "" {
+		more = "&" + more
+	}
+	o.url.RawQuery += more
 	if err := a.addresses(o.url, as); err != nil {
 		return err
 	}

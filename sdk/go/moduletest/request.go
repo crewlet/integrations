@@ -412,9 +412,11 @@ func (r *run) goes(ctx context.Context, o *outgoing) (status int, header http.He
 	return 0, nil, nil, fmt.Errorf("the vendor sent it on more than %d times", maxHops)
 }
 
-// to is the request on its way to an address.
+// to is the request on its way to an address, which a server gets with a path in any case.
 func (o *outgoing) to(ctx context.Context, u *url.URL, header http.Header) *http.Request {
-	req := httptest.NewRequestWithContext(ctx, o.method, u.String(), bytes.NewReader(o.body))
+	at := *u
+	at.Path = cmp.Or(u.Path, "/")
+	req := httptest.NewRequestWithContext(ctx, o.method, at.String(), bytes.NewReader(o.body))
 	req.Header = header
 	return req
 }
