@@ -22,6 +22,32 @@
 //		return tracker.New(run.HTTP("company")).People(ctx, args.Name)
 //	}
 //
+// # A call that an administrator allows
+//
+// A tool that has `asks` in the definition spends money, reaches customers or manages the
+// account. Its handler stands in [Program.Plans] and changes nothing. It looks, and answers
+// what the call would change and the requests that do it. The engine shows that to an
+// administrator, and sends the requests itself once they allow it:
+//
+//	func release(ctx context.Context, run *module.Run, q module.PlanQuestion) (module.PlanAnswer, error) {
+//		v, err := waiting(ctx, run.HTTP("company"), q.Args)
+//		if err != nil {
+//			return module.PlanAnswer{}, err
+//		}
+//		req, err := http.NewRequestWithContext(ctx, http.MethodPost, v.URL+"/release", nil)
+//		if err != nil {
+//			return module.PlanAnswer{}, err
+//		}
+//		return module.PlanAnswer{
+//			Class:   module.ClassPublic,
+//			To:      "release version " + v.Number + " to everyone",
+//			Changes: []module.PlanChange{{About: "Version " + v.Number, Fields: []module.PlanField{{Name: "state", Before: v.State, After: "On sale"}}}},
+//			Writes:  []module.PlanWrite{{As: "company", Request: req}},
+//		}, nil
+//	}
+//
+// It is asked again before anything is sent, and has to answer the same: see [PlanAnswer].
+//
 // # What a program can reach
 //
 // It is a WebAssembly command for WASI preview 1, which Go builds by itself:

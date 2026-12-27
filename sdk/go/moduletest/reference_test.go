@@ -1,7 +1,12 @@
 package moduletest
 
 import (
+	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"errors"
+	"fmt"
+	"io"
 	"maps"
 	"os"
 	"reflect"
@@ -42,6 +47,7 @@ var (
 	codes    = regexp.MustCompile("`([^`]+)`")
 	links    = regexp.MustCompile(`\]\(#([a-z_]+)\)`)
 	examples = regexp.MustCompile("(?s)```json\n(.*?)\n```")
+	defined  = regexp.MustCompile("(?s)```yaml\n(.*?)\n```")
 )
 
 // all are what a pattern's group matches in a text.
@@ -94,6 +100,10 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		"tool": {module.ToolQuestion{}, struct {
 			Output any `json:"output"`
 		}{}},
+		"plan": {module.PlanQuestion{}, struct {
+			module.PlanAnswer
+			Writes []planWrite `json:"writes"`
+		}{}},
 	}
 	var listed []string
 	for _, row := range table(sections[""], "`do`") {
@@ -141,7 +151,11 @@ func keys(of reflect.Type) (all []string) {
 		return keys(of.Elem())
 	case reflect.Struct:
 		for f := range of.Fields() {
-			if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "-" {
+				continue
+			}
+			if name != "" {
 				all = append(all, name)
 			}
 			all = append(all, keys(f.Type)...)
@@ -155,6 +169,45 @@ func reads(example string, as any) error {
 	d := json.NewDecoder(strings.NewReader(example))
 	d.DisallowUnknownFields()
 	return d.Decode(reflect.New(reflect.TypeOf(as)).Interface())
+}
+
+// THE PAGE'S PLAN IS ONE THAT THE ENGINE TAKES, of the tool and the call that stand beside
+// it, and its classes are this kit's in their order.
+func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
+	section := questions(t)["plan"]
+	def, err := readDefinition([]byte("program: {protocol: 1}\nhosts: [api.example.com]\nauth: {company: {headers: {X-Key: a}}}\n" + all(defined, section)[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := all(examples, section)
+	var call struct {
+		Tool string
+		Args map[string]any
+	}
+	answer := jsontext.Value(found[1])
+	if err := errors.Join(json.Unmarshal([]byte(found[0]), &call), answer.Compact()); err != nil {
+		t.Fatal(err)
+	}
+	engine := &Engine{Given: module.Values{}, Agents: map[string]*Agent{"ada": {}}, t: t, def: def, program: theAnswer(answer)}
+	if plan, err := engine.Plan("ada", call.Tool, call.Args); err != nil || len(plan.Changes) != 2 || len(plan.Writes) != 2 {
+		t.Errorf("the engine does not take the page's plan: %+v, %v", plan, err)
+	}
+
+	var listed []module.Class
+	for _, row := range table(section, "`class`") {
+		listed = append(listed, module.Class(all(codes, row[0])[0]))
+	}
+	if !slices.Equal(listed, classes) {
+		t.Errorf("the page has the classes %q, and the kit %q", listed, classes)
+	}
+}
+
+// theAnswer is a program with this answer to whatever it is asked.
+type theAnswer string
+
+func (a theAnswer) Answer(_ context.Context, _ io.Reader, out io.Writer) error {
+	_, err := fmt.Fprintf(out, `{"answer":%s}`+"\n", string(a))
+	return err
 }
 
 // THE ATLAS'S WORDS are the same on the page as here: its kinds, their facts and what

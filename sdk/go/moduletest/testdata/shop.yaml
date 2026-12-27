@@ -1,0 +1,70 @@
+# A made-up shop for apps. Its program plans what an administrator allows, and the kit's
+# tests hold it to this.
+format: 1
+name: shop
+version: 2.0.0
+title: Acme Shop
+summary: Apps, and what their customers say.
+category: marketing
+hosts: [api.shop.example.com]
+
+program:
+  protocol: 1
+  reads:
+    - {post: https://api.shop.example.com/v1/search}
+
+company:
+  settings:
+    key: {kind: secret, label: Key}
+
+agent:
+  access:
+    levels:
+      - {value: read, label: Read, note: Sees the apps.}
+      - {value: operate, label: Operate, note: Works on them too.}
+      - {value: manage, label: Manage, note: Runs the account.}
+  settings:
+    token: {kind: secret, label: Token, optional: true}
+
+auth:
+  key:
+    headers: {Authorization: "Bearer {company.key}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+answers:
+  says: ["errors[0].detail", error]
+  gone: {when: {error: no_such_review}}
+
+tools:
+  look:
+    about: Look something up.
+    by: program
+    writes: false
+    from: read
+  archive:
+    about: Put an app away.
+    by: program
+    writes: true
+    from: operate
+  publish:
+    about: Publish a change to an app.
+    args: {version: {about: Which version., optional: true}}
+    by: program
+    asks: {for: public}
+    from: operate
+  buy:
+    about: Buy an advert.
+    by: program
+    asks: {for: spend}
+    from: manage
+  access:
+    about: Change who is in the account.
+    by: program
+    asks: {for: admin}
+    from: manage
+  close:
+    about: Close the account.
+    post: https://api.shop.example.com/v1/close
+    as: key
+    asks: {for: admin, to: close the account, final: true}
