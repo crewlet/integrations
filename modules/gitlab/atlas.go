@@ -33,12 +33,11 @@ func (o *owner) projects(ctx context.Context) ([]project, error) {
 	return list[project](ctx, o.api, groupPath(o.group.ID)+"/projects?include_subgroups=true&with_shared=false&order_by=id&sort=asc")
 }
 
-// everyProject are the group's, and those beside it that the company names. One that
-// GitLab does not show is left out, and the company's own check tells of it.
-func (o *owner) everyProject(ctx context.Context, q module.Question) ([]project, error) {
-	all, err := o.projects(ctx)
-	if err != nil {
-		return nil, err
+// everyProject are the group's, and those beside it that the company names. hidden are the
+// paths of those that GitLab does not show, and the company's own check tells of them.
+func (o *owner) everyProject(ctx context.Context, q module.Question) (all []project, hidden []string, err error) {
+	if all, err = o.projects(ctx); err != nil {
+		return nil, nil, err
 	}
 	for _, path := range listed(q) {
 		if slices.ContainsFunc(all, func(p project) bool { return strings.EqualFold(p.Path, path) }) {
@@ -47,23 +46,33 @@ func (o *owner) everyProject(ctx context.Context, q module.Question) ([]project,
 		var p project
 		err := o.get(ctx, projectPath(path), &p)
 		if faultOf(err, module.OutcomeGone, module.OutcomeForbidden) != nil {
+			hidden = append(hidden, path)
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		all = append(all, p)
 	}
-	return all, nil
+	return all, hidden, nil
 }
 
 // account is the entry of the group, whose key the engine makes of the settings.
 var account = module.Target{Kind: "vendor_account"}
 
 // repository is the project's entry: the address people know it by, without its scheme.
-func (gl api) repository(p project) module.Target {
+func (gl api) repository(path string) module.Target {
 	_, address, _ := strings.Cut(gl.web, "://")
-	return module.Target{Kind: "repository", Key: address + "/" + p.Path}
+	return module.Target{Kind: "repository", Key: address + "/" + path}
+}
+
+// unshown are the entries of the projects that GitLab did not show, which the atlas keeps as
+// they were: a role that somebody took away is no project deleted.
+func (gl api) unshown(paths []string) (all []module.Target) {
+	for _, path := range paths {
+		all = append(all, gl.repository(path))
+	}
+	return all
 }
 
 func (p project) at() string { return "projects[" + number(p.ID) + "]" }
@@ -79,32 +88,33 @@ func says(facts map[string]string) map[string]string {
 }
 
 // theGroup is the account itself.
-func theGroup(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+func theGroup(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 	o, err := opened(ctx, run, q.Question)
 	if err != nil {
-		return nil, err
+		return module.AtlasAnswer{}, err
 	}
-	return []module.Entry{{At: "group", Kind: account.Kind, Says: says(map[string]string{"account_name": o.group.Name, "account_ref": o.group.Path})}}, nil
+	group := module.Entry{At: "group", Kind: account.Kind, Says: says(map[string]string{"account_name": o.group.Name, "account_ref": o.group.Path})}
+	return module.AtlasAnswer{Entries: []module.Entry{group}}, nil
 }
 
 // projects are the company's repositories.
-func projects(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+func projects(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 	o, err := opened(ctx, run, q.Question)
 	if err != nil {
-		return nil, err
+		return module.AtlasAnswer{}, err
 	}
-	all, err := o.everyProject(ctx, q.Question)
+	all, hidden, err := o.everyProject(ctx, q.Question)
 	if err != nil {
-		return nil, o.unread(err, "projects")
+		return module.AtlasAnswer{}, o.unread(err, "projects")
 	}
-	var out []module.Entry
+	out := module.AtlasAnswer{Unread: o.unshown(hidden)}
 	for _, p := range all {
 		status := "active"
 		if p.Archived {
 			status = "archived"
 		}
-		entry := o.repository(p)
-		out = append(out, module.Entry{
+		entry := o.repository(p.Path)
+		out.Entries = append(out.Entries, module.Entry{
 			At: p.at(), Kind: entry.Kind, Key: entry.Key,
 			Says:    says(map[string]string{"name": p.Name, "default_branch": p.Branch, "visibility": p.Visibility, "status": status}),
 			Relates: []module.Relation{{As: "belongs_to", To: account}},
@@ -138,19 +148,19 @@ func (r *reading) one(ctx context.Context, path string, out any) error {
 
 // pipelines are each project's pipeline and its environments.
 //
-// A PROJECT THAT REFUSES EITHER IS LEFT OUT ALONE. The company's token is an owner's, who
-// may see both in all of the group, so it is one that the company named beside it.
-func pipelines(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+// A PROJECT THAT REFUSES EITHER IS UNREAD ALONE. The company's token is an owner's, who may
+// see both in all of the group, so it is one that the company named beside it.
+func pipelines(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 	o, err := opened(ctx, run, q.Question)
 	if err != nil {
-		return nil, err
+		return module.AtlasAnswer{}, err
 	}
-	all, err := o.everyProject(ctx, q.Question)
+	all, hidden, err := o.everyProject(ctx, q.Question)
 	if err != nil {
-		return nil, o.unread(err, "projects")
+		return module.AtlasAnswer{}, o.unread(err, "projects")
 	}
 	r := &reading{owner: o, all: len(all)}
-	found := make([][]module.Entry, len(all))
+	found := make([]module.AtlasAnswer, len(all))
 	err = each(all, func(i int, p project) error {
 		// What is archived or empty runs nothing.
 		if p.Archived || p.Empty {
@@ -159,19 +169,24 @@ func pipelines(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]
 		for _, read := range []func(context.Context, project) ([]module.Entry, error){r.pipeline, r.environments} {
 			entries, err := read(ctx, p)
 			if faultOf(err, module.OutcomeForbidden, module.OutcomeGone) != nil {
+				found[i].Unread = []module.Target{r.repository(p.Path)}
 				continue
 			}
 			if err != nil {
 				return err
 			}
-			found[i] = append(found[i], entries...)
+			found[i].Entries = append(found[i].Entries, entries...)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, o.unread(err, "pipelines")
+		return module.AtlasAnswer{}, o.unread(err, "pipelines")
 	}
-	return slices.Concat(found...), nil
+	out := module.AtlasAnswer{Unread: o.unshown(hidden)}
+	for _, of := range found {
+		out.Entries, out.Unread = append(out.Entries, of.Entries...), append(out.Unread, of.Unread...)
+	}
+	return out, nil
 }
 
 // results are GitLab's words for how a pipeline or a deployment stands, in the atlas's. A
@@ -194,7 +209,7 @@ func (r *reading) pipeline(ctx context.Context, p project) ([]module.Entry, erro
 	if err != nil || len(last) == 0 {
 		return nil, err
 	}
-	repo := r.repository(p)
+	repo := r.repository(p.Path)
 	return []module.Entry{{
 		At: p.at() + ".pipelines", Kind: "pipeline", Key: repo.Key + "#pipeline",
 		Says:    says(map[string]string{"name": p.Name + " pipeline", "last_result": results[last[0].Status]}),
@@ -252,7 +267,7 @@ func (r *reading) environments(ctx context.Context, p project) ([]module.Entry, 
 	slices.SortFunc(all, func(a, b environment) int {
 		return cmp.Or(cmp.Compare(a.rank(), b.rank()), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
 	})
-	repo := r.repository(p)
+	repo := r.repository(p.Path)
 	var out []module.Entry
 	for _, e := range all[:min(len(all), mostEnvironments)] {
 		path := projectPath(number(p.ID)) + "/environments/" + number(e.ID)

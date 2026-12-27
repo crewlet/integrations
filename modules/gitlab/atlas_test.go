@@ -59,19 +59,23 @@ func TestWhatTheAtlasShows(t *testing.T) {
 			`{"at":"projects[11].environments[31]","kind":"pipeline","key":"gitlab.example.com/acme/shop#environment:review~2fa","says":{"environment":"development","name":"review/a"},` + builds + `]`,
 	} {
 		t.Run(part, func(t *testing.T) {
-			entries, err := connected(t, deployed{running(t)}).Atlas(part)
+			answer, err := connected(t, deployed{running(t)}).Atlas(part)
 			if err != nil {
 				t.Fatal(err)
 			}
-			same(t, part, entries, want)
-			if strings.Contains(told(t, entries), "secret") {
+			same(t, part, answer.Entries, want)
+			if answer.Unread != nil || answer.More {
+				t.Errorf("a part that was read whole says %+v is missing (more: %t)", answer.Unread, answer.More)
+			}
+			if strings.Contains(told(t, answer), "secret") {
 				t.Error("something that is nobody's business leaves the program")
 			}
 		})
 	}
 }
 
-// TestAPartThatGitLabRefuses says so. What refuses one project alone leaves the others.
+// TestAPartThatGitLabRefuses says so. What refuses one project alone leaves the others, and
+// says which was not read: the atlas would take it for gone.
 func TestAPartThatGitLabRefuses(t *testing.T) {
 	g := running(t)
 	g.deny["GET /groups/1/projects"] = http.StatusForbidden
@@ -82,12 +86,27 @@ func TestAPartThatGitLabRefuses(t *testing.T) {
 
 	g = running(t)
 	g.deny["GET /projects/11/environments"] = http.StatusForbidden
-	entries, err := connected(t, g).Atlas("pipelines")
-	if err != nil || len(entries) != 1 {
-		t.Errorf("one project's environments refused leaves %+v (%v)", entries, err)
+	answer, err := connected(t, g).Atlas("pipelines")
+	if err != nil || len(answer.Entries) != 1 {
+		t.Errorf("one project's environments refused leaves %+v (%v)", answer.Entries, err)
 	}
+	same(t, "what was not read", answer.Unread, "["+shopIs+"]")
 	g.deny["GET /projects/11/environments"] = http.StatusBadGateway
 	if _, err := connected(t, g).Atlas("pipelines"); err == nil {
 		t.Error("a listing that failed is read as if it were empty")
+	}
+}
+
+// TestAProjectThatGitLabHides was named beside the group. That GitLab doesn't show it, as
+// when the token's user has no role there any more, does not take it off the atlas.
+func TestAProjectThatGitLabHides(t *testing.T) {
+	e := connected(t, deployed{running(t)})
+	e.Given["projects"] = []string{"acme/shop", "other/tools"}
+	for part, entries := range map[string]int{"projects": 4, "pipelines": 4} {
+		answer, err := e.Atlas(part)
+		if err != nil || len(answer.Entries) != entries {
+			t.Fatalf("%s: %+v (%v)", part, answer.Entries, err)
+		}
+		same(t, part, answer.Unread, `[{"kind":"repository","key":"gitlab.example.com/other/tools"}]`)
 	}
 }
