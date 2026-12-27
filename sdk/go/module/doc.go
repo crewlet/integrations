@@ -29,11 +29,17 @@
 //	GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o module.wasm .
 //
 // It has no socket, no file and no variable. [Run.HTTP] is its one way out: the engine
-// sends its requests to the definition's hosts, and signs them. NO PROGRAM IS GIVEN A
-// SECRET. In a question one reads true, and in a vendor's answer "[withheld]".
+// sends its requests to the definition's hosts, and signs them.
 //
 // It has 64 MiB of memory, and ten seconds of its own for one question. The time it
 // waits for the engine is not counted. The time it sleeps is.
+//
+// # Secrets
+//
+// NO PROGRAM IS GIVEN A SECRET. In a question one reads true, and in a vendor's answer
+// "[withheld]". A request that makes one, such as an agent's token, says where its answer
+// has it, and the engine keeps it ([Keep]). A body that has to hold one holds a mark in
+// its place ([Secret]).
 //
 // # What a handler returns
 //

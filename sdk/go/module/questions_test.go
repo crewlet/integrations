@@ -1,0 +1,342 @@
+package module_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/crewlet/integrations/sdk/go/module"
+)
+
+const (
+	ada = `{"handle":"ada","name":"Ada","settings":{"team":"shop"},"on":true,"level":"write","scope":["p1"],` +
+		`"grants":[{"permission":"dns","scope":["p1"]},{"permission":"logs"}],"account":{"id":"u-1","name":"crewlet-ada","also":["a-1"]},` +
+		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z"}`
+	bob = `{"handle":"bob","name":"Bob","settings":{},"on":false}`
+)
+
+// WHAT THE ENGINE KNOWS OF AN AGENT REACHES THE HANDLER WHOLE, and what the handler says
+// of each reaches the engine, an agent without an account as well.
+func TestTheAgentsAccounts(t *testing.T) {
+	p := module.Program{Accounts: func(_ context.Context, _ *module.Run, q module.AccountsQuestion) (module.AccountsAnswer, error) {
+		for i, want := range []string{ada, bob} {
+			if got, err := json.Marshal(q.Agents[i]); err != nil || string(got) != want {
+				t.Errorf("the handler has\n  %s, %v\nwant\n  %s", got, err, want)
+			}
+		}
+		if len(q.Agents) != 2 || q.Connection != "tracker-eu" || !q.Company.Has("region") {
+			t.Errorf("the question is %+v", q)
+		}
+		at := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+		return module.AccountsAnswer{Agents: map[string]module.Account{"bob": {}, "ada": {
+			There: true, On: true, ID: "u-1", Name: "crewlet-ada", Also: []string{"a-1"}, Credential: module.Gone, Ends: at,
+			Access:  module.Access{Level: "read", Scope: []string{"p1"}, Grants: []module.Grant{{Permission: "dns"}}},
+			Retired: []module.Retired{{Label: "Old", Since: at}, {Label: "Older"}},
+		}}}, nil
+	}}
+	asks(t, p, `{"do":"accounts",`+base+`,"agents":[`+ada+`,`+bob+`]}`).ends(`{"answer":{"agents":{"ada":{"there":true,"on":true,"id":"u-1",` +
+		`"name":"crewlet-ada","also":["a-1"],"level":"read","scope":["p1"],"grants":[{"permission":"dns"}],"credential":"gone",` +
+		`"ends":"2027-01-02T03:04:05Z","retired":[{"label":"Old","since":"2027-01-02T03:04:05Z"},{"label":"Older"}]},"bob":{"there":false}}}}`)
+
+	refuses := module.Program{Accounts: func(context.Context, *module.Run, module.AccountsQuestion) (module.AccountsAnswer, error) {
+		return module.AccountsAnswer{}, &module.Refused{Said: "The key may not list users."}
+	}}
+	asks(t, refuses, `{"do":"accounts","agents":[]}`).ends(`{"answer":{"refused":{"said":"The key may not list users."}}}`)
+}
+
+// ONE AGENT'S TROUBLE IS THAT ONE'S ALONE, and each is read as itself.
+func TestEachAgentIsReadAlone(t *testing.T) {
+	members := []module.Member{{Agent: module.Agent{Handle: "ada"}}, {Agent: module.Agent{Handle: "bob"}}, {Agent: module.Agent{Handle: "cyd"}}, {Agent: module.Agent{Handle: "eve"}}}
+	p := module.Program{Accounts: func(ctx context.Context, run *module.Run, _ module.AccountsQuestion) (module.AccountsAnswer, error) {
+		return module.EachAgent(ctx, run, members, func(_ context.Context, run *module.Run, m module.Member) (module.Account, error) {
+			switch m.Handle {
+			case "ada":
+				resp, err := run.HTTP("agent").Get("https://api.example.com/me")
+				if err != nil {
+					return module.Account{}, err
+				}
+				return module.Account{There: true, ID: "u-1"}, resp.Body.Close()
+			case "bob":
+				return module.Account{There: true}, fmt.Errorf("reading it: %w", &module.Refused{Said: "It is locked."})
+			case "cyd":
+				return module.Account{There: true}, errors.New("the vendor is down")
+			}
+			return module.Account{}, nil
+		}), nil
+	}}
+	e := asks(t, p, `{"do":"accounts","agents":[]}`)
+	e.hears(`{"call":1,"send":{"method":"GET","url":"https://api.example.com/me","as":"agent","agent":"ada"}}`)
+	e.says(`{"result":1,"status":200,"outcome":"yes"}`)
+	e.ends(`{"answer":{"agents":{"ada":{"there":true,"id":"u-1"},"bob":{"there":false,"refused":{"said":"It is locked."}},` +
+		`"cyd":{"there":false,"failed":"the vendor is down"},"eve":{"there":false}}}}`)
+}
+
+// Many agents are read eight at a time, and those there was no time for say so.
+func TestManyAgents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			mu         sync.Mutex
+			most, busy int
+			members    []module.Member
+		)
+		for i := range 20 {
+			members = append(members, module.Member{Agent: module.Agent{Handle: fmt.Sprint(i)}})
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+		defer cancel()
+		got := module.EachAgent(ctx, &module.Run{}, members, func(context.Context, *module.Run, module.Member) (module.Account, error) {
+			mu.Lock()
+			busy++
+			most = max(most, busy)
+			mu.Unlock()
+			time.Sleep(time.Minute)
+			mu.Lock()
+			busy--
+			mu.Unlock()
+			return module.Account{There: true, ID: "u"}, nil
+		})
+		read, late := 0, 0
+		for _, a := range got.Agents {
+			if a.There {
+				read++
+			}
+			if a.Failed == "there was no time left to read it" {
+				late++
+			}
+		}
+		if most != 8 || read != 16 || late != 4 {
+			t.Errorf("%d are read at once, %d in time and %d not, of %d", most, read, late, len(got.Agents))
+		}
+	})
+}
+
+// A step has all that came before it, and says what the engine is to record.
+func TestAStepOfAChange(t *testing.T) {
+	p := module.Program{Change: func(_ context.Context, _ *module.Run, q module.ChangeQuestion) (module.ChangeAnswer, error) {
+		if got, err := json.Marshal(q.Agent); err != nil || string(got) != ada || q.Change != "rotate" || q.Step != 1 || q.Steps != 2 ||
+			!q.Have.There || q.Have.Credential != module.Good || len(q.Before) != 1 || q.Before[0].Made != "t-2" {
+			t.Errorf("the handler has %+v, %v", q, err)
+		}
+		return module.ChangeAnswer{ID: "u-1", Name: "crewlet-ada", Also: []string{"a-1"}, Off: true, Gone: true, Made: "t-3", Dead: []string{"token"},
+			Did: "Made another one.", Settles: 90 * time.Second}, nil
+	}}
+	asks(t, p, `{"do":"change",`+base+`,"change":"rotate","step":1,"steps":2,"agent":`+ada+`,"have":{"there":true,"id":"u-1","credential":"good"},`+
+		`"before":[{"made":"t-2"}]}`).ends(`{"answer":{"id":"u-1","name":"crewlet-ada","also":["a-1"],"off":true,"gone":true,"made":"t-3",` +
+		`"dead":["token"],"did":"Made another one.","settles":"1m30s"}}`)
+
+	for want, says := range map[string]func() (module.ChangeAnswer, error){
+		`{"answer":{}}`: func() (module.ChangeAnswer, error) { return module.ChangeAnswer{}, nil },
+		`{"answer":{"waits":{"for":"Approve it.","url":"https://example.com/a"}}}`: func() (module.ChangeAnswer, error) {
+			return module.ChangeAnswer{Waits: &module.Waits{For: "Approve it.", URL: "https://example.com/a"}}, nil
+		},
+		`{"answer":{"id":"u-1","refused":{"said":"It may have no token."}}}`: func() (module.ChangeAnswer, error) {
+			return module.ChangeAnswer{ID: "u-1"}, &module.Refused{Said: "It may have no token."}
+		},
+	} {
+		p := module.Program{Change: func(_ context.Context, _ *module.Run, q module.ChangeQuestion) (module.ChangeAnswer, error) {
+			if q.Have != nil || q.Before != nil {
+				t.Errorf("before a create there is %+v and %+v", q.Have, q.Before)
+			}
+			return says()
+		}}
+		asks(t, p, `{"do":"change","change":"create","step":0,"steps":1,"agent":`+bob+`}`).ends(want)
+	}
+}
+
+// THE ACCOUNT A STEP IS ABOUT is the newest that anybody knows of.
+func TestTheAccountOfAStep(t *testing.T) {
+	recorded := module.Member{Account: &module.Known{ID: "recorded"}}
+	found := &module.Account{There: true, ID: "found"}
+	for want, q := range map[string]module.ChangeQuestion{
+		"made":     {Agent: recorded, Have: found, Before: []module.ChangeAnswer{{ID: "older"}, {ID: "made"}, {Made: "t-1"}}},
+		"recorded": {Agent: recorded, Have: found, Before: []module.ChangeAnswer{{Made: "t-1"}}},
+		"found":    {Have: found},
+		"":         {},
+	} {
+		if got := q.AccountID(); got != want {
+			t.Errorf("the account is %q, want %q", got, want)
+		}
+	}
+}
+
+func TestWhatCanBeGiven(t *testing.T) {
+	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.Question) (module.OptionsAnswer, error) {
+		if q.Connection == "" {
+			return module.OptionsAnswer{}, nil
+		}
+		return module.OptionsAnswer{
+			Levels:     []module.LevelOffer{{Value: "read", Label: "Read", Note: "Sees it.", Administers: true, Closed: &module.Closed{Why: "The plan has none.", Fix: "Buy it.", URL: "https://example.com/plan"}}},
+			Scope:      &module.ScopeOffer{Entries: []module.ScopeEntry{{Value: "p1", Label: "Shop", Detail: "shop.example.com", Group: "Live"}}, Open: true, WhyNot: "It has too many."},
+			Grants:     []module.GrantOffer{{Value: "dns", Label: "DNS", Group: "Zone", Account: true, Reads: true, InLevel: "read", Closed: &module.Closed{Why: "No."}, Note: "Of every zone.", AtMostHours: 4}},
+			GrantScope: []string{"p1"}, Where: "https://example.com/users", VendorAccount: "Acme",
+		}, nil
+	}}
+	asks(t, p, `{"do":"options",`+base+`}`).ends(`{"answer":{"levels":[{"value":"read","label":"Read","note":"Sees it.","administers":true,` +
+		`"closed":{"why":"The plan has none.","fix":"Buy it.","url":"https://example.com/plan"}}],"scope":{"entries":[{"value":"p1","label":"Shop",` +
+		`"detail":"shop.example.com","group":"Live"}],"open":true,"why_not":"It has too many."},"grants":[{"value":"dns","label":"DNS","group":"Zone",` +
+		`"account":true,"reads":true,"in_level":"read","closed":{"why":"No."},"note":"Of every zone.","at_most_hours":4}],"grant_scope":["p1"],` +
+		`"where":"https://example.com/users","vendor_account":"Acme"}}`)
+	asks(t, p, `{"do":"options"}`).ends(`{"answer":{}}`)
+}
+
+// NOTHING THERE IS SAID, for a check and for a part of the atlas alike: an answer that only
+// leaves it out would be one nobody can tell from a mistake.
+func TestChecksAndTheAtlas(t *testing.T) {
+	entry := module.Entry{At: "zones[0]", Kind: "domain", Key: "example.com", Named: true, Says: map[string]string{"name": "Ours"},
+		Relates: []module.Relation{{As: "served_by", To: module.Target{Kind: "vendor_account", Key: "tracker"}}}}
+	p := module.Program{
+		Checks: map[string]module.Check{"build": {
+			Read: func(_ context.Context, _ *module.Run, q module.CheckQuestion) (module.CheckAnswer, error) {
+				if q.Args["id"] == "" {
+					return module.CheckAnswer{}, nil
+				}
+				return module.CheckAnswer{Values: map[string]string{"state": q.Check + " " + q.Args["id"]}, Pending: true}, nil
+			},
+			Holds: func(_ context.Context, _ *module.Run, q module.HoldsQuestion) (bool, error) {
+				return q.Check == "build", nil
+			},
+		}},
+		Atlas: map[string]module.AtlasPart{
+			"zones": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+				if q.Part != "zones" {
+					t.Errorf("the handler has %+v", q)
+				}
+				return []module.Entry{entry}, nil
+			},
+			"none": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) { return nil, nil },
+			"many": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+				return nil, fmt.Errorf("listing: %w", module.TooMany(5000))
+			},
+			"broken": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+				return []module.Entry{entry}, errors.New("page 2 is missing")
+			},
+			"refused": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+				return nil, &module.Refused{Said: "It may not."}
+			},
+		},
+	}
+	for question, want := range map[string]string{
+		`{"do":"check","check":"build","args":{"id":"7"}}`: `{"answer":{"values":{"state":"build 7"},"pending":true}}`,
+		`{"do":"check","check":"build","args":{}}`:         `{"answer":{"values":{}}}`,
+		`{"do":"check","check":"test","args":{}}`:          `{"failed":"the program has no check \"test\""}`,
+		`{"do":"check_holds","check":"build"}`:             `{"answer":{"holds":true}}`,
+		`{"do":"check_holds","check":"test"}`:              `{"failed":"the program can't say whether the check \"test\" may be made"}`,
+		`{"do":"atlas","part":"zones"}`: `{"answer":{"entries":[{"at":"zones[0]","kind":"domain","key":"example.com","named":true,"says":{"name":"Ours"},` +
+			`"relates":[{"as":"served_by","to":{"kind":"vendor_account","key":"tracker"}}]}]}}`,
+		`{"do":"atlas","part":"none"}`:    `{"answer":{"entries":[]}}`,
+		`{"do":"atlas","part":"many"}`:    `{"answer":{"over":5000}}`,
+		`{"do":"atlas","part":"broken"}`:  `{"failed":"page 2 is missing"}`,
+		`{"do":"atlas","part":"refused"}`: `{"answer":{"refused":{"said":"It may not."}}}`,
+		`{"do":"atlas","part":"rooms"}`:   `{"failed":"the program has no part \"rooms\" of the atlas"}`,
+	} {
+		asks(t, p, question).ends(want)
+	}
+	for _, do := range []string{"webhook", "accounts", "options", "change"} {
+		asks(t, p, `{"do":"`+do+`"}`).ends(`{"failed":"the program has no answer to \"` + do + `\""}`)
+	}
+}
+
+// Every name of the vendor's has a key of its own, and no two share one.
+func TestASegmentOfAKey(t *testing.T) {
+	for name, want := range map[string]string{
+		"": "", "main-DB_1.2+3": "main-DB_1.2+3", "a b/c": "a~20b~2fc", "a~20b": "a~7e20b", "é:": "~c3~a9~3a",
+	} {
+		if got := module.KeySegment(name); got != want {
+			t.Errorf("%q is %q, want %q", name, got, want)
+		}
+	}
+}
+
+// THE ENGINE WRITES THE SECRET WHERE THE PROGRAM LEFT ITS MARK, in the spelling of the body
+// around it, and the program never has more than the mark.
+func TestASecretInABody(t *testing.T) {
+	const hooks = "https://api.example.com/hooks"
+	mark := module.Secret("company.hook_secret")
+	inside, err := json.Marshal(map[string]string{"X-Token": mark})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside, err := json.Marshal(map[string]string{"headers": string(inside), "url": "https://example.com/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const told = `{"secret":"company.hook_secret","in":"json"}`
+	for name, c := range map[string]struct {
+		kind string
+		body []byte
+		want string // of the request's body
+	}{
+		"in a form": {"application/x-www-form-urlencoded; charset=utf-8", []byte(url.Values{"secret": {mark}, "url": {"https://example.com/w"}}.Encode()),
+			`["secret=",{"secret":"company.hook_secret","in":"form"},"&url=https%3A%2F%2Fexample.com%2Fw"]`},
+		"in JSON":         {"application/json", []byte(`{"secret":"` + mark + `","url":"a"}`), `["{\"secret\":\"",` + told + `,"\",\"url\":\"a\"}"]`},
+		"in JSON in JSON": {"application/json", outside, `["{\"headers\":\"{\\\"X-Token\\\":\\\"",` + told + `,"\\\"}\",\"url\":\"https://example.com/w\"}"]`},
+		"twice":           {"", []byte(mark + mark), `[` + told + `,` + told + `]`},
+		"beside bytes":    {"", slices.Concat([]byte{0xff}, []byte(mark), []byte{0xfe}), `[{"bytes":"/w=="},` + told + `,{"bytes":"/g=="}]`},
+		"a word like it":  {"", []byte("secret-AAAA-6162-"), `["secret-AAAA-6162-"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := asks(t, does(func(_ context.Context, run *module.Run) (string, error) {
+				resp, err := run.HTTP("company").Post(hooks, c.kind, bytes.NewReader(c.body))
+				if err != nil {
+					return "", err
+				}
+				return "", resp.Body.Close()
+			}), asked)
+			headers := `"headers":{"Content-Type":"` + c.kind + `"},`
+			if c.kind == "" {
+				headers = `"headers":{"Content-Type":""},`
+			}
+			e.hears(`{"call":1,"send":{"method":"POST","url":"` + hooks + `","as":"company",` + headers + `"body":` + c.want + `}}`)
+			e.says(`{"result":1,"status":200,"outcome":"yes"}`)
+			e.ends(`{"answer":{"output":""}}`)
+		})
+	}
+
+	for name, does := range map[string]func(*http.Client) (*http.Response, error){
+		"in an address": func(c *http.Client) (*http.Response, error) { return c.Get(hooks + "?secret=" + mark) },
+		"in a header": func(c *http.Client) (*http.Response, error) {
+			req := request(t.Context(), http.MethodPost, hooks, nil)
+			req.Header.Set("X-Token", mark)
+			return c.Do(req)
+		},
+	} {
+		asks(t, tool(func(_ context.Context, run *module.Run, _ module.ToolQuestion) (any, error) {
+			_, err := does(run.HTTP("company"))
+			if err == nil || !strings.Contains(err.Error(), "a Secret stands in the body of a request alone") {
+				t.Errorf("%s: %v", name, err)
+			}
+			return nil, nil
+		}), asked).ends(`{"answer":{}}`)
+	}
+	const plain = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"
+	if other := module.Secret("company.other"); other == mark || strings.Trim(other, plain) != "" {
+		t.Errorf("another's mark is %q", other)
+	}
+}
+
+func TestTheWebhook(t *testing.T) {
+	var got []string
+	p := module.Program{Webhook: func(_ context.Context, _ *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
+		got = append(got, fmt.Sprint(q.Want, " ", q.Address, " ", q.Test))
+		if q.Want == module.WantGone {
+			return module.WebhookAnswer{}, nil
+		}
+		return module.WebhookAnswer{Keep: map[string]string{"hook": "w-1"}, Found: []module.Found{{Kind: module.IngressPending, Title: "Not proved", Said: "Nothing came yet."}}}, nil
+	}}
+	asks(t, p, `{"do":"webhook",`+base+`,"want":"kept","address":"https://example.com/w","test":true}`).ends(
+		`{"answer":{"keep":{"hook":"w-1"},"found":[{"kind":"ingress_pending","title":"Not proved","said":"Nothing came yet."}]}}`)
+	asks(t, p, `{"do":"webhook","want":"gone","address":"","test":false}`).ends(`{"answer":{}}`)
+	if want := []string{"kept https://example.com/w true", "gone  false"}; !slices.Equal(got, want) {
+		t.Errorf("the handler is asked for %q, want %q", got, want)
+	}
+}
