@@ -1,5 +1,13 @@
 package module
 
+// OptionsQuestion asks what an agent can be given now.
+type OptionsQuestion struct {
+	Question
+
+	// Agents are those to look as, as [AtlasQuestion.Agents] are.
+	Agents []Agent `json:"agents,omitempty"`
+}
+
 // OptionsAnswer is what an agent can be given now. The engine asks for it before it gives
 // any, and whenever a person opens the form. It has 500 of each at the most.
 type OptionsAnswer struct {

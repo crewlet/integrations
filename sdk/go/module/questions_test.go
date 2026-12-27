@@ -170,7 +170,7 @@ func TestTheAccountOfAStep(t *testing.T) {
 }
 
 func TestWhatCanBeGiven(t *testing.T) {
-	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.Question) (module.OptionsAnswer, error) {
+	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
 		if q.Connection == "" {
 			return module.OptionsAnswer{}, nil
 		}

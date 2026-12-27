@@ -28,7 +28,7 @@ type PlanQuestion struct {
 	// administrator is not among them.
 	Args json.RawMessage `json:"args"`
 
-	Agent Agent `json:"agent"`
+	Agent Caller `json:"agent"`
 }
 
 // PlanAnswer is what a call would change. Class, To and Writes have to be there, and
