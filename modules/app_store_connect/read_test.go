@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crewlet/integrations/modules/app_store_connect/apple"
 )
@@ -199,7 +201,13 @@ func TestWhatAppleSaysIsTold(t *testing.T) {
 	s.roles = nil
 	delete(s.refuse, "/v1/apps")
 	_, err := company(t, s, "read").Tool("ada", "read", reads("apps_getCollection", ""))
-	refusal(t, err, "does not take the key")
+	refusal(t, err, "does not take the key: it was revoked")
+	// A signature is good for minutes, so a clock that is wrong makes every one bad.
+	for says, theirs := range map[string]time.Duration{"20 minutes behind Apple's": 20*time.Minute + 20*time.Second, "20 minutes ahead of Apple's": -20*time.Minute - 20*time.Second} {
+		s.header.Set("Date", time.Now().UTC().Add(theirs).Format(http.TimeFormat))
+		_, err := company(t, s, "read").Tool("ada", "read", reads("apps_getCollection", ""))
+		refusal(t, err, says)
+	}
 }
 
 // A type that no way leads to can't be held to an app, so each has one.

@@ -39,6 +39,8 @@ Later:
 
 Nobody checks at Apple that an old key was revoked. Look under **Team Keys**.
 
+A key signs for a few minutes at a time, so your server's clock has to be right. Where Apple refuses a key and the clocks differ, the agent's row says that.
+
 ## What an agent can do
 
 | Tool | What it does |

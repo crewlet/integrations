@@ -49,7 +49,14 @@ type fault struct {
 	outcome module.Outcome
 	code    string // Apple's own word for it, empty where it gave none
 	said    string
+
+	// ahead is how far the engine's clock is before Apple's, and negative where it is behind.
+	ahead time.Duration
 }
+
+// skew is the least difference between two clocks that a refused key is laid to. A question
+// takes up to a minute, and its time is the one at which it began.
+const skew = 3 * time.Minute
 
 func (f *fault) Error() string {
 	return fmt.Sprintf("Apple did not answer %s (%s): %s", f.op,
@@ -74,6 +81,13 @@ func (f *fault) person() *module.Refused {
 	case f.is("FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED"):
 		return &module.Refused{Said: "Apple answers nobody of this team before its Account Holder accepts the latest agreement.",
 			Remedy: "Sign in as the Account Holder and accept it, on the home page or under Business", URL: home}
+	case f.status == http.StatusUnauthorized && f.ahead.Abs() >= skew:
+		way := "ahead of"
+		if f.ahead < 0 {
+			way = "behind"
+		}
+		return &module.Refused{Said: fmt.Sprintf("Apple does not take the key's signature, and the clock of this Crewlet server is %d minutes %s Apple's.",
+			int(f.ahead.Abs().Minutes()), way), Remedy: "Set the server's clock, best from a time server. Then test again"}
 	case f.status == http.StatusUnauthorized:
 		return &module.Refused{Said: "Apple does not take the key: it was revoked, or its Key ID or the team's Issuer ID is wrong.",
 			Remedy: "Compare both with the key's row under Team Keys, and make another where it was revoked", URL: teamKeys}
@@ -122,7 +136,11 @@ func (a *api) open(ctx context.Context, path string, query url.Values, accept st
 	a.counts(resp.Header.Get("X-Rate-Limit"))
 	if outcome := module.OutcomeOf(resp); outcome != module.OutcomeYes {
 		defer resp.Body.Close()
-		return nil, faultOf(resp, "GET "+path, outcome)
+		f := faultOf(resp, "GET "+path, outcome)
+		if theirs, err := http.ParseTime(resp.Header.Get("Date")); err == nil {
+			f.ahead = a.now.Sub(theirs)
+		}
+		return nil, f
 	}
 	return resp, nil
 }
