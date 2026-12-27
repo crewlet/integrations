@@ -39,8 +39,9 @@ type definition struct {
 	Answers answers
 	Checks  map[string]*check
 	Atlas   struct {
-		Vendor string
-		Parts  map[string]*atlasPart
+		Vendor  string
+		Account template
+		Parts   map[string]*atlasPart
 	}
 	Tools map[string]*tool
 }

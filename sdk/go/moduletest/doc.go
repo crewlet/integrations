@@ -69,7 +69,7 @@
 // # What it does not play
 //
 // The program is run in the test's process. So nothing here holds it to its 64 MiB and
-// ten seconds, and what one question leaves in a variable is there for the next, where
-// the engine starts the program anew. The rest of the definition is not looked at
+// its time to compute, and what one question leaves in a variable is there for the next,
+// where the engine starts the program anew. The rest of the definition is not looked at
 // either: `crewlet module pack` does that.
 package moduletest
