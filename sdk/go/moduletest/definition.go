@@ -104,7 +104,7 @@ func (d *definition) looks() bool {
 // offers is whether the program says what an agent can be given.
 func (d *definition) offers() bool {
 	a := &d.Agent.Access
-	return a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
+	return a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all)+len(a.Permissions) > 0
 }
 
 // party is what a definition asks and keeps of the company, or of an agent.

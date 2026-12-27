@@ -105,6 +105,9 @@ func (e *Engine) member(handle string) (module.Member, error) {
 	if err := e.def.Agent.Access.takes(wants); err != nil {
 		return module.Member{}, fmt.Errorf("the company can't want this for %s: %w", handle, err)
 	}
+	if err := e.def.Agent.Access.lacks(wants); err != nil {
+		return module.Member{}, fmt.Errorf("the company can't want this for %s: it %w", handle, err)
+	}
 	return module.Member{
 		Agent: about, On: !a.Off, Access: wants, Account: a.Account, Credential: a.Credential, Applied: a.Applied, Tried: a.Tried,
 	}, nil
@@ -228,18 +231,52 @@ func (e *Engine) takesAccount(a *module.Account, known *module.Known) error {
 			return errors.New("has a credential that is in use no longer, and that has no label")
 		}
 	}
+	for key, level := range a.Ceiling {
+		if _, there := e.def.Agent.Access.Permissions[key]; !there {
+			delete(a.Ceiling, key)
+		} else if !isLevel(level) {
+			return fmt.Errorf("is registered with %q at %q, which is no level", key, level)
+		}
+	}
 	return e.def.Agent.Access.takes(a.Access)
 }
 
 // access is what an agent can be given, and who gives it.
 type access struct {
-	By      string
-	Levels  levels
+	By     string
+	Levels levels
+
+	// Permissions are what an agent is given one by one, in place of levels.
+	Permissions map[string]permission
+
 	Scope   yaml.Node
 	Grants  yaml.Node
 	Rotates bool
 	Changes map[string]yaml.Node
 	Trips   trips
+}
+
+// permission is one of them. Only is write for one that nobody has for reading, and Needs
+// what it does nothing without.
+type permission struct {
+	Only  module.PermissionLevel
+	Needs map[string]module.PermissionLevel
+}
+
+func isLevel(l module.PermissionLevel) bool { return l == module.Read || l == module.Write }
+
+// lacks is the need of a permission that what the company wants does not have. An account
+// may lack one: the vendor gave less.
+func (a *access) lacks(wants module.Access) error {
+	for _, key := range slices.Sorted(maps.Keys(wants.Permissions)) {
+		needs := a.Permissions[key].Needs
+		for _, need := range slices.Sorted(maps.Keys(needs)) {
+			if !wants.Permissions[need].Has(needs[need]) {
+				return fmt.Errorf("has the permission %q, which needs %q at %q", key, need, needs[need])
+			}
+		}
+	}
+	return nil
 }
 
 // levels are the definition's, or those that the program lists.
@@ -271,6 +308,8 @@ func (a *access) takes(is module.Access) error {
 	switch {
 	case is.Level != "" && !a.Levels.has(is.Level):
 		return fmt.Errorf("has the level %q, and the definition has no such level", is.Level)
+	case len(is.Permissions) > 0 && len(a.Permissions) == 0:
+		return errors.New("has permissions, and the definition gives none one by one")
 	case len(is.Scope) > 0 && a.Scope.IsZero():
 		return errors.New("is narrowed to a scope, and the definition has none")
 	case len(is.Grants) > 0 && a.Grants.IsZero():
@@ -279,6 +318,14 @@ func (a *access) takes(is module.Access) error {
 		return fmt.Errorf("has a scope of %d and %d grants, and the engine keeps %d and %d", len(is.Scope), len(is.Grants), maxOf, maxGrants)
 	case !areNames(is.Scope):
 		return errors.New("has something in its scope that is no name")
+	}
+	for _, key := range slices.Sorted(maps.Keys(is.Permissions)) {
+		switch p, there := a.Permissions[key]; {
+		case !there:
+			return fmt.Errorf("has the permission %q, and the definition has no such one", key)
+		case !isLevel(is.Permissions[key]), p.Only != "" && is.Permissions[key] != p.Only:
+			return fmt.Errorf("has the permission %q at %q, and the definition has no such level of it", key, is.Permissions[key])
+		}
 	}
 	for _, g := range is.Grants {
 		if !isName(g.Permission) || len(g.Scope) > maxOf || !areNames(g.Scope) {
@@ -301,7 +348,7 @@ var (
 func (p *party) steps(change string) (int, error) {
 	a, brings := &p.Access, p.credential != ""
 	never := map[string]bool{
-		"level": !a.Levels.listed && len(a.Levels.all) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
+		"level": !a.Levels.listed && len(a.Levels.all)+len(a.Permissions) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
 		"mint": !brings, "revoke": !p.revokes(p.credential), "retire": !brings, "rotate": !brings || !a.Rotates,
 	}
 	switch {
@@ -423,7 +470,7 @@ func (a *Agent) applied(change string, wants module.Access) {
 	case "create", "enable":
 		now = wants
 	case "level":
-		now.Level = wants.Level
+		now.Level, now.Permissions = wants.Level, wants.Permissions
 	case "scope":
 		now.Scope = wants.Scope
 	case "grants":
