@@ -147,12 +147,16 @@ const (
 // eachPage reads a listing to its end, which is the first page that is not full.
 //
 // A LISTING THAT DID NOT END FAILS: one cut short would say of an account that it is
-// gone, and take what it did not reach off the atlas.
+// gone, and take what it did not reach off the atlas. The page after the last is asked
+// for, since a listing may end exactly there.
 func eachPage(read func(page int) (rows int, err error)) error {
-	for page := range maxPages {
+	for page := range maxPages + 1 {
 		rows, err := read(page)
 		if err != nil {
 			return err
+		}
+		if page == maxPages && rows > 0 {
+			break
 		}
 		if rows < rowsAPage {
 			return nil

@@ -98,7 +98,7 @@ func TestAPartTheKeysMayNotRead(t *testing.T) {
 // TestAListThatIsTooLongIsLeft whole: half of it would take the other half off the atlas.
 func TestAListThatIsTooLongIsLeft(t *testing.T) {
 	d := newDatadog(t)
-	rows := make([]any, 0, 20_000)
+	rows := make([]any, 0, 20_001)
 	for i := range cap(rows) {
 		rows = append(rows, row{"id": i + 1, "name": "one of many"})
 	}
@@ -106,10 +106,10 @@ func TestAListThatIsTooLongIsLeft(t *testing.T) {
 	e := connected(t, d)
 	_, err := e.Atlas("monitors")
 	if many, ok := errors.AsType[module.TooMany](err); !ok || many != 20_000 {
-		t.Errorf("20,000 monitors come to %v", err)
+		t.Errorf("20,001 monitors come to %v", err)
 	}
-	d.lists["/api/v1/monitor"] = rows[:19_999]
-	if entries, err := e.Atlas("monitors"); err != nil || len(entries) != 19_999 {
+	d.lists["/api/v1/monitor"] = rows[:20_000]
+	if entries, err := e.Atlas("monitors"); err != nil || len(entries) != 20_000 {
 		t.Errorf("one fewer comes to %d entries, and %v", len(entries), err)
 	}
 }
