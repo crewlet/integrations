@@ -39,7 +39,7 @@ func plays(t testing.TB, p moduletest.Program, vendor http.HandlerFunc) *modulet
 	t.Helper()
 	engine := moduletest.New(t, tracker, p, vendor)
 	engine.Given = module.Values{"workspace": "acme", "key": "company-key"}
-	engine.Agents["ada"] = module.Values{"token": "adas-token"}
+	engine.Agents["ada"] = &moduletest.Agent{Given: module.Values{"token": "adas-token"}}
 	return engine
 }
 
@@ -93,7 +93,7 @@ func TestAToolsCall(t *testing.T) {
 	if want := `[{"name":"Ana Torres"}]`; err != nil || got != want {
 		t.Errorf("the agent reads %s, %v; want %s", got, err, want)
 	}
-	engine.Agents["ada"]["token"] = "an-old-token"
+	engine.Agents["ada"].Given["token"] = "an-old-token"
 	_, err = engine.Tool("ada", "look", nil)
 	if refused, is := errors.AsType[*module.Refused](err); !is || refused.Said != "The tracker does not take Ada's token." {
 		t.Errorf("with an old token it says %v", err)
@@ -113,13 +113,13 @@ func TestTheQuestion(t *testing.T) {
 		given module.Values
 		want  string
 	}{
-		"the least": {module.Values{"workspace": "acme", "key": "company-key"},
+		"the least": {module.Values{"workspace": "acme", "key": "company-key", "app_id": "still there from before"},
 			`{"closed":false,"key":true,"region":"eu","region.host":"fra","sign_in":"key","workspace":"acme"}`},
 		"the most": {module.Values{
 			"workspace": "acme", "region": "us", "sign_in": "app", "app_id": "17", "app_key": "an app's key", "own": "http://tracker.example.com:8080",
 			"partner": "p1", "closed": true, "teams": []string{"a", "b"}, "org": "7", "session": "a-session",
-			"key": "still there from before", "ticket": "fetched when one is needed",
-		}, `{"app_id":"17","app_key":true,"closed":true,"org":"7","own":"http://tracker.example.com:8080","partner":"p1",` +
+			"key": "company-key", "ticket": "fetched when one is needed",
+		}, `{"app_id":"17","app_key":true,"closed":true,"key":true,"org":"7","own":"http://tracker.example.com:8080","partner":"p1",` +
 			`"region":"us","region.host":"iad","session":true,"sign_in":"app","teams":["a","b"],"workspace":"acme"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -159,8 +159,9 @@ func TestWhatIsGivenHasToBeWhole(t *testing.T) {
 			`the engine asks nothing yet: workspace is "acme.example/x", and has to be lower-case letters and digits`},
 		"one of a list looks wrong": {func(e *moduletest.Engine) { e.Given["teams"] = []string{"a", "B"} },
 			`the engine asks nothing yet: teams is "B", and has to be lower-case letters`},
-		"an agent has no token":  {func(e *moduletest.Engine) { delete(e.Agents["ada"], "token") }, "the engine does not turn ada on: token has no answer"},
+		"an agent has no token":  {func(e *moduletest.Engine) { delete(e.Agents["ada"].Given, "token") }, "the engine does not turn ada on: token has no answer"},
 		"there is no such agent": {func(e *moduletest.Engine) { delete(e.Agents, "ada") }, `there is no agent "ada"`},
+		"an agent is turned off": {func(e *moduletest.Engine) { e.Agents["ada"].Off = true }, "the connection is turned off for ada, who has none of its tools"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			engine := plays(t, does(func(context.Context, *module.Run) (string, error) { return "", nil }), nobody)
@@ -256,9 +257,10 @@ func TestAnAnswerAboutTheCompany(t *testing.T) {
 		`"session" is a secret, which the request that brings it has kept`:                                 {Keep: map[string]string{"session": "x"}},
 		`"org" is no id or name to keep: ""`:                                                               {Keep: map[string]string{"org": ""}},
 		`"org" is no id or name to keep: "two\nlines"`:                                                     {Keep: map[string]string{"org": "two\nlines"}},
-		"the engine takes 8 facts and 20 things found, and these are 9 and 0":                              {Facts: make([]module.Fact, 9)},
-		"the engine takes 8 facts and 20 things found, and these are 0 and 21":                             {Found: make([]module.Found, 21)},
-		`"bad" is no kind of thing a program finds`:                                                        found(func(f *module.Found) { f.Kind = "bad" }),
+		"the engine takes 8 facts, and these are 9":                                                        {Facts: make([]module.Fact, 9)},
+		"the engine takes 20 things found, and these are 21":                                               {Found: make([]module.Found, 21)},
+		`"bad" is no kind of thing that this answer finds`:                                                 found(func(f *module.Found) { f.Kind = "bad" }),
+		`"ingress_pending" is no kind of thing that this answer finds`:                                     found(func(f *module.Found) { f.Kind = module.IngressPending }),
 		`it finds something about "org", which is no setting of the company's`:                             found(func(f *module.Found) { f.About = "org" }),
 		"it finds something without a title, or without a sentence about it":                               found(func(f *module.Found) { f.Said = " " }),
 	} {
@@ -342,15 +344,15 @@ func TestADefinitionAndItsProgram(t *testing.T) {
 	}{
 		"they agree":           {does(nil), "", "", ""},
 		"another's program":    {program(nil), "", "", ""},
-		"a name of two":        {other, "", "", "tools.look is by: program, and the program has no such tool\nthe program has a tool lok, and the definition has none by: program"},
+		"a name of two":        {other, "", "", "the program has Tools[\"lok\"], and tools.lok is not by: program\ntools.look is by: program, and the program has no Tools[\"look\"]"},
 		"no look at a company": {bare, "", "", "company.check is by: program, and the program has no Company"},
-		"nobody asks for one":  {does(nil), "  check: {by: program}\n", "", "the program has a Company, and company.check is not by: program"},
-		"another does a tool":  {does(nil), "    by: program\n    writes: true\n", "    get: https://api.tracker.example.com/\n", "the program has a tool change, and the definition has none by: program"},
+		"nobody asks for one":  {does(nil), "  check: {by: program}\n", "", "the program has Company, and company.check is not by: program"},
+		"another does a tool":  {does(nil), "    by: program\n    writes: true\n", "    get: https://api.tracker.example.com/\n", "the program has Tools[\"change\"], and tools.change is not by: program"},
 		"no program":           {does(nil), "\nprogram:", "\nprogramme:", "it has no program"},
 		"a later protocol":     {does(nil), "protocol: 1", "protocol: 2", "program.protocol is 2, and this kit plays 1"},
-		"a brace too many":     {does(nil), "Bearer {jwt}", "Bearer {jwt}}", `line 82: "Bearer {jwt}}" closes a brace it did not open`},
-		"a brace too few":      {does(nil), "Bearer {jwt}", "Bearer {jwt", `line 82: "Bearer {jwt" has a brace that holds no place`},
-		"no path":              {does(nil), "header.X-Reason", "header.", `line 97: "header." is no path: it names no header`},
+		"a brace too many":     {does(nil), "Bearer {jwt}", "Bearer {jwt}}", `line 80: "Bearer {jwt}}" closes a brace it did not open`},
+		"a brace too few":      {does(nil), "Bearer {jwt}", "Bearer {jwt", `line 80: "Bearer {jwt" has a brace that holds no place`},
+		"no path":              {does(nil), "header.X-Reason", "header.", `line 95: "header." is no path: it names no header`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			at := definedAs(t, c.old, c.now)
@@ -369,7 +371,12 @@ func TestADefinitionAndItsProgram(t *testing.T) {
 // definedAs is the tracker's definition with one part of it another way.
 func definedAs(t *testing.T, old, now string) string {
 	t.Helper()
-	text, err := os.ReadFile(tracker)
+	return definedFrom(t, tracker, old, now)
+}
+
+func definedFrom(t *testing.T, file, old, now string) string {
+	t.Helper()
+	text, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}

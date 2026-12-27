@@ -40,8 +40,10 @@ type request struct {
 
 // piece is a part of a request's body.
 type piece struct {
-	text []byte
-	from string // what it names in place of its bytes
+	text   []byte
+	file   bool   // it names a file in place of its bytes
+	secret string // or the place of a secret
+	in     string // how that is written, "json" or "form"
 }
 
 func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
@@ -67,9 +69,11 @@ func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 	case o.Bytes != nil && o.File == nil && o.Secret == nil:
 		p.text = *o.Bytes
 	case o.Bytes == nil && o.File != nil && o.Secret == nil:
-		p.from = "file"
+		p.file = true
 	case o.Bytes == nil && o.File == nil && o.Secret != nil:
-		p.from = "secret"
+		if p.secret, p.in = *o.Secret, o.In; p.in != "json" && p.in != "form" {
+			return fmt.Errorf("a secret is written into a body as json or as a form, and not as %q", o.In)
+		}
 	default:
 		return errors.New("a piece of a body is a text, bytes, a file or a secret")
 	}
@@ -107,9 +111,17 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 	if err = r.counts(); err != nil {
 		return out, false, err
 	}
-	o, err := r.allows(q)
+	agent, err := r.whose(q.Agent)
 	if err != nil {
 		return out, false, err
+	}
+	t := &turn{r, agent}
+	o, err := t.allows(q)
+	if err != nil {
+		return out, false, err
+	}
+	if o.writes {
+		r.wrote.Store(true)
 	}
 	status, headers, body, err := r.goes(ctx, o)
 	if err != nil {
@@ -125,7 +137,7 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 	answer := message{body: decoded(body), header: header}
 	out.Status, out.Outcome = status, r.def.Answers.outcome(status, answer)
 	if out.Outcome == module.OutcomeYes && len(q.Keeps) > 0 {
-		out.Unkept = r.keep(q, answer)
+		out.Unkept = t.keep(q, answer)
 	}
 	shows := r.shows(o)
 	out.body, out.Headers = []byte(shows(string(body))), map[string]string{}
@@ -138,12 +150,17 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 }
 
 // shows is what a program reads of an answer: "[withheld]" stands for what signed the
-// request, and for each secret that was given or that this run has brought.
+// request, and for each secret that was given to the company or to an agent whose
+// question it is, or that this run has brought.
 func (r *run) shows(o *outgoing) func(string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var all []string
-	for _, s := range slices.Concat(o.secrets, r.brought, r.def.Company.secrets(r.Given), r.def.Agent.secrets(r.Agents[r.agent])) {
+	hidden := slices.Concat(o.secrets, r.brought, r.def.Company.secrets(r.Given))
+	for _, agent := range r.about {
+		hidden = append(hidden, r.def.Agent.secrets(r.Agents[agent].Given)...)
+	}
+	for _, s := range hidden {
 		all = append(all, spellings(s)...)
 	}
 	slices.SortFunc(all, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
@@ -189,8 +206,76 @@ func (o *outgoing) signed(with string) {
 	}
 }
 
+// turn is one request of a run's, and the agent whose own it may sign with and keep, if
+// it is anybody's.
+type turn struct {
+	*run
+	agent string
+}
+
+// whose is the agent that a request is for: the one it names, or the one that the
+// question is about.
+func (r *run) whose(named string) (string, error) {
+	switch {
+	case named == "" && len(r.about) == 1:
+		return r.about[0], nil
+	case named != "" && !slices.Contains(r.about, named):
+		return "", refuse("the question is not about an agent %q", named)
+	}
+	return named, nil
+}
+
+// place is what stands in a place of the definition's.
+func (t *turn) place(name string) (any, error) {
+	switch name {
+	case "agent.handle":
+		return t.agent, nil
+	case "agent.name":
+		return called(t.agent), nil
+	}
+	of, inHalf := t.def.half(name)
+	if of == nil {
+		return nil, fmt.Errorf("{%s} is no place of the definition's", name)
+	}
+	return of.value(inHalf, t.given(of))
+}
+
+// given is what was given for the company, or for the agent whose request it is.
+func (t *turn) given(of *party) module.Values {
+	if of != &t.def.Agent {
+		return t.Given
+	}
+	if a := t.Agents[t.agent]; a != nil {
+		return a.Given
+	}
+	return nil
+}
+
+// tells writes the secret that a body has a place for.
+func (t *turn) tells(p *piece) (string, error) {
+	switch {
+	case t.told == "":
+		return "", refuse("the question %q has no secret to write into a body", t.do)
+	case p.secret != t.told:
+		return "", refuse("%q is written into no body: only %s is, which the engine made for the vendor", p.secret, t.told)
+	}
+	v, err := t.place(p.secret)
+	if err != nil {
+		return "", err
+	}
+	secret, _ := v.(string)
+	if p.in == "form" {
+		return url.QueryEscape(secret), nil
+	}
+	quoted, err := json.Marshal(secret)
+	if err != nil {
+		return "", err
+	}
+	return string(quoted[1 : len(quoted)-1]), nil
+}
+
 // allows holds a request to the definition and to the question, and signs it.
-func (r *run) allows(q request) (*outgoing, error) {
+func (t *turn) allows(q request) (*outgoing, error) {
 	bodiless := q.Method == http.MethodGet || q.Method == http.MethodHead
 	switch {
 	case !slices.Contains(methods, q.Method):
@@ -199,51 +284,56 @@ func (r *run) allows(q request) (*outgoing, error) {
 		return nil, refuse("a request needs a url")
 	case bodiless && len(q.Body) > 0:
 		return nil, refuse("a %s has no body", q.Method)
-	case q.Agent != "" && q.Agent != r.agent:
-		return nil, refuse("the question is not about an agent %q", q.Agent)
 	}
 	o := &outgoing{method: q.Method, header: http.Header{}}
-	for _, p := range q.Body {
-		if p.from != "" {
-			return nil, refuse("the question %q has no %s for a body", r.do, p.from)
-		}
-		o.body = append(o.body, p.text...)
-	}
 	if err := o.heads(q.Headers); err != nil {
 		return nil, err
 	}
-	if err := r.keeps(q); err != nil {
+	if err := t.keeps(q); err != nil {
 		return nil, err
 	}
 
-	a := r.def.Auth[q.As]
+	a := t.def.Auth[q.As]
 	switch {
 	case a == nil && q.As != module.Nobody:
 		return nil, refuse("a request goes out as one of the definition's auths (%s) or as %q, and this one as %q",
-			strings.Join(slices.Sorted(maps.Keys(r.def.Auth)), ", "), module.Nobody, q.As)
-	case a != nil && a.ofAgent() && r.agent == "":
+			strings.Join(slices.Sorted(maps.Keys(t.def.Auth)), ", "), module.Nobody, q.As)
+	case a != nil && a.ofAgent() && t.agent == "":
 		return nil, refuse("%q signs with an agent's own, and the request names no agent", q.As)
 	case a != nil && bodiless && len(a.Form)+len(a.JSON) > 0:
 		return nil, refuse("%q adds to a body, and a %s has none", q.As, q.Method)
 	}
 
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, p := range q.Body {
+		switch {
+		case p.file:
+			return nil, refuse("the question %q has no file for a body", t.do)
+		case p.in != "":
+			told, err := t.tells(&p)
+			if err != nil {
+				return nil, err
+			}
+			p.text = []byte(told)
+		}
+		o.body = append(o.body, p.text...)
+	}
 	u, err := url.Parse(q.URL)
 	switch {
 	case err != nil:
 		return nil, refuse("%q is no address: %v", q.URL, err)
 	case u.Host == "", u.User != nil, u.Fragment != "":
 		return nil, refuse("%q must be a host, a path and a query, and nothing else", q.URL)
-	case !r.def.reaches(u, r.place):
+	case !t.def.reaches(u, t.place):
 		return nil, refuse("the definition's hosts have no %s", origin(u))
 	}
-	o.url, o.writes = u, r.def.writes(q.Method, u, o.body, r.place)
-	if o.writes && !r.writes {
-		return nil, refuse("the question %q only looks, and this may change something. If it only reads, list it under program.reads", r.do)
+	o.url, o.writes = u, t.def.writes(q.Method, u, o.body, t.place)
+	if o.writes && !t.writes {
+		return nil, refuse("the question %q only looks, and this may change something. If it only reads, list it under program.reads", t.do)
 	}
 	if a != nil {
-		if err := r.signs(o, a, q.As); err != nil {
+		if err := t.signs(o, a, q.As); err != nil {
 			return nil, err
 		}
 	}
@@ -365,16 +455,16 @@ func onward(from *url.URL, location string) *url.URL {
 }
 
 // keeps refuses what a request may not have kept, before it is sent.
-func (r *run) keeps(q request) error {
-	if len(q.Keeps) > 0 && !r.keeping {
-		return refuse("the question %q keeps nothing", r.do)
+func (t *turn) keeps(q request) error {
+	if len(q.Keeps) > 0 && !t.keeping {
+		return refuse("the question %q keeps nothing", t.do)
 	}
 	for place, from := range q.Keeps {
-		of, name := r.def.half(place)
+		of, name := t.def.half(place)
 		if of == nil || of.Keeps[name].By != byProgram {
 			return refuse("%q is nothing the program brings: write by: program where the definition keeps it", place)
 		}
-		if of == &r.def.Agent && r.agent == "" {
+		if of == &t.def.Agent && t.agent == "" {
 			return refuse("%q is an agent's own, and the request names no agent", place)
 		}
 		if _, err := parsePath(from); err != nil {
@@ -385,9 +475,9 @@ func (r *run) keeps(q request) error {
 }
 
 // keep keeps what an answer brings, and says why where that is not all of it.
-func (r *run) keep(q request, answer message) (unkept string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (t *turn) keep(q request, answer message) (unkept string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	for _, place := range slices.Sorted(maps.Keys(q.Keeps)) {
 		from, _ := parsePath(q.Keeps[place])
 		got := from.values(answer)
@@ -395,13 +485,26 @@ func (r *run) keep(q request, answer message) (unkept string) {
 			unkept = cmp.Or(unkept, fmt.Sprintf("the answer has nothing at %s, where %s should be", q.Keeps[place], place))
 			continue
 		}
-		if r.def.secret(place) {
-			r.brought = append(r.brought, got[0])
+		if t.def.secret(place) {
+			t.brought = append(t.brought, got[0])
 		}
 		if unkept == "" {
-			of, name := r.def.half(place)
-			r.gives(of, name, got[0])
+			of, name := t.def.half(place)
+			t.gives(of, name, got[0])
 		}
 	}
 	return unkept
+}
+
+// gives keeps a value for the company, or for the agent whose request it is.
+func (t *turn) gives(of *party, name, value string) {
+	if of != &t.def.Agent {
+		t.Given[name] = value
+		return
+	}
+	a := t.Agents[t.agent]
+	if a.Given == nil {
+		a.Given = module.Values{}
+	}
+	a.Given[name], t.kept = value, append(t.kept, name)
 }

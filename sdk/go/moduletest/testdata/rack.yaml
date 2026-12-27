@@ -1,0 +1,92 @@
+# A made-up vendor of servers. Its program does all that one can beside an agent's tools,
+# and the kit's tests hold it to this.
+format: 1
+name: rack
+version: 0.3.0
+title: Acme Rack
+summary: Servers, and who may use them.
+category: cloud
+hosts: [api.rack.example.com]
+
+program:
+  protocol: 1
+  reads:
+    - {post: https://api.rack.example.com/v1/search}
+
+company:
+  settings:
+    key: {kind: secret, label: Key}
+  keeps:
+    org: {label: Organization, by: program}
+    hook: {label: Webhook, by: program}
+    hook_secret: {label: Webhook secret, secret: true, make: token}
+
+agent:
+  access:
+    by: program
+    levels:
+      - {value: read, label: Read, note: Sees the servers.}
+      - {value: write, label: Write, note: Changes them too.}
+    scope: {label: Projects, one: project, empty: every project}
+    grants: {whole: every project, account: the account}
+    rotates: true
+    changes:
+      create: ["Make its account at {level}", Make its token]
+      enable: [Turn its account back on, Make a new token]
+      disable: [Turn its account off]
+      rotate: [Make a new token, Delete the one before]
+  settings:
+    team: {kind: text, label: Team, shape: {pattern: "[a-z]+", says: lowercase letters}, optional: true}
+  keeps:
+    token: {label: Token, secret: true, by: program}
+    token_id: {label: Token ID, by: program}
+
+webhook:
+  register: {by: program}
+  proof: {kind: token, header: X-Rack-Token, secret: "{company.hook_secret}"}
+  id: id
+  events:
+    - when: {type: server.down}
+      did: A server is down
+      do: Find out why, and say what you did about it.
+      for:
+        - {account: owner, because: The server is yours}
+      by: nobody
+      about: server
+      title: server
+      text: words
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+checks:
+  build:
+    about: The state of an image as it is built for a server.
+    needs: Its key may read builds
+    args:
+      server: {from: {atlas: host}}
+      image: {shape: {pattern: "[a-z]+", says: the image's name}, optional: true}
+    by: program
+    fields: [state, digest]
+    holds: {by: program}
+
+atlas:
+  parts:
+    servers:
+      label: Servers
+      needs: Its key may read servers
+      by: program
+      holds:
+        - {kind: host}
+        - {kind: datastore, under: db}
+        - {relation: monitored_by, from: host, to: monitor}
+        - {relation: fronted_by, from: hostname}
+    names:
+      label: Host names
+      needs: Its key may read names
+      by: program
+      does: dns
+      holds: {kind: hostname}

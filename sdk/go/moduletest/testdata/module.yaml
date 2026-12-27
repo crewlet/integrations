@@ -4,7 +4,7 @@ name: tracker
 version: 1.2.0
 title: Acme Tracker
 summary: Issues, and the people who have them.
-category: tracker
+category: work
 hosts:
   - api.tracker.example.com
   - "{company.workspace}.tracker.example.com"
@@ -39,11 +39,11 @@ company:
       options:
         - {value: key, label: A key}
         - {value: app, label: An app of ours}
-    key: {kind: secret, label: Key, only: {sign_in: key}}
+    key: {kind: secret, label: Key}
     app_id: {kind: text, label: App ID, only: {sign_in: app}}
     app_key: {kind: secret, label: App key, only: {sign_in: app}}
     own: {kind: url, label: Address of your own server, optional: true}
-    partner: {kind: text, label: Partner ID, optional: true}
+    partner: {kind: text, label: Partner ID, shape: {pattern: ".+", says: "anything, and a host may not"}, optional: true}
     closed: {kind: toggle, label: Tell agents of closed issues}
     teams: {kind: list, label: Teams, shape: {pattern: "[a-z]+", says: lower-case letters}, optional: true}
   keeps:
@@ -58,8 +58,6 @@ agent:
   settings:
     token: {kind: secret, label: Token}
     team: {kind: text, label: Team, optional: true}
-  keeps:
-    token_id: {label: Token's ID, by: program}
 
 auth:
   company:
@@ -89,7 +87,7 @@ auth:
       lasts: 10m
 
 answers:
-  ok: {ok: {not: false}}
+  ok: {ok: {not: false}, errors: {present: false}}
   gone: {when: {error: [no_such_issue, no_such_person]}}
   busy: {status: 403, when: {message: {has: Rate limit}}}
   refused:

@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
 	"os"
@@ -128,7 +129,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"a GET with a body":  {`"method":"GET","url":"` + people + `","as":"nobody","body":["x"]`, "a GET has no body"},
 		"a body of pieces":   {`"method":"POST","url":"` + people + `","as":"nobody","body":["a ",{"bytes":"Yg=="}]`, "POST " + people + " a b"},
 		"a file":             {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"file":"a"}]`, `the question "tool" has no file for a body`},
-		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret for a body`},
+		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret to write into a body`},
 		"as nobody it names": {`"method":"GET","url":"` + people + `"`,
 			`a request goes out as one of the definition's auths (agent, app, basic, company, form, json, query, session, ticket) or as "nobody", and this one as ""`},
 		"as another agent": {`"method":"GET","url":"` + people + `","as":"agent","agent":"bob"`, `the question is not about an agent "bob"`},
@@ -201,24 +202,34 @@ func TestARequestIsSigned(t *testing.T) {
 	}
 }
 
+// A test may compare the whole of a body that the engine has signed.
+func TestASignedBodyHasOneOrder(t *testing.T) {
+	var got, all []string
+	engine := plays(t, asks(&got, `"send":{"method":"POST","url":"https://api.tracker.example.com/","as":"json","body":["{\"b\":1,\"a\":2,\"d\":3,\"c\":4}"]}`), echo)
+	for range 20 {
+		all = append(all, sends(t, engine, &got, "change"))
+	}
+	if all = slices.Compact(all); len(all) != 1 {
+		t.Errorf("the vendor has it as\n%s", strings.Join(all, "\n"))
+	}
+}
+
 // WHAT NOBODY WAS ASKED FOR IS NO REASON TO STOP: a header that is one such value alone is
 // left out. Inside words it is another matter.
 func TestWhatNobodyGave(t *testing.T) {
 	const people = "https://api.tracker.example.com/v1/people"
 	for name, c := range map[string]struct {
+		as    string
 		given module.Values
 		want  string
 	}{
-		"what may be left out is there": {module.Values{"workspace": "acme", "key": "company-key", "partner": "p-1"},
-			"GET " + people + " Authorization: Bearer company-key X-Partner: p-1"},
-		"what is not asked is left out": {module.Values{"workspace": "acme", "key": "company-key", "app_id": "17"},
-			"GET " + people + " Authorization: Bearer company-key"},
-		"what is not asked is inside words": {module.Values{"workspace": "acme", "key": "company-key", "sign_in": "app", "app_id": "17", "app_key": "a"},
-			`{company.key} has no value yet, and "company" can't sign without it`},
+		"what may be left out is there": {"company", module.Values{"partner": "p-1"}, "GET " + people + " Authorization: Bearer company-key X-Partner: p-1"},
+		"what is not asked is left out": {"company", module.Values{"app_id": "17"}, "GET " + people + " Authorization: Bearer company-key"},
+		"what is not asked is needed":   {"app", module.Values{"app_id": "17", "app_key": "a"}, `{company.app_key} has no value yet, and "app" can't sign without it`},
 	} {
 		var got []string
-		engine := plays(t, asks(&got, `"send":{"method":"GET","url":"`+people+`","as":"company"}`), echo)
-		engine.Given = c.given
+		engine := plays(t, asks(&got, `"send":{"method":"GET","url":"`+people+`","as":"`+c.as+`"}`), echo)
+		maps.Copy(engine.Given, c.given)
 		if got := sends(t, engine, &got, "look"); got != c.want {
 			t.Errorf("%s: it is\n  %s\nwant\n  %s", name, got, c.want)
 		}
@@ -281,7 +292,7 @@ func TestATokenOfTheRequestsOwn(t *testing.T) {
 					return "", resp.Body.Close()
 				})
 				engine := moduletest.New(t, definedAs(t, "algorithm: RS256", "algorithm: "+c.algorithm), p, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { token = r.Header.Get("Authorization") }))
-				engine.Given = module.Values{"workspace": "acme", "sign_in": "app", "app_id": "17", "app_key": c.key}
+				engine.Given = module.Values{"workspace": "acme", "key": "company-key", "sign_in": "app", "app_id": "17", "app_key": c.key}
 				_, err := engine.Company(true)
 				if c.holds == nil {
 					if err == nil || token != "" {
@@ -379,6 +390,13 @@ func TestWhatAnAnswerMeans(t *testing.T) {
 		{200, "", `{"ok":true}`, module.OutcomeYes},
 		{200, "", `{"ok":false}`, module.OutcomeWrong},
 		{200, "", `{"ok":false} is no JSON with words after it`, module.OutcomeYes},
+		{200, "", `{"errors":[{"message":"No."}]}`, module.OutcomeWrong},
+		{200, "", `{"errors":["No."]}`, module.OutcomeWrong},
+		{200, "", `{"errors":{"name":"No."}}`, module.OutcomeWrong},
+		{200, "", `{"errors":"No."}`, module.OutcomeWrong},
+		{200, "", `{"errors":[]}`, module.OutcomeYes},
+		{200, "", `{"errors":{}}`, module.OutcomeYes},
+		{200, "", `{"errors":null}`, module.OutcomeYes},
 		{200, "", `{"ok":false,"error":"no_such_issue"}`, module.OutcomeGone},
 		{200, "", `{"ok":false,"error":"bad_token"}`, module.OutcomeRefused},
 		{400, "token", ``, module.OutcomeRefused},

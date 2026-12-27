@@ -1,6 +1,7 @@
 package module
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"slices"
 	"time"
 )
 
@@ -21,6 +23,26 @@ const version = 1
 type Program struct {
 	// Company looks at what the company gave, for `company.check`.
 	Company func(ctx context.Context, run *Run, q CompanyQuestion) (CompanyAnswer, error)
+
+	// Webhook keeps the webhook that brings the vendor's events, for `webhook.register`.
+	Webhook func(ctx context.Context, run *Run, q WebhookQuestion) (WebhookAnswer, error)
+
+	// Accounts reads what each agent has at the vendor: for `agent.check`, where a person
+	// makes an agent's account, and for `agent.access`, where Change does.
+	Accounts func(ctx context.Context, run *Run, q AccountsQuestion) (AccountsAnswer, error)
+
+	// Options says what an agent can be given now, where `agent.access` has a scope,
+	// grants, or levels that the program gives or lists.
+	Options func(ctx context.Context, run *Run, q Question) (OptionsAnswer, error)
+
+	// Change makes one step of a change to an agent's account, for `agent.access`.
+	Change func(ctx context.Context, run *Run, q ChangeQuestion) (ChangeAnswer, error)
+
+	// Checks read one thing at the vendor each, by their names under `checks`.
+	Checks map[string]Check
+
+	// Atlas reads what the company has at the vendor, by the names under `atlas.parts`.
+	Atlas map[string]AtlasPart
 
 	// Tools answer an agent's calls, each by its name under `tools`.
 	Tools map[string]Tool
@@ -83,52 +105,111 @@ func spare(left time.Duration) time.Duration { return max(0, min(left/10, 5*time
 func (p Program) ask(ctx context.Context, run *Run, do string, question json.RawMessage) ([]byte, error) {
 	switch do {
 	case "company":
-		if p.Company == nil {
+		return ask(ctx, run, do, question, p.Company)
+	case "webhook":
+		return ask(ctx, run, do, question, p.Webhook)
+	case "accounts":
+		return ask(ctx, run, do, question, p.Accounts)
+	case "options":
+		return ask(ctx, run, do, question, p.Options)
+	case "change":
+		if p.Change == nil {
 			break
 		}
-		return ask(ctx, run, question, func(ctx context.Context, run *Run, q CompanyQuestion) (any, error) {
-			answer, err := p.Company(ctx, run, q)
-			return &struct {
-				CompanyAnswer
-				refusal
-			}{CompanyAnswer: answer}, err
+		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q ChangeQuestion) (changed, error) {
+			answer, err := p.Change(ctx, run, q)
+			return answer.changed(), err
 		})
+	case "check":
+		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q CheckQuestion) (CheckAnswer, error) {
+			read := p.Checks[q.Check].Read
+			if read == nil {
+				return CheckAnswer{}, fmt.Errorf("the program has no check %q", q.Check)
+			}
+			answer, err := read(ctx, run, q)
+			if answer.Values == nil {
+				answer.Values = map[string]string{} // nothing is there, and that is said
+			}
+			return answer, err
+		})
+	case "check_holds":
+		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q HoldsQuestion) (answer struct {
+			Holds bool `json:"holds"`
+		}, err error) {
+			holds := p.Checks[q.Check].Holds
+			if holds == nil {
+				return answer, fmt.Errorf("the program can't say whether the check %q may be made", q.Check)
+			}
+			answer.Holds, err = holds(ctx, run, q)
+			return answer, err
+		})
+	case "atlas":
+		return ask(ctx, run, do, question, p.part)
 	case "tool":
-		return ask(ctx, run, question, func(ctx context.Context, run *Run, q ToolQuestion) (any, error) {
+		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q ToolQuestion) (answer struct {
+			Output any `json:"output,omitempty"`
+		}, err error) {
 			tool := p.Tools[q.Tool]
 			if tool == nil {
-				return nil, fmt.Errorf("the program has no tool %q", q.Tool)
+				return answer, fmt.Errorf("the program has no tool %q", q.Tool)
 			}
-			output, err := tool(ctx, run, q)
-			return &struct {
-				Output any `json:"output,omitempty"`
-				refusal
-			}{Output: output}, err
+			answer.Output, err = tool(ctx, run, q)
+			return answer, err
 		})
 	}
 	return nil, fmt.Errorf("the program has no answer to %q", do)
 }
 
-// refusal is the part that every answer has.
-type refusal struct {
-	Refused *Refused `json:"refused,omitempty"`
+// part is one part of the atlas as the engine reads it: what is there, or how much more
+// than can be read.
+type part struct {
+	Entries []Entry `json:"entries,omitzero"`
+	Over    int     `json:"over,omitempty"`
 }
 
-func (r *refusal) refuse(why *Refused) { r.Refused = why }
+func (p Program) part(ctx context.Context, run *Run, q AtlasQuestion) (part, error) {
+	read := p.Atlas[q.Part]
+	if read == nil {
+		return part{}, fmt.Errorf("the program has no part %q of the atlas", q.Part)
+	}
+	entries, err := read(ctx, run, q)
+	if over, ok := errors.AsType[TooMany](err); ok && over > 0 {
+		return part{Over: int(over)}, nil
+	}
+	if entries == nil && err == nil {
+		entries = []Entry{} // an empty part, which an answer without any is not
+	}
+	return part{Entries: entries}, err
+}
 
-// ask reads the question for its handler, and writes its answer down.
-func ask[Q any](ctx context.Context, run *Run, question json.RawMessage, handler func(context.Context, *Run, Q) (any, error)) ([]byte, error) {
+// ask reads the question for its handler, and writes its answer down. A refusal stands
+// beside what else the answer says.
+func ask[Q, A any](
+	ctx context.Context, run *Run, do string, question json.RawMessage, handler func(context.Context, *Run, Q) (A, error),
+) ([]byte, error) {
+	if handler == nil {
+		return nil, fmt.Errorf("the program has no answer to %q", do)
+	}
 	var q Q
 	if err := json.Unmarshal(question, &q); err != nil {
 		return nil, fmt.Errorf("reading the question: %w", err)
 	}
 	answer, err := handler(ctx, run, q)
-	if err != nil {
-		refused, ok := errors.AsType[*Refused](err)
-		if !ok {
-			return nil, err
-		}
-		answer.(interface{ refuse(*Refused) }).refuse(refused)
+	refused, isRefusal := errors.AsType[*Refused](err)
+	if err != nil && !isRefusal {
+		return nil, err
 	}
-	return encode(answer)
+	text, err := encode(answer)
+	if err != nil || !isRefusal {
+		return text, err
+	}
+	why, err := encode(refused)
+	if err != nil {
+		return nil, err
+	}
+	said := bytes.TrimSuffix(text, []byte("}"))
+	if len(said) > len("{") {
+		said = append(said, ',')
+	}
+	return slices.Concat(said, []byte(`"refused":`), why, []byte("}")), nil
 }

@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -194,18 +197,30 @@ func (t *transport) send(req *http.Request, kept *Kept) (*result, error) {
 	}
 	to := *req.URL
 	to.Fragment, to.RawFragment = "", ""
-	r := request{Method: req.Method, URL: to.String(), As: t.as, Agent: t.run.agent, Keeps: kept.places(), Headers: headers(req.Header)}
-	switch {
-	case len(body) == 0:
-	case utf8.Valid(body):
-		r.Body = []any{string(body)}
-	default:
-		r.Body = []any{map[string][]byte{"bytes": body}}
+	in := "json"
+	if of, _, err := mime.ParseMediaType(req.Header.Get("Content-Type")); err == nil && of == "application/x-www-form-urlencoded" {
+		in = "form"
+	}
+	r := request{Method: req.Method, URL: to.String(), As: t.as, Agent: t.run.agent, Keeps: kept.places(),
+		Headers: headers(req.Header), Body: pieces(body, in)}
+	if marks().MatchString(r.URL) || slices.ContainsFunc(slices.Collect(maps.Values(r.Headers)), marks().MatchString) {
+		return nil, errors.New("a Secret stands in the body of a request alone, and this one has it in its address or in a header")
 	}
 	if r.Method == "" {
 		r.Method = http.MethodGet
 	}
 	return t.run.talk.ask(req.Context(), t.run.over, "send", r, true)
+}
+
+// piece is a part of a body, as a text wherever it is one. There is none for no bytes.
+func piece(part []byte) []any {
+	switch {
+	case len(part) == 0:
+		return nil
+	case utf8.Valid(part):
+		return []any{string(part)}
+	}
+	return []any{map[string][]byte{"bytes": part}}
 }
 
 // headers are a request's, each as one text. Go's own transport writes those left out

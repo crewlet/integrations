@@ -121,7 +121,28 @@ func (p path) values(m message) []string {
 		}
 		return nil
 	}
-	at := []any{m.body}
+	var texts []string
+	for _, v := range p.leadsTo(m.body) {
+		if s, is := text(v); is {
+			texts = append(texts, s)
+		}
+	}
+	return texts
+}
+
+// there is whether the path leads to anything: a text, or an object or a list that is
+// not empty.
+func (p path) there(m message) bool {
+	return len(p.values(m)) > 0 || p.in == "" && slices.ContainsFunc(p.leadsTo(m.body), func(v any) bool {
+		object, _ := v.(map[string]any)
+		list, _ := v.([]any)
+		return len(object)+len(list) > 0
+	})
+}
+
+// leadsTo is all that stands at the path in a body, in order.
+func (p path) leadsTo(body any) []any {
+	at := []any{body}
 	for _, s := range p.steps {
 		var next []any
 		for _, v := range at {
@@ -140,20 +161,11 @@ func (p path) values(m message) []string {
 		}
 		at = next
 	}
-	var texts []string
-	for _, v := range at {
-		if s, is := text(v); is {
-			texts = append(texts, s)
-		}
-	}
-	return texts
+	return at
 }
 
 // condition is what has to hold of a message, every part of it.
-type condition []struct {
-	at   path
-	pass func(got []string) bool
-}
+type condition []func(message) bool
 
 func (c *condition) UnmarshalYAML(n *yaml.Node) error {
 	for i := 0; i+1 < len(n.Content); i += 2 {
@@ -161,24 +173,21 @@ func (c *condition) UnmarshalYAML(n *yaml.Node) error {
 		if err != nil {
 			return fmt.Errorf("line %d: %w", n.Content[i].Line, err)
 		}
-		pass, err := passes(n.Content[i+1])
+		part, err := asks(at, n.Content[i+1])
 		if err != nil {
 			return err
 		}
-		*c = append(*c, struct {
-			at   path
-			pass func([]string) bool
-		}{at, pass})
+		*c = append(*c, part)
 	}
 	return nil
 }
 
-// passes is what a condition asks of the values at a path.
-func passes(n *yaml.Node) (func(got []string) bool, error) {
+// asks is what a condition asks of what a path leads to.
+func asks(at path, n *yaml.Node) (func(message) bool, error) {
 	if n.Kind != yaml.MappingNode {
 		var is texts
 		err := n.Decode(&is)
-		return is.any, err
+		return func(m message) bool { return is.any(at.values(m)) }, err
 	}
 	var other struct {
 		Not, Has texts
@@ -189,21 +198,16 @@ func passes(n *yaml.Node) (func(got []string) bool, error) {
 	}
 	switch {
 	case other.Present != nil:
-		return func(got []string) bool { return (len(got) > 0) == *other.Present }, nil
+		return func(m message) bool { return at.there(m) == *other.Present }, nil
 	case other.Has != nil:
-		return func(got []string) bool {
-			all := strings.ToLower(strings.Join(got, "\n"))
+		return func(m message) bool {
+			all := strings.ToLower(strings.Join(at.values(m), "\n"))
 			return slices.ContainsFunc(other.Has, func(words string) bool { return strings.Contains(all, strings.ToLower(words)) })
 		}, nil
 	}
-	return func(got []string) bool { return !other.Not.any(got) }, nil
+	return func(m message) bool { return !other.Not.any(at.values(m)) }, nil
 }
 
 func (c condition) holds(m message) bool {
-	for _, part := range c {
-		if !part.pass(part.at.values(m)) {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(c, func(part func(message) bool) bool { return !part(m) })
 }

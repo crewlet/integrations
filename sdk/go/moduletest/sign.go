@@ -47,7 +47,7 @@ func (a *auth) ofAgent() bool {
 
 // signs adds to a request what a says, whose name is as. What the request has written
 // itself it may not write again.
-func (r *run) signs(o *outgoing, a *auth, as string) error {
+func (t *turn) signs(o *outgoing, a *auth, as string) error {
 	token := ""
 	var from values
 	from = func(place string) (v any, err error) {
@@ -58,16 +58,16 @@ func (r *run) signs(o *outgoing, a *auth, as string) error {
 			}
 			return token, err
 		}
-		v, err = r.place(place)
-		if s, isText := v.(string); isText && r.def.secret(place) {
+		v, err = t.place(place)
+		if s, isText := v.(string); isText && t.def.secret(place) {
 			o.signed(s)
 		}
 		return v, err
 	}
-	fill := func(t template) (string, bool, error) {
-		s, there, err := t.text(from)
-		if err == nil && !there && !r.mayLack(t.alone()) {
-			err = missing(t.alone())
+	fill := func(with template) (string, bool, error) {
+		s, there, err := with.text(from)
+		if err == nil && !there && !t.mayLack(with.alone()) {
+			err = missing(with.alone())
 		}
 		if _, is := errors.AsType[missing](err); is {
 			err = refuse("%v yet, and %q can't sign without it", err, as)
@@ -142,7 +142,7 @@ func (r *run) signs(o *outgoing, a *auth, as string) error {
 		if err != nil {
 			return err
 		}
-		if o.body, err = jsonv2.Marshal(object); err != nil {
+		if o.body, err = jsonv2.Marshal(object, jsonv2.Deterministic(true)); err != nil {
 			return err
 		}
 	}
@@ -151,13 +151,13 @@ func (r *run) signs(o *outgoing, a *auth, as string) error {
 
 // mayLack is whether a request goes out without what stands in a place: somebody left
 // it out who may, or was never asked for it.
-func (r *run) mayLack(place string) bool {
-	of, name := r.def.half(place)
+func (t *turn) mayLack(place string) bool {
+	of, name := t.def.half(place)
 	if of == nil {
 		return false
 	}
 	s, is := of.Settings[name]
-	return is && (s.Optional || !of.asked(name, r.given(of)))
+	return is && (s.Optional || !of.asked(name, t.given(of)))
 }
 
 // jwt is a token that is made for one request.

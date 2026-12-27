@@ -77,4 +77,9 @@ const (
 
 	// CoveragePartial is a connection that works, over less than it could reach.
 	CoveragePartial Kind = "coverage_partial"
+
+	// IngressBlocked is a webhook that brings no events, and IngressPending one that
+	// brings none yet. Only an answer about the webhook finds these.
+	IngressBlocked Kind = "ingress_blocked"
+	IngressPending Kind = "ingress_pending"
 )

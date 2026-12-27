@@ -101,7 +101,6 @@ func TestWhatIsNotKept(t *testing.T) {
 		`"company.none":"a"`:    `"company.none" is nothing the program brings: write by: program where the definition keeps it`,
 		`"session":"a"`:         `"session" is nothing the program brings: write by: program where the definition keeps it`,
 		`"company.session":"["`: `"[" is no path: it has a bracket that holds no number`,
-		`"agent.token_id":"id"`: `"agent.token_id" is an agent's own, and the request names no agent`,
 	} {
 		var got []string
 		if _, err := plays(t, asks(&got, send(keeps)), nobody).Company(false); err != nil || !strings.HasPrefix(got[0], `{"result":1,"refused":`) {
@@ -153,7 +152,7 @@ func TestTheMemory(t *testing.T) {
 	see("in a tool's call", tool, 1, 2)
 	see("where a person tries the form", tries, nothing, 3)
 	see("after that", company, 2, 4)
-	engine.Agents["ada"]["token"] = "another"
+	engine.Agents["ada"].Given["token"] = "another"
 	see("with another token of an agent's", tool, 4, 5)
 	engine.Given["key"] = "another"
 	see("with another key of the company's", tool, nothing, 6)
@@ -437,7 +436,7 @@ func TestWhatTheTestsLogHas(t *testing.T) {
 	})
 	engine := moduletest.New(log, tracker, p, http.HandlerFunc(nobody))
 	engine.Given = module.Values{"workspace": "acme", "key": "company-key"}
-	engine.Agents["ada"] = module.Values{"token": "adas-token"}
+	engine.Agents["ada"] = &moduletest.Agent{Given: module.Values{"token": "adas-token"}}
 	if _, err := engine.Tool("ada", "look", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +457,7 @@ func TestWhatTheTestsLogHas(t *testing.T) {
 	})
 	engine = moduletest.New(log, tracker, p, http.HandlerFunc(nobody))
 	engine.Given = module.Values{"workspace": "acme", "key": "company-key"}
-	engine.Agents["ada"] = module.Values{"token": "adas-token"}
+	engine.Agents["ada"] = &moduletest.Agent{Given: module.Values{"token": "adas-token"}}
 	if _, err := engine.Tool("ada", "look", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +473,7 @@ func TestAProgramsWordsAreCut(t *testing.T) {
 	long := strings.Repeat("é", 2<<10)
 	engine := moduletest.New(log, tracker, script(`{"log":"`+long+`"}`, `{"failed":"a`+long+`"}`), http.HandlerFunc(nobody))
 	engine.Given = module.Values{"workspace": "acme", "key": "company-key"}
-	engine.Agents["ada"] = module.Values{"token": "adas-token"}
+	engine.Agents["ada"] = &moduletest.Agent{Given: module.Values{"token": "adas-token"}}
 	_, err := engine.Tool("ada", "look", nil)
 	if want := "the program logs (info): " + long[:2<<10]; len(log.lines) != 1 || log.lines[0] != want {
 		t.Errorf("the log has %.80q, want %.80q", log.lines, want)

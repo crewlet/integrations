@@ -16,7 +16,7 @@
 //		})
 //		engine := moduletest.New(t, "module.yaml", program, vendor)
 //		engine.Given["workspace"] = "acme"
-//		engine.Agents["ada"] = module.Values{"token": "adas-token"}
+//		engine.Agents["ada"] = &moduletest.Agent{Given: module.Values{"token": "adas-token"}}
 //
 //		got, err := engine.Tool("ada", "find_person", map[string]any{"name": "ana"})
 //		if err != nil || got != "Ana Torres" {
@@ -35,6 +35,29 @@
 //
 // What the engine refuses to do for the program is told to the program, as it is told
 // under the engine, and to the test's log. So are the program's own log lines.
+//
+// # An agent's account
+//
+// [Engine.Change] has the program change an agent's account in the definition's steps,
+// after a look at it, and keeps the engine's record of it in the [Agent]. So a test goes
+// through the life of an account from one change to the next:
+//
+//	ada := &moduletest.Agent{}
+//	engine.Agents["ada"] = ada
+//	if _, err := engine.Change("ada", "create"); err != nil {
+//		t.Fatal(err)
+//	}
+//	ada.Level = "write"
+//	if _, err := engine.Change("ada", "level"); err != nil {
+//		t.Fatal(err)
+//	}
+//	all, err := engine.Accounts() // what the program reads of it now
+//
+// The engine asks for a change when what a look finds is not what the company wants. Here
+// the test does.
+//
+// The time a program is told is the test's. In a bubble of [testing/synctest] a sleep of
+// 80 days is over at once, which is how a credential comes to its end.
 //
 // # The vendor
 //
