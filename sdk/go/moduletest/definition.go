@@ -402,6 +402,7 @@ type reading struct {
 	method string
 	at     template
 	when   condition
+	body   string // all that it sends, and empty for anything
 }
 
 func (r *reading) UnmarshalYAML(n *yaml.Node) error {
@@ -413,6 +414,8 @@ func (r *reading) UnmarshalYAML(n *yaml.Node) error {
 		var err error
 		if name == "when" {
 			err = value.Decode(&r.when)
+		} else if name == "body" {
+			err = value.Decode(&r.body)
 		} else if r.method = strings.ToUpper(name); slices.Contains(methods, r.method) {
 			err = value.Decode(&r.at)
 		} else {
@@ -433,7 +436,7 @@ func (d *definition) writes(method string, u *url.URL, body []byte, from values)
 		return err == nil && r.method == method && origin(at) == origin(u) &&
 			slices.EqualFunc(strings.Split(at.EscapedPath(), "/"), strings.Split(u.EscapedPath(), "/"), func(want, got string) bool {
 				return want == got || want == "*" && got != ""
-			}) && r.when.holds(asMessage(u, body))
+			}) && r.when.holds(asMessage(u, body)) && (r.body == "" || r.body == string(body))
 	})
 }
 

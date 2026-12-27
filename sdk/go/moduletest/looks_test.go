@@ -264,6 +264,8 @@ func TestTheConnectionsOwnAccount(t *testing.T) {
 	const named = "  account: \"{company.site}\"\n"
 	for name, c := range map[string]struct{ atlas, site, own, other string }{
 		"named by a setting":          {named, " Acme ", "rack/acme", "rack/other"},
+		"a name that is no key":       {named, "Acme (EU) & more ", "rack/acme-eu-more", "rack/other"},
+		"a name without a letter":     {named, "!", "rack", "rack/other"},
 		"a setting nobody answered":   {named, "", "rack", "rack/other"},
 		"one that stands among words": {"  account: \"{company.site}-eu\"\n", "", "rack", "rack/other"},
 		"named by nothing":            {"", "acme", "rack", "rack/other"},
@@ -584,6 +586,23 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 		}()
 		if said := strings.Split(strings.TrimPrefix(<-failed, c.file+": "), "\n"); !slices.Equal(said, c.want) {
 			t.Errorf("%s: it says\n%s\nwant\n%s", name, strings.Join(said, "\n"), strings.Join(c.want, "\n"))
+		}
+	}
+}
+
+// TestAPartHoldsWhatIsUnderItsName: a server that only its address names has no vendor in its
+// key, so a part holds those under the word before the address.
+func TestAPartHoldsWhatIsUnderItsName(t *testing.T) {
+	const all, addressed = "        - {kind: host}\n        - {kind: vendor_account}\n", "        - {kind: host, under: addr}\n        - {kind: vendor_account}\n"
+	for key, holds := range map[string]bool{"addr/192.0.2.7": true, "rack/addr/7": true, "rack/vm/7": false} {
+		p := idle()
+		p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+			return []module.Entry{{Kind: "host", Key: key}}, nil
+		}}
+		engine := moduletest.New(t, definedFrom(t, rack, all, addressed), p, http.HandlerFunc(nobody))
+		engine.Given["key"] = "company-key"
+		if _, err := engine.Atlas("servers"); (err == nil) != holds {
+			t.Errorf("a part with the hosts under addr holds %s: %v", key, err)
 		}
 	}
 }
