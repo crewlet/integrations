@@ -59,6 +59,12 @@ It reads a project's name and repository, and a build's platform, status, versio
 
 A person's token and any role but Viewer are refused, and one robot can't be the atlas's and an agent's at once.
 
+## Pages at Expo
+
+Ask Crewlet can send a person to your account at Expo: its projects, its access tokens, and each project's builds and channels.
+
+The pages of a single project need the atlas's robot, which is where the projects come from. A project whose name in the address has an `_` or a `.`, or more than 40 characters, isn't offered on its own.
+
 ## What it does not do
 
 - **No events.** A finished build wakes nobody by itself. An agent waits for one with the check above.
