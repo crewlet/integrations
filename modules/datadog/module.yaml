@@ -53,8 +53,8 @@ company:
     route_to:
       kind: agent
       label: Fallback agent
-      hint: An alert wakes it when no tag names an agent. Leave it empty to dismiss those alerts.
-      optional: true
+      hint: An alert wakes it when no tag names an agent.
+      none: "None: dismiss alerts nobody owns"
     email_domain:
       kind: text
       label: Domain of the agents' addresses
