@@ -203,6 +203,7 @@ The definition decides what is asked:
 | [`plan`](#plan) | `by: program` in a tool with `asks` | No | 1 minute away |
 | [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
 | [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
+| [`code_commit`](#code_commit), [`code_files`](#code_files), [`code_file`](#code_file) | `jobs.code_host: {by: program, files: true}` | No | 1 minute away |
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -472,7 +473,7 @@ Each can also have a `name`, a `purpose`, an `environment` and an `importance`. 
 
 A key of your own, and the name of a pipeline, is made of letters, digits and `. _ ~ : + -`. It has up to 128 characters between two slashes and 512 in all, and none of its parts begins with a dot. In a name of the vendor's, write every byte but letters, digits and `. _ + -` as `~` and its two hex digits, so that no two names have one key: `eu west` is `eu~20west`.
 
-**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says: `Example Team` is `example-team` there. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it.
+**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says: `Example Team` is `example-team` there. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it. A repository's is the address of its page without the scheme, a port and `.git`. That is what the engine makes of an address too, so what a program, a mirror and the repository's own files say comes to one entry.
 
 | Fact | Its values |
 |---|---|
@@ -633,7 +634,7 @@ Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 
 
 ### `code_change`
 
-How does a change stand? That is a pull request, or whatever the host calls one. This question and the five after it are for an app that has the company's code:
+How does a change stand? That is a pull request, or whatever the host calls one. This question and the eight after it are for an app that has the company's code:
 
 ```yaml
 jobs:
@@ -655,7 +656,7 @@ jobs:
 
 | Key | What it holds |
 |---|---|
-| `agent` | Whose account the program looks with. Each of the six is about one agent, and its answer is what that account sees |
+| `agent` | Whose account the program looks with. Each of the nine is about one agent, and its answer is what that account sees |
 | `repository` | Its path as `repositories` has it: `acme/web`, or more parts where that has `{repository}` |
 | `number` | The change's |
 | `reviews` | Whether `waits_for`, `reviewed`, `approved` and `merges_itself` are wanted |
@@ -778,10 +779,12 @@ Which repositories does this agent's account reach?
 The `agent` is that of a [`code_change`](#code_change).
 
 ```json
-{"repositories": [{"path": "acme/web", "branch": "main"}, {"path": "acme/shop", "branch": "trunk", "archived": true}]}
+{"repositories": [{"path": "acme/web", "branch": "main", "stamp": "2026-12-26T18:04:11Z"}, {"path": "acme/shop", "branch": "trunk", "archived": true}]}
 ```
 
-Each has its `path`, its default `branch`, and `archived` where nobody can change it any more. A list of more than 10,000 is not taken.
+Each has its `path`, its default `branch`, and `archived` where nobody can change it any more. List one whose code the account may not read, too. A list of more than 10,000 is not taken.
+
+`stamp` is any text of up to 1,000 bytes that is another one once the `branch` may have moved, such as the time of the last push. With the stamp it had when its [files](#code_files) were read, a repository is not asked about again. Leave it out where the host's list says nothing of the kind.
 
 ### `code_branches`
 
@@ -798,3 +801,77 @@ The `agent` and the `repository` are those of a [`code_change`](#code_change).
 ```
 
 `branches` has 500 at the most, and `more` is whether there are others.
+
+### `code_commit`
+
+Which commit is a branch at? This question and the two after it are for a code host with `files: true`:
+
+```yaml
+jobs:
+  code_host:
+    by: program
+    files: true
+    # and all that a code_change needs
+
+atlas:
+  parts:
+    repositories:
+      by: program
+      label: Repositories
+      needs: Read repositories
+      holds: [{kind: repository}]
+```
+
+The engine reads the deploy and dependency files of each default branch that way, such as `compose.yaml` and `package.json`, and puts what they declare on the [atlas](#atlas). It stands beside the repository there, so a part of the atlas has to hold `repository`. **Which files are read, and what one means, is the engine's to say.**
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}, "repository": "acme/web", "branch": "main"}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). The engine asks as an agent whose [`code_repositories`](#code_repositories) has the repository, and as the next one where that is `refused`.
+
+```json
+{"commit": "32fd02a4c8170a84154c5af73060d0cd1c79909f"}
+```
+
+`commit` is the whole id of the newest one, and `""` for a branch without any. It has to be there.
+
+### `code_files`
+
+Which files does a commit have?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "commit": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "names": ["package.json", "*.tf"]}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). `names` are what the last part of a file's path can be, whatever its case. A `*` stands for any number of characters. **Leave out every other file**, since an answer has no room for all of a large repository. The next release of the engine may ask for other names, so go by the question.
+
+```json
+{"files": [{"path": "package.json", "id": "21dde942b75016fc64a4580f459418492069e818", "size": 14}, {"path": "infra/main.tf", "id": "75db792903e4383a780562a4a25e5d90df8f69bc"}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `path` | From the root of the repository, without a slash before it |
+| `id` | The whole id that git gives the file's bytes, which is its blob's |
+| `size` | In bytes. Leave it out where the host's list does not say it |
+
+List regular files alone: no directory, no submodule and no symbolic link, whose content is a path. The most is 10,000. `over` is `true` where these are not all: the host does not list the whole tree, or there are more. The engine reads none of them then.
+
+### `code_file`
+
+What is in a file?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "id": "21dde942b75016fc64a4580f459418492069e818", "most": 65536}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change), and the `id` is one of [`code_files`](#code_files).
+
+```json
+{"bytes": "eyJuYW1lIjoid2ViIn0="}
+```
+
+`bytes` are the file's in base64, just as git has them: the engine takes no others than those that git gives the `id` to. A file without any has `""`. For one with more than `most` bytes, answer `{"over": true}` in their place.
