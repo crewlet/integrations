@@ -46,10 +46,12 @@ type date struct{ time.Time }
 
 func (d *date) UnmarshalJSON(raw []byte) error {
 	var text *string
-	if json.Unmarshal(raw, &text) == nil && text != nil {
-		d.Time, _ = time.Parse(time.DateOnly, *text)
+	if err := json.Unmarshal(raw, &text); err != nil || text == nil {
+		return err
 	}
-	return nil
+	var err error
+	d.Time, err = time.Parse(time.DateOnly, *text)
+	return err
 }
 
 // owner is what the company's token opens: the group, and who the token is of.
@@ -143,7 +145,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 		Scopes []string `json:"scopes"`
 		Ends   date     `json:"expires_at"`
 	}
-	switch err := o.get(ctx, "/personal_access_tokens/self", &token); {
+	switch err = o.get(ctx, "/personal_access_tokens/self", &token); {
 	case err == nil:
 		answer.Ends = token.Ends.Time
 		if !slices.Contains(token.Scopes, "api") {
@@ -214,7 +216,7 @@ func (o *owner) missing(ctx context.Context, projects []string) ([]string, error
 		err := o.get(ctx, projectPath(path), nil)
 		if faultOf(err, module.OutcomeGone, module.OutcomeForbidden) != nil {
 			not[i] = true
-			return nil
+			return nil //nolint:nilerr // that it is missing is the answer
 		}
 		return err
 	})

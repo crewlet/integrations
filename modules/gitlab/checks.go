@@ -66,7 +66,7 @@ func codeChecks(ctx context.Context, run *module.Run, q module.CodeChecksQuestio
 
 func (gl api) checks(ctx context.Context, q module.CodeChecksQuestion) (a module.CodeChecksAnswer, err error) {
 	var r rules
-	if err := gl.get(ctx, projectPath(q.Repository), &r); err != nil {
+	if err = gl.get(ctx, projectPath(q.Repository), &r); err != nil {
 		return a, err
 	}
 	a.Unsaid = r.PipelineFirst == nil
@@ -85,10 +85,10 @@ func (gl api) checks(ctx context.Context, q module.CodeChecksQuestion) (a module
 	all, err := gl.pipelines(ctx, q.Repository, commit)
 	switch {
 	case r.Builds == "disabled" && faultOf(err, module.OutcomeForbidden, module.OutcomeGone) != nil:
-		return a, nil
+		return a, nil //nolint:nilerr // a project with its pipelines off has none to read
 	case faultOf(err, module.OutcomeForbidden) != nil:
 		a.Unread = []module.CodeUnread{{Needs: "the role Reporter in " + q.Repository + ", or a higher one"}}
-		return a, nil
+		return a, nil //nolint:nilerr // it is told as what is unread
 	case err != nil:
 		return a, err
 	}

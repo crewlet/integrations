@@ -167,13 +167,13 @@ func pipelines(ctx context.Context, run *module.Run, q module.AtlasQuestion) (mo
 			return nil
 		}
 		for _, read := range []func(context.Context, project) ([]module.Entry, error){r.pipeline, r.environments} {
-			entries, err := read(ctx, p)
-			if faultOf(err, module.OutcomeForbidden, module.OutcomeGone) != nil {
+			entries, unread := read(ctx, p)
+			if faultOf(unread, module.OutcomeForbidden, module.OutcomeGone) != nil {
 				found[i].Unread = []module.Target{r.repository(p.Path)}
 				continue
 			}
-			if err != nil {
-				return err
+			if unread != nil {
+				return unread
 			}
 			found[i].Entries = append(found[i].Entries, entries...)
 		}

@@ -130,7 +130,7 @@ func options(ctx context.Context, run *module.Run, q module.Question) (module.Op
 	all, err := o.projects(ctx)
 	if err != nil {
 		answer.Scope.Open, answer.Scope.WhyNot = true, "The group's projects could not be listed: "+err.Error()
-		return answer, nil
+		return answer, nil //nolint:nilerr // the page says why there is no list
 	}
 	for _, p := range all {
 		if p.Archived {

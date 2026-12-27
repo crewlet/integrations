@@ -161,7 +161,7 @@ func (gl api) reviews(ctx context.Context, at, head string, a *module.CodeChange
 			At   time.Time `json:"approved_at"` // not there before GitLab 18.4
 		} `json:"approved_by"`
 	}
-	if err := gl.get(ctx, at+"/approvals", &approvals); err != nil {
+	if err = gl.get(ctx, at+"/approvals", &approvals); err != nil {
 		return err
 	}
 	for _, one := range approvals.By {

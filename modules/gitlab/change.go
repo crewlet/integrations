@@ -66,7 +66,7 @@ func (c *changing) create(ctx context.Context) (module.ChangeAnswer, error) {
 	if held != nil {
 		return c.adopt(ctx, *held)
 	}
-	if err := c.free(ctx, name); err != nil {
+	if err = c.free(ctx, name); err != nil {
 		return module.ChangeAnswer{}, err
 	}
 	var made user
