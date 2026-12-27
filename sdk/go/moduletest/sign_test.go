@@ -283,30 +283,30 @@ func TestWhatIsNotSigned(t *testing.T) {
 	}
 }
 
-// NOTHING GOES OUT HALF SIGNED: each value that the program has yet to bring is missed, the
-// session too, which another definition may do without.
+// NOTHING GOES OUT HALF SIGNED: each part of an agent's session that is not there yet is
+// missed, its token too, which another definition may do without.
 func TestWhatIsNotThereToSignWith(t *testing.T) {
 	for _, c := range []struct {
 		as, url string
 		given   []string
 		without string
 	}{
-		{"lent", bucket, []string{"lent_key", "lent_session"}, "lent_id"},
-		{"lent", bucket, []string{"lent_id", "lent_session"}, "lent_key"},
-		{"lent", bucket, []string{"lent_id", "lent_key"}, "lent_session"},
-		{"lent", bucket, []string{"lent_id", "lent_key", "lent_session"}, ""},
-		{"shown", things, []string{"lent_key"}, "lent_id"},
-		{"shown", things, []string{"lent_id"}, "lent_key"},
-		{"shown", things, []string{"lent_id", "lent_key"}, ""},
+		{"lent", bucket, []string{"key", "token"}, "id"},
+		{"lent", bucket, []string{"id", "token"}, "key"},
+		{"lent", bucket, []string{"id", "key"}, "token"},
+		{"lent", bucket, []string{"id", "key", "token"}, ""},
+		{"shown", things, []string{"key"}, "id"},
+		{"shown", things, []string{"id"}, "key"},
+		{"shown", things, []string{"id", "key"}, ""},
 	} {
 		var got []string
 		engine, all := keeps(t, stores, asks(&got, `"send":{"method":"GET","url":"`+c.url+`","as":"`+c.as+`"}`), nil)
 		for _, name := range c.given {
-			engine.Given[name] = "what-was-lent"
+			engine.Agents["ada"].Given["session."+name] = "what-was-lent"
 		}
 		want, sent := "", 1
 		if c.without != "" {
-			want, sent = `{company.`+c.without+`} has no value yet, and "`+c.as+`" can't sign without it`, 0
+			want, sent = `{agent.session.`+c.without+`} has no value yet, and "`+c.as+`" can't sign without it`, 0
 		}
 		if got := sends(t, engine, &got, "look"); got != want || len(*all) != sent {
 			t.Errorf("%s with %v: after %d requests it is\n  %s\nwant\n  %s", c.as, c.given, len(*all), got, want)
@@ -325,7 +325,8 @@ func TestASignedRequestThatIsSentOn(t *testing.T) {
 					http.Redirect(w, r, to, http.StatusFound)
 				}
 			})
-			engine.Given["lent_id"], engine.Given["lent_key"] = "a-lent-id", "a-lent-key"
+			ada := engine.Agents["ada"].Given
+			ada["session.id"], ada["session.key"] = "a-lent-id", "a-lent-key"
 			if _, err := engine.Tool("ada", "look", nil); err != nil {
 				t.Fatal(err)
 			}

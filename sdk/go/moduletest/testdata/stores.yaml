@@ -31,15 +31,15 @@ company:
         - {value: key, label: A key}
         - {value: session, label: A session}
     session: {kind: secret, label: Session token, only: {sign_in: session}}
-  keeps:
-    lent_id: {label: The key we were lent, by: program}
-    lent_key: {secret: true, by: program}
-    lent_session: {secret: true, by: program}
   check: {by: program}
 
 agent:
   settings:
     token: {kind: secret, label: Token}
+  keeps:
+    session:
+      secret: true
+      issued: {post: https://api.stores.example.com/v1/sessions, as: timed, parts: {id: id, key: key, token: token}, lasts: 1h}
 
 auth:
   files:
@@ -51,7 +51,7 @@ auth:
     query: {for: "{company.region} & co"}
     sigv4: {service: s3, region: "{company.region}", key_id: "{company.key_id}@{agent.handle}", secret: "{agent.token}"}
   lent:
-    sigv4: {service: s3, region: us-east-1, key_id: "{company.lent_id}", secret: "{company.lent_key}", token: "{company.lent_session}"}
+    sigv4: {service: s3, region: us-east-1, key_id: "{agent.session.id}", secret: "{agent.session.key}", token: "{agent.session.token}"}
   scoped:
     headers: {Authorization: "Bearer {jwt}"}
     query: {region: "{company.region}"}
@@ -70,7 +70,7 @@ auth:
 
   shown:
     headers: {X-Proof: "{hmac}"}
-    hmac: {hash: sha256, signs: "{company.lent_id}", secret: "{company.lent_key}", value: "{hex}"}
+    hmac: {hash: sha256, signs: "{agent.session.id}", secret: "{agent.session.key}", value: "{hex}"}
 
 tools:
   look:
