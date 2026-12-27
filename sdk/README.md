@@ -1,5 +1,23 @@
 # The Crewlet module SDK
 
-What a Crewlet module is built on. The format and the protocol are being built in [crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722), and the library lands here with them.
+What the program of a Crewlet module is built on, by us and by anyone else.
 
-Everything in this folder is under the [Apache License 2.0](LICENSE), unlike the rest of the repository.
+| | What it is |
+|---|---|
+| [`protocol.md`](protocol.md) | What the engine and a program say to each other, for a program in any language |
+| [`go/module`](go/module) | The library a program in Go is built on |
+| [`go/moduletest`](go/moduletest) | Plays the engine in a program's own tests |
+
+Most of a module is its definition, `module.yaml`, and one that needs nothing else brings no program. A program is for what the definition can't say, such as a tool that takes several requests, each resting on the last. The format is being built in [crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722), so all of this can still change.
+
+## In Go
+
+```sh
+go get github.com/crewlet/integrations/sdk/go
+```
+
+A program is one `main` with a handler for each thing that the definition leaves to it (`by: program`). [`go/module`](go/module/doc.go) begins with an example, and says how to build it to the `module.wasm` that stands beside the definition. [`go/moduletest`](go/moduletest/doc.go) begins with a test of the same.
+
+## Licence
+
+Everything in this folder is under the [Apache License 2.0](LICENSE), unlike the rest of the repository, so a module you build on it can carry any licence you choose.
