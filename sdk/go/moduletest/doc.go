@@ -56,6 +56,22 @@
 // The engine asks for a change when what a look finds is not what the company wants. Here
 // the test does.
 //
+// # A call that an administrator allows
+//
+// [Engine.Plan] is what an agent's call of a tool with `asks` would change. The program is
+// asked twice, and a plan that comes out different is an error, as is one that the engine
+// would not take or send. [Engine.Allow] plays the administrator's yes: it sends the plan's
+// requests to the vendor, and gives what the agent is told of each.
+//
+//	told, err := engine.Allow("ada", "release", map[string]any{"version": "2.1"})
+//	if err != nil || told[0].Outcome != moduletest.Made {
+//		t.Errorf("it is not released: %+v, %v", told, err)
+//	}
+//
+// Nobody is asked here, so what an administrator would read is in the plan alone.
+//
+// # Time
+//
 // The time a program is told is the test's. In a bubble of [testing/synctest] a sleep of
 // 80 days is over at once, which is how a credential comes to its end.
 //
@@ -63,8 +79,8 @@
 //
 // Its handler sees a request as the vendor would, with the whole address in r.URL. One
 // that panics with [http.ErrAbortHandler] breaks off without an answer. The engine asks
-// a vendor again that is busy or down, before it tells the program. Here the handler is
-// asked once.
+// a vendor again that is busy or down, before it tells the program, and sends a plan's
+// request again to one that is busy. Here the handler is asked once.
 //
 // # What it does not play
 //

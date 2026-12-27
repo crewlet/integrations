@@ -60,6 +60,16 @@ func readDefinition(file []byte) (*definition, error) {
 	case d.Program.Protocol != protocol:
 		return nil, fmt.Errorf("program.protocol is %d, and this kit plays %d", d.Program.Protocol, protocol)
 	}
+	for _, name := range slices.Sorted(maps.Keys(d.Tools)) {
+		switch t := d.Tools[name]; {
+		case t == nil:
+			return nil, fmt.Errorf("tools.%s says nothing", name)
+		case t.Asks != nil && slices.Index(classes, t.Asks.For) < 1: // nobody is asked for the first of them
+			return nil, fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
+		case t.From != "" && !slices.Contains(d.Agent.Access.Levels.all, t.From):
+			return nil, fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
+		}
+	}
 	return &d, nil
 }
 
@@ -339,7 +349,13 @@ func (p *party) unanswered(given module.Values) error {
 type tool struct {
 	By     string
 	Writes bool
-	Args   map[string]struct {
+
+	// Asks is there where an administrator is asked first, and its For is the most that a
+	// call may come to. From is the least level that has the tool, empty where all have it.
+	Asks *struct{ For module.Class }
+	From string
+
+	Args map[string]struct {
 		Kind     string
 		Options  []string
 		Optional bool
@@ -464,6 +480,7 @@ func asMessage(u *url.URL, body []byte) message {
 type answers struct {
 	ok    condition
 	rules []rule
+	says  []path // where its own words stand, the first that has some
 }
 
 type rule struct {
@@ -481,7 +498,20 @@ func (a *answers) UnmarshalYAML(n *yaml.Node) error {
 				return err
 			}
 			continue
-		case "says", "wait": // what the engine tells a person, and how long it waits
+		case "says":
+			var at texts
+			if err := value.Decode(&at); err != nil {
+				return err
+			}
+			for _, one := range at {
+				p, err := parsePath(one)
+				if err != nil {
+					return fmt.Errorf("line %d: %w", value.Line, err)
+				}
+				a.says = append(a.says, p)
+			}
+			continue
+		case "wait": // how long the engine waits before it asks a busy vendor again
 			continue
 		}
 		all := []*yaml.Node{value}

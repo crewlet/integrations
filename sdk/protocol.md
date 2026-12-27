@@ -199,7 +199,8 @@ The definition decides what is asked:
 | [`check`](#check) | `by: program` in a check | No | 1 minute away |
 | [`check_holds`](#check_holds) | `holds: {by: program}` in a check | No | 1 minute away |
 | [`atlas`](#atlas) | `by: program` in a part of the atlas | No | 10 minutes away |
-| [`tool`](#tool) | `by: program` in a tool | Where the tool has `writes: true` | 1 minute away |
+| [`tool`](#tool) | `by: program` in a tool without `asks` | Where the tool has `writes: true` | 1 minute away |
+| [`plan`](#plan) | `by: program` in a tool with `asks` | No | 1 minute away |
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -529,3 +530,98 @@ The engine has held `args` to the definition: what isn't `optional` is there, an
 ```
 
 `output` is what the agent reads, 24,000 characters at the most: a text as it is, and anything else as the JSON it is. A tool that has nothing to say leaves it out.
+
+### `plan`
+
+An agent calls a tool that an administrator may have to allow. In place of `writes`, such a tool has `asks`: the most that a call of it may come to.
+
+```yaml
+tools:
+  publish:
+    about: Publish a change to an app.
+    args: {version: {about: Which version.}}
+    by: program
+    asks: {for: public}
+```
+
+**The program plans the call, and the engine makes it.** The program looks, and answers what the call would change and the requests that do it. The engine shows that to an administrator, and sends the requests itself once they allow it.
+
+```json
+{"tool": "publish", "args": {"version": "2.1"},
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}}
+```
+
+This is the question of a [`tool`](#tool). The engine has the agent say why it calls, for the administrator to read, and that is not among the `args`.
+
+```json
+{"class": "public",
+ "to": "release version 2.1 of Acme Mail and tell a customer",
+ "final": true,
+ "account": {"id": "1234567890", "name": "Acme Mail"},
+ "target": "versions/8a2f",
+ "changes": [
+   {"about": "Version 2.1", "to": "release it to everyone",
+    "fields": [{"name": "state", "label": "State", "before": "Pending release", "after": "On sale"}]},
+   {"about": "The reply to a review", "to": "publish it",
+    "text": "Version 2.1 is out, and its search is fast.", "at_most": 4000,
+    "answers": {"excerpt": "The search is slow.", "rating": 2, "author": "Bo"}}],
+ "notes": ["The key may not read the release notes, so nobody looked at them."],
+ "judged": {"build": "42"},
+ "each": false,
+ "writes": [
+   {"to": "release version 2.1", "method": "POST", "url": "https://api.example.com/v1/releases", "as": "company",
+    "headers": {"content-type": "application/json"}, "body": ["{\"version\":\"8a2f\"}"],
+    "answer": {"id": "data.id"}},
+   {"to": "publish the reply", "method": "PUT", "url": "https://api.example.com/v1/reviews/7/reply", "as": "company",
+    "body": ["Version 2.1 is out, and its search is fast."]}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `class` | What kind of call it is. It has to be there |
+| `to` | What the call does, as the middle of the question "May Ada … at Acme?": one line of at most 160 characters, with no full stop or question mark at its end. It has to be there |
+| `final` | Whether nobody can undo it. The administrator then has to say that they know |
+| `account` | What the call is made in, such as an app or an ad account: its `id`, and its `name` for people. The engine makes one allowed call at a time in it. Left out, it is the whole connection |
+| `target` | The id of the one thing that changes, for the access log. Left out where there are several |
+| `changes` | What the administrator reads, 1 to 10. Only the class `operate` needs none |
+| `notes` | What they should know besides, 10 at the most, each of up to 600 characters |
+| `judged` | Whatever else the plan rests on, any JSON of at most 64 KiB |
+| `each` | Whether every write stands by itself, as ten replies do |
+| `writes` | The requests in their order, 1 to 50, whose addresses and bodies come to 256 KiB at the most. They have to be there |
+
+The id of an account, and of a target, is at most 128 letters, digits and `_.:/-`, and begins with a letter or a digit.
+
+Each class is above the ones before it. A plan has the highest that fits, and none above the tool's `asks`. A call that comes to more is refused, and the agent is told which of its tools is for that.
+
+| `class` | The call |
+|---|---|
+| `operate` | Nobody outside the company sees it, and it costs nothing. The engine asks nobody, and makes it at once |
+| `public` | Customers can see it, or anybody else outside |
+| `spend` | It spends money |
+| `admin` | It manages the account itself, such as its members and its keys |
+
+A change has the keys below. Its words are shown in one line, all but the `text`, and what is too long for that is cut. That loses nothing, since the administrator has every request whole beside it.
+
+| Key | What it holds |
+|---|---|
+| `about` | Which thing changes, in up to 200 characters. It has to be there |
+| `to` | What becomes of it, where that differs from one change to the next. It is written as the plan's |
+| `fields` | The values that change, 40 at the most: the `name` of each, a `label` of up to 80 characters where the name does not say it well, and what it is `before` and `after`, in up to 2,000 characters each |
+| `text` | What is published, all of it, in at most 64 KiB. It is never cut. The text that it takes the place of is a field with a `before` alone |
+| `at_most` | How many Unicode characters the vendor takes of the `text`. Leave it out where the vendor counts in another way. A plan with a longer text is not taken, so refuse the call yourself where it is too long: the agent then reads why |
+| `answers` | What the text replies to: an `excerpt` of up to 1,000 characters, a `rating`, and the `author` in up to 200. Only the administrator sees the author, so name them nowhere else |
+
+A write is a [request](#requests) without `agent`, `keeps` and the place of a secret. Where the auth signs with an agent's own, that is the agent who calls. It has two keys more:
+
+| Key | What it holds |
+|---|---|
+| `to` | What it does, written as the plan's. It has to be there where there are several |
+| `answer` | What the agent reads of the vendor's answer: the path to each value, by a name for it. A path to every item of a list, such as `items[].id`, brings all of them, and one to an object or to a whole list brings nothing. Without an `answer` the agent reads that it was done |
+
+The name of a field, and one under `answer`, is written as those in the definition are: small letters and digits with single underscores between them, a letter first, and at most 40 characters.
+
+**A plan comes out the same for as long as nothing has changed.** The engine asks as the agent calls, whenever somebody opens the call, and twice more once it is allowed. **The administrator allows all of it but the `notes`**, so where one word is another by then, nothing is sent, and the agent has to call again. Leave out the time and anything random, keep each list in one order, and leave out what moves by itself, such as a counter. What may move and is worth knowing all the same is a note.
+
+Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 2.1 is on sale already."}}`.
+
+**The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done. It may have been done where no answer came, where one broke off or was too long to read, and where it was `down`: a gateway says that of a request that was done, too.

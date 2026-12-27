@@ -105,8 +105,21 @@ func (d *definition) fits(p module.Program) error {
 	each("checks.*.holds", "Checks[*].Holds", named(d.Checks, func(c *check) bool { return c.Holds.By == byProgram }), holds)
 	each("atlas.parts.*", "Atlas[*]", named(d.Atlas.Parts, func(a *atlasPart) bool { return a.By == byProgram }),
 		named(p.Atlas, func(a module.AtlasPart) bool { return a != nil }))
-	each("tools.*", "Tools[*]", named(d.Tools, func(t *tool) bool { return t.By == byProgram }),
-		named(p.Tools, func(t module.Tool) bool { return t != nil }))
+	tools := slices.AppendSeq(slices.AppendSeq(slices.Collect(maps.Keys(d.Tools)), maps.Keys(p.Tools)), maps.Keys(p.Plans))
+	slices.Sort(tools)
+	for _, name := range slices.Compact(tools) {
+		t, tool, plan := d.Tools[name], p.Tools[name] != nil, p.Plans[name] != nil
+		is := t != nil && t.By == byProgram
+		switch asks := is && t.Asks != nil; {
+		case asks && tool:
+			all = append(all, fmt.Errorf("tools.%s has asks, so the program plans it: its handler stands in Plans, and not in Tools", name))
+		case is && !asks && plan:
+			all = append(all, fmt.Errorf("tools.%s has no asks, so the program makes the call itself: its handler stands in Tools, and not in Plans", name))
+		default:
+			one(is && !asks, tool, "tools."+name, fmt.Sprintf("Tools[%q]", name))
+			one(asks, plan, "tools."+name, fmt.Sprintf("Plans[%q]", name))
+		}
+	}
 	return errors.Join(all...)
 }
 
@@ -157,45 +170,20 @@ func asValues(kept map[string]string) module.Values {
 	return all
 }
 
-// Tool is an agent's call of a tool, and what the agent reads of the answer.
+// Tool is an agent's call of a tool, and what the agent reads of the answer. One that has
+// `asks` in the definition is for [Engine.Plan] and [Engine.Allow].
 func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	e.t.Helper()
-	def := e.def.Tools[tool]
-	if def == nil || def.By != byProgram {
-		return "", fmt.Errorf("the definition has no tool %q by: program", tool)
-	}
-	who, err := e.agent(agent)
+	question, err := e.calls(agent, tool, args, false)
 	if err != nil {
 		return "", err
 	}
-	if who.Off {
-		return "", fmt.Errorf("the connection is turned off for %s, who has none of its tools", agent)
-	}
-	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
-		return "", fmt.Errorf("the engine does not turn %s on: %w", agent, err)
-	}
-	about, err := e.about(agent)
-	if err != nil {
-		return "", err
-	}
-	text, err := jsonv2.Marshal(args)
-	if err != nil {
-		return "", err
-	}
-	var plain map[string]any
-	if err = jsonv2.Unmarshal(text, &plain); err != nil {
-		return "", err
-	}
-	if err = def.amiss(plain); err != nil {
-		return "", fmt.Errorf("the engine does not make this call: %w", err)
-	}
-
-	r := &run{Engine: e, do: "tool", about: []string{agent}, writes: def.Writes, within: time.Minute, memory: &e.memory}
+	r := &run{Engine: e, do: "tool", about: []string{agent}, writes: e.def.Tools[tool].Writes, within: time.Minute, memory: &e.memory}
 	var answer struct {
 		Output  jsontext.Value  `json:"output"`
 		Refused *module.Refused `json:"refused"`
 	}
-	if err = r.ask(map[string]any{"tool": tool, "args": plain, "agent": about}, &answer); err != nil {
+	if err = r.ask(question, &answer); err != nil {
 		return "", err
 	}
 	if answer.Refused != nil {
@@ -210,6 +198,56 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 		output = string(all[:maxOutput])
 	}
 	return output, nil
+}
+
+// calls is an agent's call of a tool as the program is asked about it, and an error where
+// the engine would not ask. plans is whether it is to be planned.
+func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map[string]any, error) {
+	def := e.def.Tools[tool]
+	switch {
+	case def == nil || def.By != byProgram:
+		return nil, fmt.Errorf("the definition has no tool %q by: program", tool)
+	case def.Asks != nil && !plans:
+		return nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
+	case def.Asks == nil && plans:
+		return nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
+	}
+	who, err := e.agent(agent)
+	if err != nil {
+		return nil, err
+	}
+	if who.Off {
+		return nil, fmt.Errorf("the connection is turned off for %s, who has none of its tools", agent)
+	}
+	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
+		return nil, fmt.Errorf("the engine does not turn %s on: %w", agent, err)
+	}
+	if !e.has(who, def) {
+		return nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
+	}
+	about, err := e.about(agent)
+	if err != nil {
+		return nil, err
+	}
+	text, err := jsonv2.Marshal(args)
+	if err != nil {
+		return nil, err
+	}
+	var plain map[string]any
+	if err = jsonv2.Unmarshal(text, &plain); err != nil {
+		return nil, err
+	}
+	if err = def.amiss(plain); err != nil {
+		return nil, fmt.Errorf("the engine does not make this call: %w", err)
+	}
+	return map[string]any{"tool": tool, "args": plain, "agent": about}, nil
+}
+
+// has is whether an agent's level has a tool. The levels stand in the definition from the
+// least to the most, and a tool that names none is from before the first.
+func (e *Engine) has(who *Agent, t *tool) bool {
+	levels := e.def.Agent.Access.Levels.all
+	return slices.Index(levels, e.wants(who).Level) >= slices.Index(levels, t.From)
 }
 
 const (
