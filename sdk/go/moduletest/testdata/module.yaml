@@ -1,0 +1,119 @@
+# A made-up tracker, with one of each thing the test kit reads in a definition.
+format: 1
+name: tracker
+version: 1.2.0
+title: Acme Tracker
+summary: Issues, and the people who have them.
+category: tracker
+hosts:
+  - api.tracker.example.com
+  - "{company.workspace}.tracker.example.com"
+  - "{company.region.host}.tracker.example.com"
+  - "{company.partner}.partners.example.com"
+  - "{company.own}"
+
+program:
+  protocol: 1
+  reads:
+    - {post: https://api.tracker.example.com/graphql, when: {json.operationName: [People, Issues]}}
+    - {post: "https://{company.workspace}.tracker.example.com/v1/*/search"}
+    - {put: https://api.tracker.example.com/v1/preview, when: {query.dry_run: "true", form.mode: plan}}
+
+company:
+  settings:
+    workspace:
+      kind: text
+      label: Workspace
+      shape: {pattern: "[a-z0-9-]+", says: lower-case letters and digits}
+    region:
+      kind: choice
+      label: Region
+      default: eu
+      options:
+        - {value: eu, label: Europe, with: {host: fra}}
+        - {value: us, label: United States, with: {host: iad}}
+    sign_in:
+      kind: choice
+      label: Sign in with
+      default: key
+      options:
+        - {value: key, label: A key}
+        - {value: app, label: An app of ours}
+    key: {kind: secret, label: Key, only: {sign_in: key}}
+    app_id: {kind: text, label: App ID, only: {sign_in: app}}
+    app_key: {kind: secret, label: App key, only: {sign_in: app}}
+    own: {kind: url, label: Address of your own server, optional: true}
+    partner: {kind: text, label: Partner ID, optional: true}
+    closed: {kind: toggle, label: Tell agents of closed issues}
+    teams: {kind: list, label: Teams, shape: {pattern: "[a-z]+", says: lower-case letters}, optional: true}
+  keeps:
+    org: {label: Organization, by: program}
+    session: {label: Session, secret: true, by: program}
+    ticket:
+      secret: true
+      issued: {post: https://api.tracker.example.com/v1/tickets, as: company, value: ticket, lasts: 10m}
+  check: {by: program}
+
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+    team: {kind: text, label: Team, optional: true}
+  keeps:
+    token_id: {label: Token's ID, by: program}
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}", X-Partner: "{company.partner}", X-App: "{company.app_id}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+  session:
+    headers: {X-Session: "{company.session}"}
+  ticket:
+    headers: {X-Ticket: "{company.ticket}"}
+  basic:
+    basic: {user: "{agent.handle}", password: "{agent.token}"}
+  query:
+    query: {api_key: "{company.key}"}
+  form:
+    form: {api_key: "{company.key}"}
+  json:
+    json: {apiKey: "{company.key}"}
+  app:
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt:
+      algorithm: RS256
+      key: "{company.app_key}"
+      key_id: "{company.app_id}"
+      issuer: "{company.app_id}"
+      claims: {scope: "issues people"}
+      lasts: 10m
+
+answers:
+  ok: {ok: {not: false}}
+  gone: {when: {error: [no_such_issue, no_such_person]}}
+  busy: {status: 403, when: {message: {has: Rate limit}}}
+  refused:
+    - {when: {error: bad_token}}
+    - {status: 400, when: {header.X-Reason: token}}
+
+tools:
+  look:
+    about: Look something up.
+    args:
+      name: {about: Whom to look for., optional: true}
+      state: {about: The state., options: [open, closed], optional: true}
+      most: {about: How many., kind: number, optional: true}
+      all: {about: Whether closed ones count., kind: toggle, optional: true}
+      teams: {about: Which teams., kind: list, optional: true}
+    by: program
+    writes: false
+  change:
+    about: Change something.
+    args: {name: {about: What to change.}}
+    by: program
+    writes: true
+  open:
+    about: Read one issue.
+    args: {id: {about: Its number.}}
+    get: "https://api.tracker.example.com/v1/issues/{args.id}"
+    as: agent
