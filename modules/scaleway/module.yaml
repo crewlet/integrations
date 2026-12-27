@@ -25,7 +25,7 @@ company:
       kind: text
       label: Organization ID
       hint: "Shown on the [Organization's settings page](https://console.scaleway.com/organization/settings)."
-      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID such as 11111111-2222-4333-8444-555555555555, in small letters"}
+      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
     access_key:
       kind: text
       label: Access key
@@ -34,7 +34,7 @@ company:
       kind: secret
       label: Secret key
       hint: "The other half of the same API key, of an application and never of a user."
-      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID such as 11111111-2222-4333-8444-555555555555, in small letters"}
+      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
   check: {by: program}
 
 agent:
@@ -55,7 +55,7 @@ agent:
       label: Projects
       one: project
       required: true
-      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID such as 11111111-2222-4333-8444-555555555555, in small letters"}
+      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
     grants:
       whole: the agent's own projects
       account: the Organization
@@ -102,7 +102,6 @@ answers:
 
 atlas:
   account: "{company.organization_id}"
-  does: [compute, database, dns]
   owns: [domain, hostname]
   parts:
     projects:
@@ -115,67 +114,60 @@ atlas:
       label: Instances
       needs: InstancesReadOnly
       optional: true
-      holds:
-        - {kind: host, under: instances}
-        - {kind: vendor_account}
+      does: compute
+      holds: {kind: host, under: instances}
     clusters:
       by: program
       label: Kubernetes clusters
       needs: KubernetesReadOnly
       optional: true
-      holds:
-        - {kind: host, under: kubernetes}
-        - {kind: vendor_account}
+      does: compute
+      holds: {kind: host, under: kubernetes}
     balancers:
       by: program
       label: Load Balancers
       needs: LoadBalancersReadOnly
       optional: true
-      holds:
-        - {kind: host, under: load-balancers}
-        - {kind: vendor_account}
+      does: compute
+      holds: {kind: host, under: load-balancers}
     databases:
       by: program
       label: Managed databases
       needs: RelationalDatabasesReadOnly
       optional: true
-      holds:
-        - {kind: datastore, under: databases}
-        - {kind: vendor_account}
+      does: database
+      holds: {kind: datastore, under: databases}
     redis:
       by: program
       label: Redis clusters
       needs: RedisReadOnly
       optional: true
-      holds:
-        - {kind: datastore, under: redis}
-        - {kind: vendor_account}
+      does: database
+      holds: {kind: datastore, under: redis}
     dns:
       by: program
       label: DNS zones and their records
       needs: "DomainsDNSReadOnly, and InstancesReadOnly and LoadBalancersReadOnly for what a name points at"
       optional: true
+      does: dns
       holds:
         - {kind: domain}
         - {kind: hostname}
         - {kind: host, under: addr}
-        - {kind: vendor_account}
     containers:
       by: program
       label: Serverless Containers
       needs: ContainersReadOnly
       optional: true
-      holds:
-        - {kind: workload, under: containers}
-        - {kind: vendor_account}
+      does: compute
+      holds: {kind: workload, under: containers}
     functions:
       by: program
       label: Serverless Functions
       needs: FunctionsReadOnly
       optional: true
-      holds:
-        - {kind: workload, under: functions}
-        - {kind: vendor_account}
+      does: compute
+      holds: {kind: workload, under: functions}
 
 pages:
   home: {label: Console, url: "https://console.scaleway.com/", paths: true, except: [login, register, logout, oauth]}

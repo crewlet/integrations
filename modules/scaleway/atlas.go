@@ -56,17 +56,16 @@ func across[T any](places []string, list func(place string) ([]T, error)) ([]T, 
 	return all, nil
 }
 
-// product is one listing of the atlas: what a person calls it, the set it needs, and what the
-// company does with a project that has some of it. The first of a row's entries is the thing
-// itself, and any other says one more fact of it.
-func product[T any](set, does string, list func(context.Context, api) ([]T, error), entries func(T) (of []module.Entry, project string)) module.AtlasPart {
+// product is one listing of the atlas: the set it needs, and what a row comes to. The first of a
+// row's entries is the thing itself, and any other says one more fact of it.
+func product[T any](set string, list func(context.Context, api) ([]T, error), entries func(T) (of []module.Entry, project string)) module.AtlasPart {
 	return func(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
 		a := apiOf(run, q.Question)
 		rows, err := list(ctx, a)
 		if err != nil {
 			return nil, cannot(err, "the "+shown(set), set)
 		}
-		all, seen := []module.Entry{}, map[string]bool{}
+		all := []module.Entry{}
 		for _, row := range rows {
 			of, project := entries(row)
 			if project != "" {
@@ -77,20 +76,11 @@ func product[T any](set, does string, list func(context.Context, api) ([]T, erro
 				if e.Kind != "workload" { // which belongs to no account on the atlas
 					e.Relates = append(e.Relates, module.Relation{As: "belongs_to", To: at})
 				}
-				if !seen[project] {
-					seen[project] = true
-					all = append(all, doing(e.At, at, does))
-				}
 			}
 			all = append(all, of...)
 		}
 		return all, nil
 	}
-}
-
-// doing says what an account is used for. It does not say that there is one: the projects do.
-func doing(at string, account module.Target, does string) module.Entry {
-	return module.Entry{At: at, Kind: account.Kind, Key: account.Key, Named: true, Says: map[string]string{"capability": does}}
 }
 
 // projectsPart are the Organization's projects, each an account of its own.
@@ -199,11 +189,11 @@ func host(at, key, name, in string, addresses ...string) []module.Entry {
 	return all
 }
 
-var serversPart = product("InstancesReadOnly", "compute", listServers, func(s server) ([]module.Entry, string) {
+var serversPart = product("InstancesReadOnly", listServers, func(s server) ([]module.Entry, string) {
 	return host("servers["+s.ID+"]", s.key(), s.Name, s.Zone, append(s.public(), s.Private)...), s.Project
 })
 
-var balancersPart = product("LoadBalancersReadOnly", "compute", listBalancers, func(b balancer) ([]module.Entry, string) {
+var balancersPart = product("LoadBalancersReadOnly", listBalancers, func(b balancer) ([]module.Entry, string) {
 	return host("lbs["+b.ID+"]", b.key(), b.Name, b.Zone, b.public()...), b.Project
 })
 
@@ -227,12 +217,12 @@ func things(product, in string, places []string, what string) func(context.Conte
 	}
 }
 
-var clustersPart = product("KubernetesReadOnly", "compute", things("k8s/v1", "region", regions, "clusters"), func(c thing) ([]module.Entry, string) {
+var clustersPart = product("KubernetesReadOnly", things("k8s/v1", "region", regions, "clusters"), func(c thing) ([]module.Entry, string) {
 	return host("clusters["+c.ID+"]", "scaleway/kubernetes/"+c.ID, c.Name, c.Region), c.Project
 })
 
 // A database's address and its users are in the same answer, and are not read.
-var databasesPart = product("RelationalDatabasesReadOnly", "database", things("rdb/v1", "region", regions, "instances"), func(d thing) ([]module.Entry, string) {
+var databasesPart = product("RelationalDatabasesReadOnly", things("rdb/v1", "region", regions, "instances"), func(d thing) ([]module.Entry, string) {
 	engine, version := engineOf(d.Engine)
 	return []module.Entry{{At: "instances[" + d.ID + "]", Kind: "datastore", Key: "scaleway/databases/" + d.ID,
 		Says: map[string]string{"name": d.Name, "region": d.Region, "engine": engine, "engine_version": version}}}, d.Project
@@ -252,7 +242,7 @@ func engineOf(said string) (engine, version string) {
 	return "other", ""
 }
 
-var redisPart = product("RedisReadOnly", "database", things("redis/v1", "zone", redisZones, "clusters"), func(c thing) ([]module.Entry, string) {
+var redisPart = product("RedisReadOnly", things("redis/v1", "zone", redisZones, "clusters"), func(c thing) ([]module.Entry, string) {
 	return []module.Entry{{At: "clusters[" + c.ID + "]", Kind: "datastore", Key: "scaleway/redis/" + c.ID,
 		Says: map[string]string{"name": c.Name, "region": c.Zone, "engine": "redis", "engine_version": c.Version}}}, c.Project
 })
@@ -267,7 +257,7 @@ type serverless struct {
 }
 
 func serverlessPart(set, what string) module.AtlasPart {
-	return product(set, "compute", func(ctx context.Context, a api) ([]serverless, error) {
+	return product(set, func(ctx context.Context, a api) ([]serverless, error) {
 		namespaces, err := things(what+"/v1beta1", "region", regions, "namespaces")(ctx, a)
 		if err != nil {
 			return nil, err

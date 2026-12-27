@@ -39,7 +39,7 @@ func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]mo
 		return nil, err
 	}
 	var zones []string
-	all, seen := []module.Entry{}, map[string]bool{}
+	all := []module.Entry{}
 	for _, z := range rows {
 		at := "dns_zones[" + z.name() + "]"
 		zones = append(zones, z.name())
@@ -47,10 +47,6 @@ func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]mo
 		if z.Project != "" {
 			in := a.projectAt(z.Project)
 			is.Relates = []module.Relation{{As: "served_by", To: in}, {As: "belongs_to", To: in}}
-			if !seen[z.Project] {
-				seen[z.Project] = true
-				all = append(all, doing(at, in, "dns"))
-			}
 		}
 		all = append(all, is)
 	}
