@@ -35,7 +35,7 @@ type Engine struct {
 	// it is, since requests are signed with it. The program is told that there is one.
 	//
 	// What the definition has `issued:` by a request stands here too: this kit sends no
-	// request but the program's.
+	// request but the program's. One with `parts:` has a name for each, such as `session.key`.
 	Given module.Values
 
 	// Agents are the company's, by their handles.
@@ -118,6 +118,24 @@ func (d *definition) fits(p module.Program) error {
 		default:
 			one(is && !asks, tool, "tools."+name, fmt.Sprintf("Tools[%q]", name))
 			one(asks, plan, "tools."+name, fmt.Sprintf("Plans[%q]", name))
+		}
+	}
+	hosts := d.Jobs.CodeHost != nil && d.Jobs.CodeHost.By == byProgram
+	for _, c := range []struct {
+		name       string
+		has, files bool
+	}{
+		{"Change", p.Code.Change != nil, false}, {"Checks", p.Code.Checks != nil, false}, {"Contains", p.Code.Contains != nil, false},
+		{"Merge", p.Code.Merge != nil, false}, {"Repositories", p.Code.Repositories != nil, false}, {"Branches", p.Code.Branches != nil, false},
+		{"Commit", p.Code.Commit != nil, true}, {"Files", p.Code.Files != nil, true}, {"File", p.Code.File != nil, true},
+	} {
+		switch said := hosts && d.Jobs.CodeHost.Files; {
+		case !hosts || !c.files:
+			one(hosts, c.has, "jobs.code_host", "Code."+c.name)
+		case said && !c.has:
+			all = append(all, fmt.Errorf("jobs.code_host says files: true, and the program has no Code.%s", c.name))
+		case !said && c.has:
+			all = append(all, fmt.Errorf("the program has Code.%s, and jobs.code_host does not say files: true", c.name))
 		}
 	}
 	return errors.Join(all...)
@@ -212,15 +230,9 @@ func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map
 	case def.Asks == nil && plans:
 		return nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
 	}
-	who, err := e.agent(agent)
+	who, err := e.turnedOn(agent)
 	if err != nil {
 		return nil, err
-	}
-	if who.Off {
-		return nil, fmt.Errorf("the connection is turned off for %s, who has none of its tools", agent)
-	}
-	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
-		return nil, fmt.Errorf("the engine does not turn %s on: %w", agent, err)
 	}
 	if !e.has(who, def) {
 		return nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
@@ -241,6 +253,21 @@ func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map
 		return nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
 	return map[string]any{"tool": tool, "args": plain, "agent": about}, nil
+}
+
+// turnedOn is an agent that the connection is on for, with all it takes to be used.
+func (e *Engine) turnedOn(handle string) (*Agent, error) {
+	who, err := e.agent(handle)
+	if err != nil {
+		return nil, err
+	}
+	if who.Off {
+		return nil, fmt.Errorf("the connection is turned off for %s, so nothing is done there as this agent", handle)
+	}
+	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
+		return nil, fmt.Errorf("the engine does not turn %s on: %w", handle, err)
+	}
+	return who, nil
 }
 
 // has is whether an agent's level has a tool. The levels stand in the definition from the
@@ -269,6 +296,7 @@ type run struct {
 	do      string
 	about   []string // the agents whose question it is, none for the company's
 	writes  bool     // whether a request may change something at the vendor
+	own     bool     // whether one that does has to be signed with the agent's own
 	keeping bool     // whether what a request brings is kept
 	told    string   // the place of the one secret that a body may have, if any
 	within  time.Duration

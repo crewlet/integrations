@@ -1,0 +1,194 @@
+# DigitalOcean, for the servers, databases and apps a company runs there. Each agent has a
+# token of its own, which a person makes: DigitalOcean lets nobody else make one. The
+# program proves what a token may do before it is used, and the engine ends it when the
+# agent is turned off.
+format: 1
+name: digitalocean
+version: 0.1.0
+title: DigitalOcean
+summary: Each agent works on your team's resources with a personal access token of its own.
+category: cloud
+hosts: [api.digitalocean.com, cloud.digitalocean.com, mcp.digitalocean.com]
+
+program:
+  protocol: 1
+  # A TOKEN CAN'T READ WHAT IT MAY DO, so each of these asks. DigitalOcean answers 403 to a
+  # token that may not, before it looks at the rest. To one that may, it says that there is
+  # no such thing, or that the request says nothing.
+  reads:
+    - {post: "https://api.digitalocean.com/v2/droplets", body: "{}"}
+    - {post: "https://api.digitalocean.com/v2/droplets/0/actions", body: "{"}
+    - {delete: "https://api.digitalocean.com/v2/droplets/0"}
+    - {delete: "https://api.digitalocean.com/v2/volumes/00000000-0000-4000-8000-000000000000"}
+    - {put: "https://api.digitalocean.com/v2/firewalls/00000000-0000-4000-8000-000000000000", body: "{}"}
+    - {delete: "https://api.digitalocean.com/v2/load_balancers/00000000-0000-4000-8000-000000000000"}
+    - {patch: "https://api.digitalocean.com/v2/vpcs/00000000-0000-4000-8000-000000000000", body: "{}"}
+    - {put: "https://api.digitalocean.com/v2/domains/crewlet-check.invalid/records/0", body: "{}"}
+    - {put: "https://api.digitalocean.com/v2/databases/00000000-0000-4000-8000-000000000000/resize", body: "{}"}
+    - {put: "https://api.digitalocean.com/v2/kubernetes/clusters/00000000-0000-4000-8000-000000000000", body: "{}"}
+    - {put: "https://api.digitalocean.com/v2/apps/00000000-0000-4000-8000-000000000000", body: "{}"}
+    - {post: "https://api.digitalocean.com/v2/tags", body: "{}"}
+    - {post: "https://api.digitalocean.com/v2/account/keys", body: "{"}
+
+company:
+  steps:
+    - "Find your team's name in the team menu of the [control panel](https://cloud.digitalocean.com/account/team)."
+    - "Connect, then turn agents on under **Agents**. Each one's token is made at DigitalOcean then, and the first proves the team."
+  settings:
+    team:
+      kind: text
+      label: Team
+      hint: "Its name as the team menu shows it, or its Team ID where two teams have one name."
+      example: Example Team
+    atlas_token:
+      kind: secret
+      label: Token for the atlas
+      hint: "Shows what the team runs in the atlas. It is made for that alone and can change nothing: the README lists its eight scopes."
+      optional: true
+      shape: {pattern: "dop_v1_[0-9a-f]{64}", says: "a personal access token, which starts with dop_v1_"}
+  check: {by: program}
+
+agent:
+  access:
+    levels:
+      - value: read
+        label: Read
+        note: "Reads Droplets, volumes, networking, DNS, databases, Kubernetes clusters, apps, monitoring and projects. Changes nothing."
+        permissions: [
+          account:read, actions:read, regions:read, sizes:read, image:read, snapshot:read, droplet:read,
+          block_storage:read, block_storage_action:read, block_storage_snapshot:read, firewall:read,
+          load_balancer:read, vpc:read, vpc_peering:read, nat_gateway:read, reserved_ip:read, domain:read,
+          certificate:read, cdn:read, spaces:read, database:read, kubernetes:read, app:read, monitoring:read,
+          uptime:read, project:read, tag:read, ssh_key:read]
+      - value: operate
+        label: Operate
+        note: "Read, and creates, changes and deletes all of them but projects. No billing, team, keys or stored secrets."
+        permissions: [
+          droplet:create, droplet:update, droplet:delete, image:create, image:update, image:delete,
+          snapshot:delete, kubernetes:create, kubernetes:update, kubernetes:delete, app:create, app:update,
+          app:delete, block_storage:create, block_storage:update, block_storage:delete,
+          block_storage_action:create, block_storage_snapshot:create, block_storage_snapshot:update,
+          block_storage_snapshot:delete, spaces:update, database:create, database:update, database:delete,
+          firewall:create, firewall:update, firewall:delete, load_balancer:create, load_balancer:update,
+          load_balancer:delete, vpc:create, vpc:update, vpc:delete, vpc_peering:create, vpc_peering:update,
+          vpc_peering:delete, nat_gateway:create, nat_gateway:update, nat_gateway:delete, reserved_ip:create,
+          reserved_ip:update, reserved_ip:delete, domain:create, domain:update, domain:delete,
+          certificate:create, certificate:delete, monitoring:create, monitoring:update, monitoring:delete,
+          uptime:create, uptime:update, uptime:delete, tag:create, tag:delete, project:assign_resource]
+      - value: administer
+        label: Administer
+        note: "Operate, and cluster credentials, database passwords and consoles, which outlive its token: change them when you take this away."
+        administers: true
+        permissions: [
+          droplet:admin, kubernetes:access_cluster, database:view_credentials, app:access_console]
+    never: [
+      billing:read, security:read, security:create, security:update, security:delete, registry:read,
+      registry:create, registry:update, registry:delete, spaces_key:read, spaces_key:create,
+      spaces_key:create_credentials, spaces_keys:create, spaces_key:update, spaces_key:delete,
+      ssh_key:create, ssh_key:update, ssh_key:delete, dedicated_inference_token:read,
+      dedicated_inference_token:create, dedicated_inference_token:update, dedicated_inference_token:delete,
+      team_membership:read, role_management:read, organization:create_team,
+      organization_membership:read_teams, function:admin, functions:admin,
+      partner_network_connect:view_credentials]
+    changes:
+      level: ["Make a token with the scopes of {level}, and paste it for {agent}"]
+  steps:
+    - "In the control panel, switch to the team {company.team}. Then open [Generate New Token](https://cloud.digitalocean.com/account/api/tokens/new)."
+    - "Name it **crewlet-{agent.handle}**, and choose the longest expiration your policy allows."
+    - "Choose **Custom Scopes**, never **Full Access** or **Read Only**. For {agent.level}, tick {agent.permissions}."
+    - "**Select all Reads** ticks most of the reads. After it, untick billing, security, registry, spaces_key, dedicated_inference_token, team_membership, role_management and organization_membership: a token with one of them is refused."
+    - "Press **Generate Token**. Where it shows **Required scopes**, choose **Add scopes and continue**. Copy the token, which is shown once."
+  settings:
+    token:
+      kind: secret
+      label: Personal access token
+      shape: {pattern: "dop_v1_[0-9a-f]{64}", says: "a personal access token, which starts with dop_v1_"}
+  check:
+    by: program
+    # A token acts as the person who made it, and one person may make them all.
+    account: {shared: true}
+  revoke: {post: "https://cloud.digitalocean.com/v1/oauth/revoke", as: ending}
+  box:
+    env: {DIGITALOCEAN_ACCESS_TOKEN: "{agent.token}"}
+  servers:
+    digitalocean: {url: "https://mcp.digitalocean.com/mcp"}
+
+pages:
+  home: {label: Control panel, url: "https://cloud.digitalocean.com/", paths: true}
+  projects: {label: Projects, url: "https://cloud.digitalocean.com/projects"}
+  team: {label: Team, url: "https://cloud.digitalocean.com/account/team"}
+  api_tokens: {label: [API, Tokens], url: "https://cloud.digitalocean.com/account/api/tokens"}
+  new_api_token: {label: [API, Tokens, Generate New Token], url: "https://cloud.digitalocean.com/account/api/tokens/new"}
+  security: {label: [Account, Security], url: "https://cloud.digitalocean.com/account/security"}
+
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+  atlas:
+    headers: {Authorization: "Bearer {company.atlas_token}"}
+  ending:
+    headers: {Authorization: "Bearer {agent.token}"}
+    form: {token: "{agent.token}"}
+
+answers:
+  says: message
+
+atlas:
+  account: "{company.team}"
+  does: [compute, database, object_storage, dns, app_delivery]
+  owns: [domain, hostname]
+  parts:
+    team:
+      by: program
+      label: The team
+      needs: "account:read"
+      holds: {kind: vendor_account}
+    droplets:
+      by: program
+      label: Droplets
+      needs: "droplet:read"
+      optional: true
+      holds: {kind: host, under: droplet}
+    clusters:
+      by: program
+      label: Kubernetes clusters
+      needs: "kubernetes:read"
+      optional: true
+      holds: {kind: host, under: kubernetes}
+    databases:
+      by: program
+      label: Managed databases
+      needs: "database:read"
+      optional: true
+      holds:
+        - {kind: datastore}
+        - {kind: queue}
+    balancers:
+      by: program
+      label: Load balancers
+      needs: "load_balancer:read"
+      optional: true
+      holds: {kind: host, under: load-balancer}
+    domains:
+      by: program
+      label: Domains and their records
+      needs: "domain:read, and droplet:read and load_balancer:read for what a name points at"
+      optional: true
+      holds:
+        - {kind: domain}
+        - {kind: hostname}
+        - {kind: host, under: addr}
+    apps:
+      by: program
+      label: Apps
+      needs: "app:read, and database:read for what an app keeps its data in"
+      optional: true
+      holds:
+        - {kind: service}
+        - {kind: endpoint}
+    buckets:
+      by: program
+      label: Spaces buckets
+      needs: "project:read"
+      optional: true
+      holds: {kind: bucket}

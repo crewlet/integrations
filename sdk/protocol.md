@@ -82,7 +82,7 @@ A number is free again once the call is over: when its result has been read, and
 | Key | What it holds |
 |---|---|
 | `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` |
-| `url` | The whole address with its query. Its host must be one of the definition's `hosts` |
+| `url` | The whole address with its query. Its host must be one of the definition's `hosts`, and no part of its path may be `.` or `..`, where a `%2F` counts as a slash and a `%2E` as a dot |
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
@@ -90,6 +90,25 @@ A number is free again once the call is over: when its result has been read, and
 | `keeps` | What of the answer the engine is to keep |
 
 **The engine signs the request**, and a program is refused what the auth or the engine writes itself: a header, a query parameter or a field of the body that the auth adds, and `Host`, `User-Agent`, `Accept-Encoding`, `Content-Length` and the other headers of the connection. An auth that adds to a body needs one to add to: a form, or a JSON object. An empty body counts as either.
+
+**What signs a request may be good for that one alone**, or show a secret that isn't sent. The definition says so under `auth`, and the program writes its requests as for any other:
+
+```yaml
+auth:
+  scoped:  # a token that says which request it is for
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt: {algorithm: ES256, key: "{company.key}", lasts: 10m, request: {claim: scope, without: [limit, cursor]}}
+  proven:  # the hash of one secret under another
+    headers: {Authorization: "Bearer {agent.token}"}
+    query: {proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{agent.token}", secret: "{company.app_secret}", value: "{hex}"}
+  files:   # all of the request, by AWS's Signature Version 4
+    sigv4: {service: s3, region: "{company.region}", key_id: "{company.key_id}", secret: "{company.key}", token: "{company.session}"}
+```
+
+- The claim of a `jwt` is a list of one text: the method, the path, and the query's parameters in the order of their names, none of it escaped, such as `GET /v1/apps?filter[name]=a b`. `without` names the parameters that the vendor leaves out of it.
+- An `hmac` is written as `value` says, with `{hex}` or `{base64}`, in the place `{hmac}`. Its `hash` is `sha1`, `sha256` or `sha512`.
+- With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
 
 **A question that only looks may send only what reads.** `GET` and `HEAD` do. For any other request that changes nothing, such as a search by `POST`, the definition says so:
 
@@ -105,6 +124,8 @@ program:
 A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
+
+**A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts` and `change` it is a `failed` as long as an earlier change is still settling at the vendor, since the credential may be good in a moment.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
@@ -127,7 +148,7 @@ A vendor's no keeps nothing. A yes keeps all of the request's values or none of 
 
 **No answer shows a secret that the engine holds** for the company, or for an agent the question is about. Where the vendor repeats one, the program reads `[withheld]`.
 
-The engine waits where the vendor asks it to, and tries again what only reads, before a program hears `busy` or `down`. It follows a redirect to the same host, and to another one without the credential and only for a `GET` or a `HEAD`. Any other redirect is the answer.
+The engine waits where the vendor asks it to, and tries again what only reads, before a program hears `busy` or `down`. It follows a redirect to the same host, unless what signs the request is good for its one address, and to another host without the credential and only for a `GET` or a `HEAD`. Any other redirect is the answer.
 
 A piece is 64 KiB at the most and cuts no character in two. Ask for the next one with `more`, one at a time. An answer that is not read to its end holds its place among the open calls, so close what you are done with.
 
@@ -201,6 +222,25 @@ The definition decides what is asked:
 | [`atlas`](#atlas) | `by: program` in a part of the atlas | No | 10 minutes away |
 | [`tool`](#tool) | `by: program` in a tool without `asks` | Where the tool has `writes: true` | 1 minute away |
 | [`plan`](#plan) | `by: program` in a tool with `asks` | No | 1 minute away |
+| [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
+| [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
+| [`code_commit`](#code_commit), [`code_files`](#code_files), [`code_file`](#code_file) | `jobs.code_host: {by: program, files: true}` | No | 1 minute away |
+
+**Where the company has no account of its own at the vendor, the program looks as the agents.** The definition says so:
+
+```yaml
+program:
+  protocol: 1
+  looks_as: agents
+```
+
+`check`, `check_holds` and `atlas` then have `agents`: all that are on at the connection and can sign in, in the company's order, and never none.
+
+```json
+{"agents": [{"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}]}
+```
+
+Each request names the one whose credential signs it, in `agent`. What one agent's account does not reach, another's may. The vendor can turn one of them away while the others are fine, so go on without that one, and say in the answer what is missing for it.
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -244,7 +284,7 @@ Where nothing works, answer `refused`.
 See to it that the vendor sends its events to the engine, or that it sends them no longer. The first is asked again and again, so look for the webhook before you make one.
 
 ```json
-{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false}
+{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false, "fingerprint": "5f1c0a9be274"}
 ```
 
 | Key | What it holds |
@@ -252,6 +292,7 @@ See to it that the vendor sends its events to the engine, or that it sends them 
 | `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there |
 | `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
+| `fingerprint` | 12 letters and digits that change with the secret that proves the events. It is there with `kept`, and only where the engine made that secret |
 
 The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `approval_required`, `registration_orphaned` and `coverage_partial`.
 
@@ -262,6 +303,8 @@ The answer has `keep` and `found` as that of [`company`](#company) has them, and
 ```
 
 `in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` names.
+
+**Some vendors never show which secret a webhook has.** Keep the `fingerprint` with `keep` once the vendor was told the secret, or write it where the vendor shows it, such as the webhook's description. Where the one that you find is another, the vendor still signs with an older secret, so tell it again.
 
 ### `options`
 
@@ -405,7 +448,7 @@ The engine has held `args` to the definition: what isn't `optional` is there, an
 
 ### `check_holds`
 
-May the company's credential make a check? It is offered as long as it may.
+May the company's credential make a check, or any of the agents' where the program looks as them? It is offered as long as it may.
 
 ```json
 {"check": "build"}
@@ -442,6 +485,19 @@ One part of what the company has at the vendor, for its atlas, the map of what i
 
 **Answer with all of the part, each time**, since the atlas forgets what is no longer among it. A listing that breaks off is a `failed`. A part that holds nothing is `{"entries":[]}`. For one with more than you can read, or than fits in a line of 4 MiB, answer `{"over":20000}` in place of the entries: the atlas keeps what it has, and says that there are more than that.
 
+**What this read could not look at stays as it was**, where the answer says so beside its entries:
+
+```json
+{"entries": [], "unread": [{"kind": "repository", "key": "github.com/acme/shop"}], "more": true}
+```
+
+| Key | What it holds |
+|---|---|
+| `unread` | Entries that the vendor did not show, or not all of. What the part said of one before stays, and so does what it said of all under that one's key, such as the pipelines of a repository |
+| `more` | `true` where there may be more than the entries and the program can't say what, as where one agent's credential was turned away. All that the part said before stays |
+
+A pipeline leaves in spite of `more` where the entries have the repository that it builds. So give each repository whose pipelines were read whole, as `named` where another part holds it. The engine adds `more` itself where the program looks as the agents and one that is on can't sign in.
+
 **A part says only what its `holds` names** in the definition. What else it says is left out, as are a key or a value that does not fit and one that looks like a credential. The rest counts. A kind, a fact or a relation that is not on this page is a fault, and then none of the answer counts.
 
 These are the kinds. "Your own" is a key that begins with your vendor, which is `atlas.vendor` in the definition and else the module's name: `tracker/monitor/7`. A fact with a `*` can have several values: write the entry again for each.
@@ -467,7 +523,7 @@ Each can also have a `name`, a `purpose`, an `environment` and an `importance`. 
 
 A key of your own, and the name of a pipeline, is made of letters, digits and `. _ ~ : + -`. It has up to 128 characters between two slashes and 512 in all, and none of its parts begins with a dot. In a name of the vendor's, write every byte but letters, digits and `. _ + -` as `~` and its two hex digits, so that no two names have one key: `eu west` is `eu~20west`.
 
-**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says: `Example Team` is `example-team` there. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it.
+**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says: `Example Team` is `example-team` there. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it. A repository's is the address of its page without the scheme, a port and `.git`. That is what the engine makes of an address too, so what a program, a mirror and the repository's own files say comes to one entry.
 
 | Fact | Its values |
 |---|---|
@@ -625,3 +681,247 @@ The name of a field, and one under `answer`, is written as those in the definiti
 Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 2.1 is on sale already."}}`.
 
 **The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done. It may have been done where no answer came, where one broke off or was too long to read, and where it was `down`: a gateway says that of a request that was done, too.
+
+### `code_change`
+
+How does a change stand? That is a pull request, or whatever the host calls one. This question and the eight after it are for an app that has the company's code:
+
+```yaml
+jobs:
+  code_host:
+    by: program
+    called: pull request
+    repositories: "https://code.example.com/{owner}/{name}"
+    changes: "https://code.example.com/{owner}/{name}/pull/{number}"
+    shown: "{repository}#{number}"
+    under: ["{company.org}"]
+```
+
+**The program says how things stand, and the engine decides what follows**: whose approval counts, whether a change may be merged, and what goes on once it is.
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "number": 42, "reviews": true, "files": true}
+```
+
+| Key | What it holds |
+|---|---|
+| `agent` | Whose account the program looks with. Each of the nine is about one agent, and its answer is what that account sees |
+| `repository` | Its path as `repositories` has it: `acme/web`, or more parts where that has `{repository}` |
+| `number` | The change's |
+| `reviews` | Whether `waits_for`, `reviewed`, `approved` and `merges_itself` are wanted |
+| `files` | Whether `paths` and `whole` are. These and the reviews take more requests, and nobody reads them where they are not wanted |
+
+```json
+{"title": "Make the search fast", "state": "open", "author": "bo-lind", "draft": false,
+ "head": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "base": "main", "labels": ["search"], "added": 120, "removed": 14,
+ "merges": "held", "why": "A review is missing",
+ "waits_for": ["ana-torres"], "reviewed": ["cyd"], "approved": ["cyd"], "merges_itself": true,
+ "paths": ["search/index.go", "search/find.go"], "whole": true}
+```
+
+| Key | What it holds |
+|---|---|
+| `title` | What people call it |
+| `state` | `open`, `merged`, or `closed` without a merge. It has to be there |
+| `at` | When it was merged or closed. It has to be there once it is |
+| `author` | The account that opened it |
+| `draft` | Whether its author says that it is not ready |
+| `head`, `base` | Its newest commit, and the branch it goes into. An open one has both |
+| `merged_as` | The commit that `base` moved to with it |
+| `labels` | Their names, 500 at the most |
+| `added`, `removed` | How many lines |
+| `merges` | Whether the host would merge it now: `clean`, `conflict` where its base has changed the same lines, or `held` by a rule of the base. Leave it out while the host has not said |
+| `why` | The host's own word on that |
+| `waits_for` | The accounts that were asked for a review and have given none |
+| `reviewed`, `approved` | The accounts that gave one of `head`, and those whose latest one approves it. The engine passes over the author's |
+| `merges_itself` | Whether the host merges it as soon as it may |
+| `paths`, `whole` | The files it touches, a renamed one by both its names, and whether these are all of them. The engine reads 10,000 |
+
+A commit is its whole id, of 40 or 64 digits. An account is the id by which the definition's events name it, and 1,000 of them are the most.
+
+**A `refused` is this account's alone**: it may not see the change, or for this account there is none. The engine asks with another agent's then, where any will do. The `remedy` is what would let this one. Leave it out where the account just does not reach the repository, since people are told the remedy of whoever has one. Everything else that goes wrong is a `failed`, also where the host asked for fewer requests: the engine has seen that itself, and gives the host time.
+
+### `code_checks`
+
+What does a branch require of a change before it is merged there, and what was reported on a commit?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "branch": "main", "commit": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "declared": false}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). Without a `commit` it is the branch's newest. `declared` is whether the company requires checks of its own. Where it doesn't, and the branch requires none either, nobody reads the reports, so leave them out.
+
+```json
+{"required": [{"name": "build", "by": "app-7"}], "unsaid": false,
+ "reports": [{"name": "build", "by": "app-7", "account": "builder", "result": "passed"}],
+ "unread": [{"needs": "Statuses: read", "unnamed": true}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `required` | What the branch requires, by its `name`. A host that ties a check to one reporter says so in `by` |
+| `unsaid` | Whether the account can't read what the branch requires. **That is not the same as none** |
+| `reports` | Everything that was reported, the newest first. Where one reporter said two things of one check, the first counts. `by` is the reporter, by the same id as in `required`, and `account` the account behind the report |
+| `unread` | The kinds of report that the account may not read: the permission that it `needs`, as the host's people know it, and whether such a report is `unnamed`, which is that it has no `by` |
+
+| `result` | The check |
+|---|---|
+| `passed` | It is good |
+| `failed` | It is not |
+| `pending` | It has not ended |
+| `skipped` | It did not run, and the host lets that stand |
+
+**What an agent reports counts for nothing, and the engine tells an agent by the `account` alone.** So leave that out only for a report that no account can make, such as one of the host's own pipeline.
+
+An answer has 5,000 checks and reports at the most. A longer one is not taken, since the check that failed could be among the rest.
+
+### `code_contains`
+
+Is a commit in the history of another one, or of a branch?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "ancestor": "85de840f8b53a6677c4c23e9de47f3b377250cc9", "branch": "main"}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). The `ancestor` is looked for in the history of a `commit`, or of the newest one of a `branch`: the question has one of the two. A commit is in its own history.
+
+```json
+{"contains": true}
+```
+
+`contains` has to be there.
+
+### `code_merge`
+
+Merge a change.
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "number": 42, "head": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "method": "squash"}
+```
+
+The `agent`, the `repository` and the `number` are those of a [`code_change`](#code_change), and the `method` is `merge` or `squash`. **The change is merged at `head` or not at all**, since that commit is what somebody approved. Have the host itself compare it, where it can.
+
+```json
+{"commit": "17549890bdd0f13d96d84d72cc6bfeffef52c67c"}
+```
+
+`commit` is the one that the base moved to. Where the host did not merge a change that the agent may merge, `not_made` says why, as in `{"not_made": "moved"}`:
+
+| `not_made` | The change |
+|---|---|
+| `moved` | It has a newer commit than `head` |
+| `held` | It has a conflict, or a rule of its base is in the way |
+
+**The merge is the agent's own.** The engine sends no request of this run that may change something, unless its `as` signs with something of the agent's.
+
+### `code_repositories`
+
+Which repositories does this agent's account reach?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}}
+```
+
+The `agent` is that of a [`code_change`](#code_change).
+
+```json
+{"repositories": [{"path": "acme/web", "branch": "main", "stamp": "2026-12-26T18:04:11Z"}, {"path": "acme/shop", "branch": "trunk", "archived": true}]}
+```
+
+Each has its `path`, its default `branch`, and `archived` where nobody can change it any more. List one whose code the account may not read, too. A list of more than 10,000 is not taken.
+
+`stamp` is any text of up to 1,000 bytes that is another one once the `branch` may have moved, such as the time of the last push. With the stamp it had when its [files](#code_files) were read, a repository is not asked about again. Leave it out where the host's list says nothing of the kind.
+
+### `code_branches`
+
+Which branches does a repository have?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}, "repository": "acme/web"}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change).
+
+```json
+{"branches": ["main", "release/2"], "more": true}
+```
+
+`branches` has 500 at the most, and `more` is whether there are others.
+
+### `code_commit`
+
+Which commit is a branch at? This question and the two after it are for a code host with `files: true`:
+
+```yaml
+jobs:
+  code_host:
+    by: program
+    files: true
+    # and all that a code_change needs
+
+atlas:
+  parts:
+    repositories:
+      by: program
+      label: Repositories
+      needs: Read repositories
+      holds: [{kind: repository}]
+```
+
+The engine reads the deploy and dependency files of each default branch that way, such as `compose.yaml` and `package.json`, and puts what they declare on the [atlas](#atlas). It stands beside the repository there, so a part of the atlas has to hold `repository`. **Which files are read, and what one means, is the engine's to say.**
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}, "repository": "acme/web", "branch": "main"}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). The engine asks as an agent whose [`code_repositories`](#code_repositories) has the repository, and as the next one where that is `refused`.
+
+```json
+{"commit": "32fd02a4c8170a84154c5af73060d0cd1c79909f"}
+```
+
+`commit` is the whole id of the newest one, and `""` for a branch without any. It has to be there.
+
+### `code_files`
+
+Which files does a commit have?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "commit": "32fd02a4c8170a84154c5af73060d0cd1c79909f", "names": ["package.json", "*.tf"]}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change). `names` are what the last part of a file's path can be, whatever its case. A `*` stands for any number of characters. **Leave out every other file**, since an answer has no room for all of a large repository. The next release of the engine may ask for other names, so go by the question.
+
+```json
+{"files": [{"path": "package.json", "id": "21dde942b75016fc64a4580f459418492069e818", "size": 14}, {"path": "infra/main.tf", "id": "75db792903e4383a780562a4a25e5d90df8f69bc"}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `path` | From the root of the repository, without a slash before it |
+| `id` | The whole id that git gives the file's bytes, which is its blob's |
+| `size` | In bytes. Leave it out where the host's list does not say it |
+
+List regular files alone: no directory, no submodule and no symbolic link, whose content is a path. The most is 10,000. `over` is `true` where these are not all: the host does not list the whole tree, or there are more. The engine reads none of them then.
+
+### `code_file`
+
+What is in a file?
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "repository": "acme/web", "id": "21dde942b75016fc64a4580f459418492069e818", "most": 65536}
+```
+
+The `agent` and the `repository` are those of a [`code_change`](#code_change), and the `id` is one of [`code_files`](#code_files).
+
+```json
+{"bytes": "eyJuYW1lIjoid2ViIn0="}
+```
+
+`bytes` are the file's in base64, just as git has them: the engine takes no others than those that git gives the `id` to. A file without any has `""`. For one with more than `most` bytes, answer `{"over": true}` in their place.

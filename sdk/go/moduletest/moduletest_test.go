@@ -118,7 +118,7 @@ func TestTheQuestion(t *testing.T) {
 		"the most": {module.Values{
 			"workspace": "acme", "region": "us", "sign_in": "app", "app_id": "17", "app_key": "an app's key", "own": "http://tracker.example.com:8080",
 			"partner": "p1", "closed": true, "teams": []string{"a", "b"}, "org": "7", "session": "a-session",
-			"key": "company-key", "ticket": "fetched when one is needed",
+			"key": "company-key", "ticket": "fetched when one is needed", "grant.id": "so is this", "grant.key": "with this",
 		}, `{"app_id":"17","app_key":true,"closed":true,"key":true,"org":"7","own":"http://tracker.example.com:8080","partner":"p1",` +
 			`"region":"us","region.host":"iad","session":true,"sign_in":"app","teams":["a","b"],"workspace":"acme"}`},
 	} {
@@ -153,15 +153,19 @@ func TestWhatIsGivenHasToBeWhole(t *testing.T) {
 		"one is missing that a choice asks for": {func(e *moduletest.Engine) { e.Given["sign_in"] = "app" },
 			"the engine asks nothing yet: app_id has no answer\napp_key has no answer"},
 		"a name is unknown": {func(e *moduletest.Engine) { e.Given["kye"] = "x" }, "the engine asks nothing yet: kye is no name of the definition's"},
-		"a choice is none":  {func(e *moduletest.Engine) { e.Given["region"] = "ap" }, "the engine asks nothing yet: region is ap, which is none of its options"},
-		"a text is none":    {func(e *moduletest.Engine) { e.Given["workspace"] = 7 }, "the engine asks nothing yet: workspace is 7, where a text goes"},
+		"a part is unknown": {func(e *moduletest.Engine) { e.Given["grant.kye"], e.Given["ticket.key"] = "x", "y" },
+			"the engine asks nothing yet: grant.kye is no name of the definition's\nticket.key is no name of the definition's"},
+		"several values are given as one": {func(e *moduletest.Engine) { e.Given["grant"] = "x" },
+			"the engine asks nothing yet: grant is several values: give each by its name, such as grant.id"},
+		"a choice is none": {func(e *moduletest.Engine) { e.Given["region"] = "ap" }, "the engine asks nothing yet: region is ap, which is none of its options"},
+		"a text is none":   {func(e *moduletest.Engine) { e.Given["workspace"] = 7 }, "the engine asks nothing yet: workspace is 7, where a text goes"},
 		"a text looks wrong": {func(e *moduletest.Engine) { e.Given["workspace"] = "acme.example/x" },
 			`the engine asks nothing yet: workspace is "acme.example/x", and has to be lower-case letters and digits`},
 		"one of a list looks wrong": {func(e *moduletest.Engine) { e.Given["teams"] = []string{"a", "B"} },
 			`the engine asks nothing yet: teams is "B", and has to be lower-case letters`},
 		"an agent has no token":  {func(e *moduletest.Engine) { delete(e.Agents["ada"].Given, "token") }, "the engine does not turn ada on: token has no answer"},
 		"there is no such agent": {func(e *moduletest.Engine) { delete(e.Agents, "ada") }, `there is no agent "ada"`},
-		"an agent is turned off": {func(e *moduletest.Engine) { e.Agents["ada"].Off = true }, "the connection is turned off for ada, who has none of its tools"},
+		"an agent is turned off": {func(e *moduletest.Engine) { e.Agents["ada"].Off = true }, "the connection is turned off for ada, so nothing is done there as this agent"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			engine := plays(t, does(func(context.Context, *module.Run) (string, error) { return "", nil }), nobody)
@@ -350,9 +354,9 @@ func TestADefinitionAndItsProgram(t *testing.T) {
 		"another does a tool":  {does(nil), "    by: program\n    writes: true\n", "    get: https://api.tracker.example.com/\n", "the program has Tools[\"change\"], and tools.change is not by: program"},
 		"no program":           {does(nil), "\nprogram:", "\nprogramme:", "it has no program"},
 		"a later protocol":     {does(nil), "protocol: 1", "protocol: 2", "program.protocol is 2, and this kit plays 1"},
-		"a brace too many":     {does(nil), "Bearer {jwt}", "Bearer {jwt}}", `line 81: "Bearer {jwt}}" closes a brace it did not open`},
-		"a brace too few":      {does(nil), "Bearer {jwt}", "Bearer {jwt", `line 81: "Bearer {jwt" has a brace that holds no place`},
-		"no path":              {does(nil), "header.X-Reason", "header.", `line 96: "header." is no path: it names no header`},
+		"a brace too many":     {does(nil), "Bearer {jwt}", "Bearer {jwt}}", `line 86: "Bearer {jwt}}" closes a brace it did not open`},
+		"a brace too few":      {does(nil), "Bearer {jwt}", "Bearer {jwt", `line 86: "Bearer {jwt" has a brace that holds no place`},
+		"no path":              {does(nil), "header.X-Reason", "header.", `line 101: "header." is no path: it names no header`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			at := definedAs(t, c.old, c.now)

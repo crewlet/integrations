@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/scaleway
+versions:
+  0.1.0:
+    published: 2026-12-27
+    digest: "sha256:387f8745684de975c6f8f271b1f906cd93227dc7692e496cf0b58804f1d895df"

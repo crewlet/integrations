@@ -50,12 +50,16 @@ func (e *Engine) Check(name string, args map[string]string) (module.CheckAnswer,
 	if args == nil {
 		args = map[string]string{}
 	}
-	r := &run{Engine: e, do: "check", within: time.Minute, memory: &e.memory}
+	asks := map[string]any{"check": name, "args": args}
+	r, _, err := e.looksAs("check", time.Minute, asks)
+	if err != nil {
+		return module.CheckAnswer{}, err
+	}
 	var answer struct {
 		module.CheckAnswer
 		Refused *module.Refused `json:"refused"`
 	}
-	if err := r.ask(map[string]any{"check": name, "args": args}, &answer); err != nil {
+	if err := r.ask(asks, &answer); err != nil {
 		return module.CheckAnswer{}, err
 	}
 	if answer.Refused != nil {
@@ -94,18 +98,26 @@ func (c *check) wrong(args map[string]string) error {
 	return errors.Join(all...)
 }
 
-// Holds asks whether the company's credential may make a check. A refusal is a no.
+// Holds asks whether a check may be made, with the company's credential or with any of the
+// agents' where the program looks as them. A refusal is a no, and so is that no agent is on.
 func (e *Engine) Holds(name string) (bool, error) {
 	e.t.Helper()
 	if c := e.def.Checks[name]; c == nil || c.Holds.By != byProgram {
 		return false, fmt.Errorf("the definition has no check %q with holds: {by: program}", name)
 	}
-	r := &run{Engine: e, do: "check_holds", within: time.Minute, memory: &e.memory}
+	asks := map[string]any{"check": name}
+	r, _, err := e.looksAs("check_holds", time.Minute, asks)
+	if errors.Is(err, errNobody) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
 	var answer struct {
 		Holds   bool            `json:"holds"`
 		Refused *module.Refused `json:"refused"`
 	}
-	if err := r.ask(map[string]any{"check": name}, &answer); err != nil {
+	if err := r.ask(asks, &answer); err != nil {
 		return false, err
 	}
 	if answer.Refused == nil {

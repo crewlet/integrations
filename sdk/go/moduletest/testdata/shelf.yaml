@@ -1,0 +1,47 @@
+# A made-up host of code. Its program answers for a company's repositories, and the kit's
+# tests hold it to this.
+format: 1
+name: shelf
+version: 0.3.0
+title: Acme Shelf
+summary: Repositories, and what is proposed for them.
+category: code
+hosts: [api.shelf.example.com]
+
+program:
+  protocol: 1
+  reads:
+    - {post: https://api.shelf.example.com/v1/search}
+
+company:
+  settings:
+    org: {label: Organisation, shape: {pattern: "[a-z-]+", says: lower-case letters and dashes}}
+    key: {kind: secret, label: Key}
+
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+jobs:
+  code_host:
+    by: program
+    called: proposal
+    repositories: "https://shelf.example.com/{owner}/{name}"
+    changes: "https://shelf.example.com/{owner}/{name}/proposals/{number}"
+    shown: "{repository}!{number}"
+    under: ["{company.org}"]
+    files: true
+
+atlas:
+  parts:
+    repositories:
+      by: program
+      label: Repositories
+      needs: Read repositories
+      holds: [{kind: repository}]

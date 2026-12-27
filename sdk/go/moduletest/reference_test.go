@@ -94,8 +94,10 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			Holds bool `json:"holds"`
 		}{}},
 		"atlas": {module.AtlasQuestion{}, struct {
-			Entries []module.Entry `json:"entries"`
-			Over    int            `json:"over"`
+			Entries []module.Entry  `json:"entries"`
+			Unread  []module.Target `json:"unread"`
+			More    bool            `json:"more"`
+			Over    int             `json:"over"`
 		}{}},
 		"tool": {module.ToolQuestion{}, struct {
 			Output any `json:"output"`
@@ -103,6 +105,24 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		"plan": {module.PlanQuestion{}, struct {
 			module.PlanAnswer
 			Writes []planWrite `json:"writes"`
+		}{}},
+		"code_change": {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
+		"code_checks": {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
+		"code_contains": {module.CodeContainsQuestion{}, struct {
+			Contains bool `json:"contains"`
+		}{}},
+		"code_merge": {module.CodeMergeQuestion{}, module.CodeMergeAnswer{}},
+		"code_repositories": {module.CodeQuestion{}, struct {
+			Repositories []module.CodeRepository `json:"repositories"`
+		}{}},
+		"code_branches": {module.CodeBranchesQuestion{}, module.CodeBranchesAnswer{}},
+		"code_commit": {module.CodeCommitQuestion{}, struct {
+			Commit string `json:"commit"`
+		}{}},
+		"code_files": {module.CodeFilesQuestion{}, module.CodeFilesAnswer{}},
+		"code_file": {module.CodeFileQuestion{}, struct {
+			Bytes []byte `json:"bytes"`
+			Over  bool   `json:"over"`
 		}{}},
 	}
 	var listed []string
@@ -200,6 +220,43 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if !slices.Equal(listed, classes) {
 		t.Errorf("the page has the classes %q, and the kit %q", listed, classes)
 	}
+}
+
+// THE WORDS OF AN ANSWER ABOUT CODE are the same on the page as here.
+func TestTheReferenceHasTheWordsAboutCode(t *testing.T) {
+	sections := questions(t)
+	// row is what a change's tables say of a key.
+	row := func(key string) string {
+		_, said, _ := strings.Cut(sections["code_change"], "\n| `"+key+"` |")
+		said, _, _ = strings.Cut(said, "\n")
+		return said
+	}
+	firsts := func(section, first string) (words []string) {
+		for _, row := range table(sections[section], first) {
+			words = append(words, all(codes, row[0])...)
+		}
+		return words
+	}
+	_, method, _ := strings.Cut(sections["code_merge"], "the `method` is ")
+	method, _, _ = strings.Cut(method, ".")
+	for what, words := range map[string]struct{ page, kit []string }{
+		"a change":            {all(codes, row("state")), wordsOf(codeStates)},
+		"whether it merges":   {all(codes, row("merges")), wordsOf(codeMerges)},
+		"a report":            {firsts("code_checks", "`result`"), wordsOf(codeResults)},
+		"how one is merged":   {all(codes, method), codeMethods},
+		"why it was not made": {firsts("code_merge", "`not_made`"), wordsOf(codeNotMade)},
+	} {
+		if !slices.Equal(words.page, words.kit) {
+			t.Errorf("%s: the page has %q, and the kit %q", what, words.page, words.kit)
+		}
+	}
+}
+
+func wordsOf[W ~string](all []W) (words []string) {
+	for _, w := range all {
+		words = append(words, string(w))
+	}
+	return words
 }
 
 // theAnswer is a program with this answer to whatever it is asked.

@@ -54,6 +54,43 @@ func (e *Engine) about(handle string) (module.Agent, error) {
 	return module.Agent{Handle: handle, Name: called(handle), Settings: settings}, err
 }
 
+// errNobody is that a program that looks as the agents has none to look as.
+var errNobody = errors.New("the engine does not ask: the program looks as the agents, and none is on that can sign in")
+
+// looksAs is the run of a question with which the program looks at something for the engine.
+// It does so with the company's credentials, or where the definition has `looks_as: agents`
+// with those of each agent that is on and can sign in, which the question then names. every
+// is false where one that is on has no credential yet, and so might show the program more.
+func (e *Engine) looksAs(do string, within time.Duration, asks map[string]any) (r *run, every bool, err error) {
+	r, every = &run{Engine: e, do: do, within: within, memory: &e.memory}, true
+	if e.def.Program.LooksAs == "" {
+		return r, true, nil
+	}
+	var agents []module.Agent
+	for _, handle := range slices.Sorted(maps.Keys(e.Agents)) {
+		who, err := e.turnedOn(handle)
+		if err != nil {
+			e.t.Logf("the program does not look as %s: %v", handle, err)
+			continue
+		}
+		if with := e.def.Agent.credential; with != "" && !who.Given.Has(with) {
+			e.t.Logf("the program does not look as %s, which has no %s yet", handle, with)
+			every = false
+			continue
+		}
+		about, err := e.about(handle)
+		if err != nil {
+			return nil, false, err
+		}
+		agents, r.about = append(agents, about), append(r.about, handle)
+	}
+	if len(agents) == 0 {
+		return nil, false, errNobody
+	}
+	asks["agents"] = agents
+	return r, every, nil
+}
+
 // member is an agent as a question about its account has it.
 func (e *Engine) member(handle string) (module.Member, error) {
 	a, err := e.agent(handle)

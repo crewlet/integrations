@@ -115,6 +115,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"one by what a choice stands for": {`"method":"GET","url":"https://fra.tracker.example.com/","as":"nobody"`, "GET https://fra.tracker.example.com/"},
 		"another choice's":                {`"method":"GET","url":"https://iad.tracker.example.com/","as":"nobody"`, "the definition's hosts have no https://iad.tracker.example.com"},
 		"an address a person gave":        {`"method":"GET","url":"http://tracker.example.org:8080/x","as":"nobody"`, "GET http://tracker.example.org:8080/x"},
+		"no path":                         {`"method":"GET","url":"https://api.tracker.example.com?&a=1&","as":"nobody"`, "GET https://api.tracker.example.com/?&a=1&"},
 		"its other port":                  {`"method":"GET","url":"http://tracker.example.org/x","as":"nobody"`, "the definition's hosts have no http://tracker.example.org"},
 		"one in small letters": {`"method":"GET","url":"https://evil-example.partners.example.com/","as":"nobody"`,
 			"GET https://evil-example.partners.example.com/"},
@@ -131,7 +132,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"a file":             {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"file":"a"}]`, `the question "tool" has no file for a body`},
 		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret to write into a body`},
 		"as nobody it names": {`"method":"GET","url":"` + people + `"`,
-			`a request goes out as one of the definition's auths (agent, app, basic, company, form, json, query, session, ticket) or as "nobody", and this one as ""`},
+			`a request goes out as one of the definition's auths (agent, app, basic, company, form, grant, json, query, session, ticket) or as "nobody", and this one as ""`},
 		"as another agent": {`"method":"GET","url":"` + people + `","as":"agent","agent":"bob"`, `the question is not about an agent "bob"`},
 		"a header":         {`"method":"GET","url":"` + people + `","as":"nobody","headers":{"accept":"text/plain"}`, "GET " + people + " Accept: text/plain"},
 		"a header of the engine's": {`"method":"GET","url":"` + people + `","as":"nobody","headers":{"user-agent":"x"}`,
@@ -174,12 +175,14 @@ func TestARequestIsSigned(t *testing.T) {
 		"with the company's key": {`"method":"GET","url":"` + people + `","as":"company"`, "look", "GET " + people + " Authorization: Bearer company-key"},
 		"with the agent's own":   {`"method":"GET","url":"` + people + `","as":"agent"`, "look", "GET " + people + " Authorization: Bearer adas-token"},
 		"with that, by its name": {`"method":"GET","url":"` + people + `","as":"agent","agent":"ada"`, "look", "GET " + people + " Authorization: Bearer adas-token"},
+		"with both of two":       {`"method":"GET","url":"` + people + `","as":"grant"`, "look", "GET " + people + " X-Grant-Id: grant-1 X-Grant-Key: key-of-the-grant"},
 		"with nobody's own":      {`"method":"GET","url":"` + people + `","as":"agent"`, "", `"agent" signs with an agent's own, and the request names no agent`},
 		"with a name and a password": {`"method":"GET","url":"` + people + `","as":"basic"`, "look",
 			"GET " + people + " Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("ada:adas-token"))},
 		"with what is not there yet":                           {`"method":"GET","url":"` + people + `","as":"session"`, "look", `{company.session} has no value yet, and "session" can't sign without it`},
 		"with what a test gives for a request of the engine's": {`"method":"GET","url":"` + people + `","as":"ticket"`, "look", "GET " + people + " X-Ticket: a-ticket"},
 		"in the query":            {`"method":"GET","url":"` + people + `?b=2&a=1","as":"query"`, "look", "GET " + people + "?b=2&a=1&api_key=company-key"},
+		"after a loose query":     {`"method":"GET","url":"` + people + `?&a=1&","as":"query"`, "look", "GET " + people + "?&a=1&&api_key=company-key"},
 		"in a form":               {`"method":"POST","url":"` + people + `","as":"form","body":["b=2"]`, "change", "POST " + people + " api_key=company-key&b=2"},
 		"in a body that is empty": {`"method":"POST","url":"` + people + `","as":"json"`, "change", "POST " + people + ` {"apiKey":"company-key"}`},
 		"in a JSON object":        {`"method":"POST","url":"` + people + `","as":"json","body":["{\"a\":12345678901234567890}"]`, "change", "POST " + people + ` {"a":12345678901234567890,"apiKey":"company-key"}`},
@@ -194,7 +197,7 @@ func TestARequestIsSigned(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var got []string
 			engine := plays(t, asks(&got, `"send":{`+c.send+`}`), echo)
-			engine.Given["ticket"] = "a-ticket"
+			engine.Given["ticket"], engine.Given["grant.id"], engine.Given["grant.key"] = "a-ticket", "grant-1", "key-of-the-grant"
 			if got := sends(t, engine, &got, c.tool); got != c.want {
 				t.Errorf("it is\n  %s\nwant\n  %s", got, c.want)
 			}
@@ -460,15 +463,15 @@ func TestAnAnswerAsAProgramReadsIt(t *testing.T) {
 		w.Header().Set("Set-Cookie", "session=1")
 		w.Header().Set("X-Echo", r.Header.Get("Authorization"))
 		fmt.Fprint(w, "you sent adas-token as "+r.Header.Get("Authorization")+" "+long)
-		fmt.Fprint(w, `, others have company-key and "line one\n\"two\"\/three", "line one\n\"two\"/three", and short is no secret`)
+		fmt.Fprint(w, `, others have company-key, key-of-the-grant and "line one\n\"two\"\/three", "line one\n\"two\"/three", and short is no secret`)
 	})
-	engine.Given["app_key"], engine.Given["session"] = "line one\n\"two\"/three", "short"
+	engine.Given["app_key"], engine.Given["session"], engine.Given["grant.key"] = "line one\n\"two\"/three", "short", "key-of-the-grant"
 	for as, sent := range map[string]string{"basic": "Basic [withheld]", module.Nobody: ""} {
 		signer = as
 		if _, err := engine.Tool("ada", "look", nil); err != nil {
 			t.Fatal(err)
 		}
-		want := "you sent [withheld] as " + sent + " " + long + `, others have [withheld] and "[withheld]", "[withheld]", and short is no secret`
+		want := "you sent [withheld] as " + sent + " " + long + `, others have [withheld], [withheld] and "[withheld]", "[withheld]", and short is no secret`
 		if string(body) != want {
 			t.Errorf("signed by %s, the program reads %d bytes, %.60q and at the end %q, want %d", as, len(body), body, body[max(0, len(body)-120):], len(want))
 		}

@@ -1,0 +1,180 @@
+# Scaleway, for what a company runs there. The program gives each agent an IAM application
+# of its own, with one policy at the level chosen here on the agent's projects and one API
+# key, which it renews before it ends and deletes when the agent is turned off. One API key
+# a person makes lets it do so.
+format: 1
+name: scaleway
+version: 0.1.0
+title: Scaleway
+summary: Each agent works in the projects you choose as an IAM application of its own, made, renewed and deleted by Crewlet.
+category: cloud
+hosts: [api.scaleway.com]
+
+program: {protocol: 1}
+
+company:
+  steps:
+    - "In the Scaleway console, open [IAM > Applications](https://console.scaleway.com/iam/applications) and create an application named **crewlet-provisioner**."
+    - "Open [Policies](https://console.scaleway.com/iam/policies) and create a policy for it, with one rule whose scope is the **Organization** and these permission sets: **IAMApplicationManager**, **IAMPolicyManager** and **ProjectReadOnly**."
+    - "To see more in the atlas, add a rule for **all current and future projects** with any of these: **InstancesReadOnly**, **KubernetesReadOnly**, **LoadBalancersReadOnly**, **RelationalDatabasesReadOnly**, **RedisReadOnly**."
+    - "The atlas can also show what these read: **DomainsDNSReadOnly**, **ContainersReadOnly** and **FunctionsReadOnly**. No agent is given anything by this rule."
+    - "Open [API keys](https://console.scaleway.com/iam/api-keys) and generate a key for the application. Give it an end: this key can give itself and others any permission in the Organization."
+    - "Paste both halves of the key here and test them. The secret key is shown once."
+  settings:
+    organization_id:
+      kind: text
+      label: Organization ID
+      hint: "Shown on the [Organization's settings page](https://console.scaleway.com/organization/settings)."
+      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
+    access_key:
+      kind: text
+      label: Access key
+      shape: {pattern: "SCW[A-Z0-9]{17}", says: "an access key, which is SCW and 17 capital letters or digits"}
+    secret_key:
+      kind: secret
+      label: Secret key
+      hint: "The other half of the same API key, of an application and never of a user."
+      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Reads servers, disks, bucket settings, networks, DNS, databases, registries and Cockpit in its projects, and the Organization's audit trail."
+      - value: operate
+        label: Operate
+        note: "All Read does, and starts and stops servers and changes firewalls, IPs, load balancers and networks in its projects."
+      - value: administer
+        label: Administer
+        note: "All Operate does, and makes and deletes servers, disks, databases and clusters. Logins it leaves in them outlive its key."
+        administers: true
+    scope:
+      label: Projects
+      one: project
+      required: true
+      shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
+    grants:
+      whole: the agent's own projects
+      account: the Organization
+      permission: "a permission set, such as `KubernetesFullAccess`"
+      refusal: '403 "permissions_denied", or "AccessDenied" from Object Storage'
+    rotates: true
+    changes:
+      create:
+        - "Create its Scaleway IAM application, with a policy that gives {level} on {scope}"
+        - {say: "Make it an API key that ends 90 days from now", verb: mint}
+      enable: ["Write its policy again, with {level} on {scope}"]
+      level: ["Change its policy to {level}"]
+      scope: ["Change its policy to {scope}"]
+      mint:
+        - "Make it an API key that ends 90 days from now"
+        - {say: "Delete the key that it replaces", verb: revoke}
+      rotate:
+        - {say: "Make it another API key, which ends 90 days from now", verb: mint}
+        - {say: "Delete the key that it replaces", verb: revoke}
+      retire: ["Delete the API keys that it uses no longer"]
+      disable:
+        - "Delete its API keys and its policy"
+        - {say: "Delete its application", verb: revoke, note: "Scaleway keeps nothing of it, so turning the agent back on makes a new one."}
+      remove: ["Delete its application with its keys and stop managing it"]
+  keeps:
+    secret_key: {label: Secret key, secret: true, by: program}
+    access_key: {label: Access key, by: program}
+    # The project that a command works in when it names none.
+    project: {label: Default project, by: program}
+  box:
+    env:
+      SCW_SECRET_KEY: "{agent.secret_key}"
+      SCW_ACCESS_KEY: "{agent.access_key}"
+      SCW_DEFAULT_ORGANIZATION_ID: "{company.organization_id}"
+      SCW_DEFAULT_PROJECT_ID: "{agent.project}"
+      SCW_DISABLE_CHECK_VERSION: "true"
+
+auth:
+  company:
+    headers: {X-Auth-Token: "{company.secret_key}"}
+
+answers:
+  says: message
+
+atlas:
+  account: "{company.organization_id}"
+  owns: [domain, hostname]
+  parts:
+    projects:
+      by: program
+      label: Projects
+      needs: ProjectReadOnly
+      holds: {kind: vendor_account}
+    servers:
+      by: program
+      label: Instances
+      needs: InstancesReadOnly
+      optional: true
+      does: compute
+      holds: {kind: host, under: instances}
+    clusters:
+      by: program
+      label: Kubernetes clusters
+      needs: KubernetesReadOnly
+      optional: true
+      does: compute
+      holds: {kind: host, under: kubernetes}
+    balancers:
+      by: program
+      label: Load Balancers
+      needs: LoadBalancersReadOnly
+      optional: true
+      does: compute
+      holds: {kind: host, under: load-balancers}
+    databases:
+      by: program
+      label: Managed databases
+      needs: RelationalDatabasesReadOnly
+      optional: true
+      does: database
+      holds: {kind: datastore, under: databases}
+    redis:
+      by: program
+      label: Redis clusters
+      needs: RedisReadOnly
+      optional: true
+      does: database
+      holds: {kind: datastore, under: redis}
+    dns:
+      by: program
+      label: DNS zones and their records
+      needs: "DomainsDNSReadOnly, and InstancesReadOnly and LoadBalancersReadOnly for what a name points at"
+      optional: true
+      does: dns
+      holds:
+        - {kind: domain}
+        - {kind: hostname}
+        - {kind: host, under: addr}
+    containers:
+      by: program
+      label: Serverless Containers
+      needs: ContainersReadOnly
+      optional: true
+      does: compute
+      holds: {kind: workload, under: containers}
+    functions:
+      by: program
+      label: Serverless Functions
+      needs: FunctionsReadOnly
+      optional: true
+      does: compute
+      holds: {kind: workload, under: functions}
+
+pages:
+  home: {label: Console, url: "https://console.scaleway.com/", paths: true, except: [login, register, logout, oauth]}
+  organization: {label: [Organization, Settings], url: "https://console.scaleway.com/organization/settings"}
+  projects: {label: [Organization, Projects], url: "https://console.scaleway.com/organization/projects"}
+  quotas: {label: [Organization, Quotas], url: "https://console.scaleway.com/organization/quotas"}
+  security: {label: [Organization, Security], url: "https://console.scaleway.com/settings/organization/security"}
+  applications: {label: [IAM, Applications], url: "https://console.scaleway.com/iam/applications"}
+  policies: {label: [IAM, Policies], url: "https://console.scaleway.com/iam/policies"}
+  api_keys: {label: [IAM, API keys], url: "https://console.scaleway.com/iam/api-keys"}
