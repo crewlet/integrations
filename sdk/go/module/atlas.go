@@ -35,7 +35,8 @@ type Entry struct {
 	// of it, so this is no claim that it exists.
 	Named bool `json:"named,omitempty"`
 
-	// Says are its facts, by the atlas's name for each.
+	// Says are its facts, by the atlas's name for each. For a second value of one, such as
+	// another address of a host, the entry is there again.
 	Says map[string]string `json:"says,omitempty"`
 
 	Relates []Relation `json:"relates,omitempty"`

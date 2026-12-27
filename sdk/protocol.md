@@ -31,7 +31,7 @@ The engine starts the program for one question and ends it after its answer. The
 
 A program has its standard input and output, a clock and random numbers. It has no file, no socket, no argument and no environment variable, and nobody hands it a secret. What it writes to standard error is for people: the node's log shows it where a run fails.
 
-It may hold 64 MiB of memory, and compute for ten seconds. The time it waits for the engine is not counted.
+It may hold 64 MiB of memory, and compute for ten seconds, or for a tenth of the time until the question's [`until`](#questions) where that is more. The time it waits for the engine is not counted.
 
 ## The conversation
 
@@ -86,7 +86,7 @@ A number is free again once the call is over: when its result has been read, and
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
-| `body` | A list of pieces, sent one after another. A piece is a text, or `{"bytes":"…"}` with base64 |
+| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, or the place of a [secret for the vendor](#webhook) |
 | `keeps` | What of the answer the engine is to keep |
 
 **The engine signs the request**, and a program is refused what the auth or the engine writes itself: a header, a query parameter or a field of the body that the auth adds, and `Host`, `User-Agent`, `Accept-Encoding`, `Content-Length` and the other headers of the connection. An auth that adds to a body needs one to add to: a form, or a JSON object. An empty body counts as either.
@@ -154,7 +154,7 @@ A run also ends without an answer when the program
 |---|---|
 | `module.wasm` | 64 MiB |
 | Memory | 64 MiB |
-| Time of its own | 10 seconds |
+| Time of its own | 10 seconds, or a tenth of the time until `until` where that is more |
 | Calls open at once, `more` aside | 32 |
 | One line, and the lines of all calls without a result together | 4 MiB |
 | Calls in one run | 10,000 |
@@ -189,7 +189,16 @@ The definition decides what is asked:
 | `do` | Asked where the definition has | May write | `until` is |
 |---|---|---|---|
 | [`company`](#company) | `company.check: {by: program}` | Yes, but not with `"test":true` | 2 minutes away, for a test 1 minute |
+| [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
+| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` and `by: program` | No | 1 minute away at the most |
+| [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
+| [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
+| [`check`](#check) | `by: program` in a check | No | 1 minute away |
+| [`check_holds`](#check_holds) | `holds: {by: program}` in a check | No | 1 minute away |
+| [`atlas`](#atlas) | `by: program` in a part of the atlas | No | 10 minutes away |
 | [`tool`](#tool) | `by: program` in a tool | Where the tool has `writes: true` | 1 minute away |
+
+**What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
 ### `company`
 
@@ -225,6 +234,281 @@ The kinds of what is found:
 | `coverage_partial` | A connection that works, over less than it could reach |
 
 Where nothing works, answer `refused`.
+
+### `webhook`
+
+See to it that the vendor sends its events to the engine, or that it sends them no longer. The first is asked again and again, so look for the webhook before you make one.
+
+```json
+{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false}
+```
+
+| Key | What it holds |
+|---|---|
+| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there |
+| `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
+| `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
+
+The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `approval_required`, `registration_orphaned` and `coverage_partial`.
+
+**The vendor has to know the secret that proves its events, and the program does not.** Where the engine made it (`make` under `company.keeps`), a request's body has its place between two texts:
+
+```json
+{"body": ["{\"url\":\"https://crewlet.example.com/webhooks/tracker\",\"secret\":\"", {"secret": "company.hook_secret", "in": "json"}, "\"}"]}
+```
+
+`in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` names.
+
+### `options`
+
+What can an agent be given now? The question has no keys of its own.
+
+```json
+{"levels": [{"value": "admin", "closed": {"why": "The company's token can't give it.", "fix": "Add members:write to the token.", "url": "https://example.com/tokens"}}],
+ "scope": {"entries": [{"value": "p-7", "label": "Shop", "detail": "12 members", "group": "Web"}]},
+ "grants": [{"value": "labels.write", "label": "Change labels", "in_level": "write"}],
+ "where": "https://example.com/members", "vendor_account": "Acme"}
+```
+
+| Key | What it holds |
+|---|---|
+| `levels` | The levels that can't be given now, each `closed`. With `levels: program` it is all there are, least first, and each can have a `label`, a `note` and, where it can manage the vendor's own members or keys, `"administers":true` |
+| `scope` | What an agent can be narrowed to, as `entries`. `"open":true` says that others can be named too, as for a list that is too long, and `why_not` why there is no list |
+| `grants` | The permissions that can stand beside a level |
+| `grant_scope` | What a grant can name, where that is not the scope's entries |
+| `where` | The page at the vendor on which a person acts |
+| `vendor_account` | What the company is called there |
+
+Each list has 500 entries at the most, and names none twice. `closed` says why something can't be given yet, and maybe what opens it (`fix`) and where. An entry of `grants` has:
+
+| Key | What it holds |
+|---|---|
+| `value`, `label`, `group` | The vendor's name for it, and what a person reads |
+| `reads` | `true` for one that changes nothing. Any other is taken for one that does, and asks more of the person who gives it |
+| `account` | `true` for one that holds for the whole account, and names no entry |
+| `in_level` | The least level that has it already |
+| `at_most_hours` | The longest it can be given for |
+| `closed`, `note` | As for a level |
+
+### `accounts`
+
+What does each of these agents have at the vendor? Where the program makes the accounts, they are all that have one or are to have one, those that left the company included. Where a person makes them (`agent.check`), they are those that the connection is on for. The engine asks before it changes anything, and again and again after that.
+
+```json
+{"agents": [
+  {"handle": "ada", "name": "Ada", "settings": {"token": true}, "on": true, "level": "read", "scope": ["p-7"],
+   "account": {"id": "u-17", "name": "crewlet-ada"}, "credential": {"id": "k-4", "since": "2026-12-01T00:00:00Z"},
+   "applied": {"level": "read", "scope": ["p-7"]}},
+  {"handle": "bob", "name": "Bob", "settings": {}, "on": true, "level": "write", "tried": "2026-12-27T05:00:00Z"}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `handle`, `name`, `settings` | The agent, and what was answered and is kept for it |
+| `on`, `level`, `scope`, `grants` | What the company wants for it. A grant is `{"permission":"labels.write","scope":["p-7"]}`, and without `scope` it holds wherever it can |
+| `account` | The account that the engine knows, with other ids under `also` by which the vendor's events name it |
+| `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
+| `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
+| `tried` | When a `create` went out whose end nobody knows |
+
+```json
+{"agents": {
+  "ada": {"there": true, "on": true, "id": "u-17", "name": "crewlet-ada", "level": "read", "scope": ["p-7"],
+          "credential": "good", "ends": "2027-03-01T00:00:00Z", "retired": [{"label": "k-3", "since": "2026-11-01T00:00:00Z"}]},
+  "bob": {"there": false}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `there` | Whether it has an account. With `false`, nothing else counts, and what a person gave for the agent is good no longer |
+| `on` | Whether the account can be used |
+| `id`, `name`, `also` | Who it is. `id` has to be there, and is the one in `account` where the program made that. `also` has 8 at the most |
+| `level`, `scope`, `grants` | What it may do now, as the vendor says and not as the question does. `level` is the `value` of one, and 500 entries in the scope and 100 grants are the most |
+| `credential` | `good`, or `gone` where the vendor has it no longer. Leave it out where the vendor can't tell |
+| `ends` | When what it signs in with stops working |
+| `retired` | The program's own credentials that it still has besides the one in use, 20 at the most and each with a `label`. The engine asks for a `retire`, which deletes them, so leave out one that a person made |
+
+Where a credential is `gone` or `ends` soon, the engine asks for a `mint`, or the person who gave it for another one.
+
+- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, look for the mark that your program puts on the accounts it makes.
+- **What goes wrong with one agent is that one's alone**: `{"refused":{…}}` where a person can do something about it, and else `{"failed":"…"}` with a sentence. An agent you leave out counts as failed, never as one without an account.
+
+### `change`
+
+One step of a change to an agent's account.
+
+```json
+{"change": "create", "step": 1, "steps": 2,
+ "agent": {"handle": "ada", "name": "Ada", "settings": {}, "on": true, "level": "read", "account": {"id": "u-17", "name": "crewlet-ada"}},
+ "before": [{"id": "u-17", "name": "crewlet-ada"}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `change` | What is to be done, in the table below |
+| `step`, `steps` | Which step this is, from 0, and how many there are: one for each sentence that the definition has under `agent.access.changes`, and else one |
+| `agent` | The agent, as [`accounts`](#accounts) has it, with what the steps before this one made |
+| `have` | What `accounts` last answered for it. It is left out where there was no account |
+| `before` | What each step before this one answered: `id`, `name`, `also`, `off`, `gone` and `made` |
+
+| `change` | When it is asked, and for what |
+|---|---|
+| `create` | The agent is on and has no account. Make one with its level, scope and grants, and what it signs in with |
+| `enable` | Its account is off. Turn it on with all of that, and make what it signs in with where `agent` has no `credential`, or `have` says that it is `gone` |
+| `level`, `scope`, `grants` | The account has another one than the company wants. Give it that one |
+| `mint` | It has nothing to sign in with, or that is gone or ends soon. Make it |
+| `disable` | The agent was turned off, or left the company. Turn its account off, and keep it |
+| `revoke` | After that. Delete what it signs in with |
+| `remove` | A person deletes the account of an agent that is off |
+| `rotate` | A person wants another credential (`rotates: true`). Make it, and delete the old one |
+| `retire` | `accounts` had something under `retired`. Delete that |
+
+```json
+{"made": "k-4", "settles": "2m"}
+```
+
+The answer `{}` says that the step is done. It can have more:
+
+| Key | What it holds |
+|---|---|
+| `id`, `name`, `also` | The account that was made. A `create` has to say its `id` |
+| `made` | The vendor's id for the credential that was made, by which you can delete it later |
+| `off`, `gone` | `true` where the account can't be used any more, and where there is none any more |
+| `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does all secrets after a `revoke` |
+| `did` | What was done, where the step's sentence does not say it |
+| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
+| `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. It never stands beside a `refused` |
+
+- **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. Where a result has `unkept`, delete what was made, and answer `failed`.
+- **A change can end halfway**, by a `refused`, a `waits`, a `failed` or a run that broke off. The engine records what was kept, and what an answer says was made, beside a `refused` or a `waits` too. Then it asks for `accounts` again, and for the change that is needed by then, from its first step. So each step has to come out right where a part of it is done already.
+- **A step that deletes the old credential** finds the new one in `agent`. So it goes by what the vendor lists, and deletes all of the program's own but that one.
+
+### `check`
+
+A plan waits for something at the vendor, or an agent watches it.
+
+```json
+{"check": "build", "args": {"project": "p-7"}}
+```
+
+The engine has held `args` to the definition: what isn't `optional` is there, and each is a text. One that comes from the atlas (`from: {atlas: monitor}`) is what follows your vendor and the word for the kind in the entry's key: `7` for `tracker/monitor/7`. For a repository it is the path, and for a name, an address or a service the whole key.
+
+```json
+{"values": {"state": "running", "commit": "4f2a91c"}, "pending": true}
+```
+
+`values` has those of the definition's `fields` that have a value: a status, an id, a version, a number or a time, each a text of one line and 200 characters at the most. **None at all says that there is nothing there**, which is a reading as well. `pending` says that this is not settled yet, as for a build that still runs.
+
+### `check_holds`
+
+May the company's credential make a check? It is offered as long as it may.
+
+```json
+{"check": "build"}
+```
+
+```json
+{"holds": true}
+```
+
+A `refused` is a no.
+
+### `atlas`
+
+One part of what the company has at the vendor, for its atlas, the map of what it runs on.
+
+```json
+{"part": "monitors"}
+```
+
+```json
+{"entries": [
+  {"at": "monitors[0]", "kind": "monitor", "key": "tracker/monitor/7", "says": {"name": "Shop is up", "monitor_state": "ok"}},
+  {"at": "monitors[0]", "kind": "service", "key": "shop", "named": true,
+   "relates": [{"as": "monitored_by", "to": {"kind": "monitor", "key": "tracker/monitor/7"}}]}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `at` | Where the vendor's answer has it, for whoever asks why something is not on the atlas |
+| `kind`, `key` | What it is, and which one |
+| `named` | `true` where the vendor does not hold the thing itself and only tells something of it. Any other entry says that the thing exists |
+| `says` | Its facts, each a text: a number in digits, a time as `2026-12-27T06:00:00Z` |
+| `relates` | Its lines to other entries |
+
+**Answer with all of the part, each time**, since the atlas forgets what is no longer among it. A listing that breaks off is a `failed`. A part that holds nothing is `{"entries":[]}`. For one with more than you can read, or than fits in a line of 4 MiB, answer `{"over":20000}` in place of the entries: the atlas keeps what it has, and says that there are more than that.
+
+**A part says only what its `holds` names** in the definition. What else it says is left out, as are a key or a value that does not fit and one that looks like a credential. The rest counts. A kind, a fact or a relation that is not on this page is a fault, and then none of the answer counts.
+
+These are the kinds. "Your own" is a key that begins with your vendor, which is `atlas.vendor` in the definition and else the module's name: `tracker/monitor/7`. A fact with a `*` can have several values: write the entry again for each.
+
+| `kind` | What it is | `key` | Facts |
+|---|---|---|---|
+| `vendor_account` | The company's account at the vendor | Your vendor, alone or with the account: `tracker/acme` | `account_ref`, `account_name`, `site`, `inbound_url`*, `region`*, `capability`* |
+| `domain` | A zone that the company holds | `example.com` | |
+| `hostname` | One name, or all below one | `api.example.com`, `*.example.com` | `url`* |
+| `endpoint` | An address on which something answers | `https://api.example.com/v1` | |
+| `certificate` | A TLS certificate that the vendor holds | Your own | `covers`*, `expires`, `issuer`, `validity`, `certificate_type` |
+| `service` | Something the company runs, such as an app or a worker | Up to 40 lower-case letters, digits and hyphens: `shop` | |
+| `workload` | One running unit of a service, such as a container | Your own | `image` |
+| `host` | A server or a virtual machine | Your own, or `addr/192.0.2.7` for one that only its address names | `address`*, `port`, `open_port`*, `containers`, `region`* |
+| `datastore` | A database or a cache | Your own | `engine`, `engine_version`, `port`, `region`* |
+| `queue` | A broker, a topic or a queue | Your own | `engine`, `engine_version`, `port`, `region`* |
+| `bucket` | Storage for objects | Your own | `region`* |
+| `repository` | A code repository | `github.com/acme/shop` | `default_branch`, `visibility`, `status`, `pull_mirror_of`, `push_mirror_to`, `imported_from` |
+| `pipeline` | What builds or deploys code | The key of what it builds, a hash sign and its name: `github.com/acme/shop#ci.yml` | `last_result`, `pipeline_state`, `runner`, `required` |
+| `monitor` | A monitor or an alert | Your own | `monitor_state`, `state_since` |
+
+Each can also have a `name`, a `purpose`, an `environment` and an `importance`. The last three are for a person to decide, and from a program they are a suggestion.
+
+A key of your own, and the name of a pipeline, is made of letters, digits and `. _ ~ : + -`. It has up to 128 characters between two slashes and 512 in all, and none of its parts begins with a dot. In a name of the vendor's, write every byte but letters, digits and `. _ + -` as `~` and its two hex digits, so that no two names have one key: `eu west` is `eu~20west`.
+
+The engine has an entry for the account that this connection is to, so name that one by the same key: your vendor, a slash and what `atlas.account` in the definition makes of the settings. Where that is nothing, it is the connection's name, unless the module has the same, and then your vendor alone.
+
+| Fact | Its values |
+|---|---|
+| `environment` | `production`, `staging`, `development`, `test` |
+| `importance` | `critical`, `standard`, `experimental` |
+| `capability` | `chat`, `tracker`, `knowledge`, `code_hosting`, `ci`, `monitoring`, `alerting`, `dns`, `cdn`, `compute`, `object_storage`, `database`, `email`, `model_api`, `app_delivery`, `identity`, `analytics`, `monetization`, `advertising` |
+| `validity` | `active`, `pending`, `failed`, `expired`, `inactive` |
+| `certificate_type` | `universal`, `advanced`, `custom` |
+| `engine` | `postgres`, `mysql`, `mariadb`, `sqlite`, `redis`, `valkey`, `mongodb`, `elasticsearch`, `opensearch`, `clickhouse`, `nats`, `kafka`, `rabbitmq`, `other` |
+| `visibility` | `public`, `private`, `internal` |
+| `status` | `importing`, `active`, `archived` |
+| `last_result` | `queued`, `running`, `passed`, `failed`, `errored`, `cancelled`, `skipped` |
+| `pipeline_state` | `active`, `disabled` |
+| `runner` | `external`, which says that it runs at the vendor |
+| `required` | Whether a change waits for it to pass: `yes`, `no` |
+| `containers` | Whether the host runs any: `yes`, `no` |
+| `monitor_state` | `ok`, `warn`, `alert`, `no_data`, `unknown` |
+| `name`, `purpose`, `account_name`, `issuer` | A name, cut at 120 characters: `Shop is up` |
+| `account_ref` | The vendor's id for the account, such as `acme` |
+| `site`, `inbound_url`, `url`, `pull_mirror_of`, `push_mirror_to`, `imported_from` | An address with its scheme, such as `https://example.com/shop`, without a query or a password |
+| `covers` | The name of a host, such as `example.com` or `*.example.com` |
+| `address` | The name of a host, or an IP address such as `192.0.2.7` |
+| `port`, `open_port` | From `1` to `65535` |
+| `region` | The vendor's code for it, such as `eu-west-1` |
+| `engine_version` | Up to 32 letters, digits, dots, plus signs and hyphens, such as `17.2` |
+| `image` | As its registry names it, such as `registry.example.com/shop:1.2` |
+| `default_branch` | A branch, such as `main` |
+| `expires`, `state_since` | A time, such as `2027-03-01T00:00:00Z` |
+
+And these are the relations:
+
+| `as` | From | To |
+|---|---|---|
+| `runs_on` | `service`, `workload`, `datastore`, `queue` | `host`, `vendor_account` |
+| `depends_on` | `service` | `service`, `datastore`, `queue`, `bucket`, `endpoint`, `vendor_account` |
+| `exposes` | `service` | `endpoint` |
+| `resolves_to` | `hostname` | `host`, `endpoint`, `hostname` |
+| `in_zone` | `hostname`, `certificate` | `domain` |
+| `served_by` | `domain` | `vendor_account` |
+| `fronted_by` | `hostname`, `endpoint`, `service` | `vendor_account` |
+| `built_from` | `service`, `pipeline` | `repository` |
+| `deployed_by` | `service`, `endpoint`, `hostname` | `pipeline` |
+| `monitored_by` | `service`, `endpoint`, `hostname`, `host`, `datastore`, `queue` | `monitor`, `vendor_account` |
+| `secured_by` | `hostname` | `certificate` |
+| `belongs_to` | `domain`, `hostname`, `endpoint`, `certificate`, `service`, `host`, `datastore`, `queue`, `bucket`, `repository`, `pipeline`, `monitor` | `vendor_account` |
 
 ### `tool`
 
