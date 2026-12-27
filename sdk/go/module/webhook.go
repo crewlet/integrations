@@ -25,6 +25,13 @@ type WebhookQuestion struct {
 
 	// Test says that this only looks: what is not as it should be is found, and left.
 	Test bool `json:"test"`
+
+	// Fingerprint is 12 letters and digits that change with the secret the engine made
+	// for the vendor's proof. Keep it beside the webhook ([WebhookAnswer.Keep]), or write
+	// it where the vendor shows it: with another one there, the vendor still has an older
+	// secret, and has to be told again. It is empty with [WantGone], where a person or the
+	// vendor brought the secret, and from an engine that is older than it.
+	Fingerprint string `json:"fingerprint"`
 }
 
 // Want is how a webhook is to be.

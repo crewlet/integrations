@@ -453,6 +453,41 @@ func TestAWebhookIsKept(t *testing.T) {
 	}
 }
 
+// A program sees by the fingerprint that the vendor has an older secret, in a look too.
+// Nothing is told of one that a program brought, or of a webhook that is to go.
+func TestAFingerprintChangesWithTheSecret(t *testing.T) {
+	p := idle()
+	var told string
+	p.Webhook = func(_ context.Context, _ *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
+		told = q.Fingerprint
+		return module.WebhookAnswer{}, nil
+	}
+	of := func(engine *moduletest.Engine, want module.Want, test bool) string {
+		t.Helper()
+		if _, err := engine.Webhook(want, "https://example.com/w", test); err != nil {
+			t.Fatal(err)
+		}
+		return told
+	}
+	engine := racks(t, p, http.HandlerFunc(nobody))
+	first := of(engine, module.WantKept, false)
+	if len(first) != 12 || of(engine, module.WantKept, true) != first {
+		t.Errorf("a sync is told %q, and a look %q", first, told)
+	}
+	engine.Given["hook_secret"] = "another"
+	if of(engine, module.WantKept, false) == first || len(told) != 12 {
+		t.Errorf("another secret has %q, and the first %q", told, first)
+	}
+	if of(engine, module.WantGone, false) != "" {
+		t.Errorf("a webhook that goes is told %q", told)
+	}
+	engine = moduletest.New(t, definedFrom(t, rack, "secret: true, make: token", "secret: true, by: program"), p, http.HandlerFunc(nobody))
+	engine.Given["key"], engine.Given["hook_secret"] = "company-key", "the-vendors-own"
+	if of(engine, module.WantKept, false) != "" {
+		t.Errorf("a secret that the vendor made is told as %q", told)
+	}
+}
+
 // The engine makes the secret in the form that the definition asks for, once.
 func TestTheSecretTheEngineMakes(t *testing.T) {
 	for form, want := range map[string]string{"token": `^[\w-]{43}$`, "hex": `^[0-9a-f]{64}$`, "whsec": `^whsec_[\w+/]{43}=$`} {
