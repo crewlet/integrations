@@ -1,0 +1,270 @@
+name: ci
+
+# Checks what a change touches, and publishes a module from main under its new version.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Everything again, against the engine as it is by then.
+  workflow_dispatch:
+
+permissions: {}
+
+# Named, so that a failure inside a pipe counts.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  # A newer push to a pull request ends its older run. On main every run stays: the one that
+  # is dropped would be the one that publishes.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  changed:
+    name: what changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sdk: ${{ steps.look.outputs.sdk }}
+      store: ${{ steps.look.outputs.store }}
+      modules: ${{ steps.look.outputs.modules }}
+      touched: ${{ steps.look.outputs.touched }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # HEAD^1 is the main this run merges with. Never the event's base.sha, which stays
+      # where main was when the pull request opened.
+      - id: look
+        run: scripts/changed.sh ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+
+  sign-off:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: every commit carries a Signed-off-by line
+        run: |
+          missing=0
+          for commit in $(git rev-list --no-merges HEAD^1..HEAD^2); do
+            signed=$(git show -s --format='%(trailers:key=Signed-off-by,only,unfold)' "$commit")
+            if ! grep -qE '^Signed-off-by: .+ <[^ @]+@[^ @]+>$' <<<"$signed"; then
+              git show -s --format='::error::%h "%s" has no Signed-off-by line. Repair it with git rebase --signoff.' "$commit"
+              missing=1
+            fi
+          done
+          exit $missing
+
+  sdk:
+    needs: changed
+    if: needs.changed.outputs.sdk == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: sdk/go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The oldest Go the library says it works with.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/**/go.sum
+      - run: go mod tidy -diff
+      - run: go vet ./...
+      - name: vet the library as a program is built
+        run: GOOS=wasip1 GOARCH=wasm go vet ./module
+      - run: go test -race -count=1 ./...
+      # A module of its own, so that nobody who builds on the SDK fetches its runtime.
+      - name: run a program under WebAssembly
+        working-directory: sdk/go/wasmtest
+        run: |
+          go mod tidy -diff
+          go vet ./...
+          GOOS=wasip1 GOARCH=wasm go vet ./program
+          go test -count=1 -v ./...
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: latest # Dependabot reads no version in here, so it floats
+          working-directory: sdk/go
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: latest
+          working-directory: sdk/go/wasmtest
+
+  module:
+    name: ${{ matrix.module }}
+    needs: changed
+    if: needs.changed.outputs.modules != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changed.outputs.modules) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      MODULE: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Not every module has a program.
+      - id: program
+        run: if [ -f "modules/$MODULE/go.mod" ]; then echo go=true >> "$GITHUB_OUTPUT"; fi
+      # The Go that go.mod names, to its last number: another one builds other bytes, and a
+      # published version keeps its own.
+      - if: steps.program.outputs.go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: modules/${{ matrix.module }}/go.mod
+          cache-dependency-path: modules/${{ matrix.module }}/go.sum
+      - name: test the program
+        if: steps.program.outputs.go
+        working-directory: modules/${{ matrix.module }}
+        run: |
+          go mod tidy -diff
+          if ! go mod edit -json | jq -e '.Replace == null' > /dev/null; then
+            echo "::error::A module is built on a released SDK. Take the replace out of its go.mod."
+            exit 1
+          fi
+          go vet ./...
+          GOOS=wasip1 GOARCH=wasm go vet ./...
+          go test -race -count=1 ./...
+      - if: steps.program.outputs.go
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: latest
+          working-directory: modules/${{ matrix.module }}
+      - name: build the program
+        if: steps.program.outputs.go
+        working-directory: modules/${{ matrix.module }}
+        run: GOOS=wasip1 GOARCH=wasm go build -trimpath -buildvcs=false -ldflags="-s -w" -o module.wasm .
+      - name: pack it, which reads it as the engine does
+        run: scripts/crewlet.sh module pack "modules/$MODULE"
+      # What is published later is this file, and not another build. It is named after the
+      # module, so a folder with another name than its module's finds none.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.module }}
+          path: ${{ matrix.module }}-*.tar.gz
+          if-no-files-found: error
+      - name: a changed package has a new version
+        if: contains(fromJSON(needs.changed.outputs.touched), matrix.module)
+        env:
+          CREWLET_REGISTRY_USER: ${{ github.actor }}
+          CREWLET_REGISTRY_TOKEN: ${{ github.token }}
+        run: scripts/crewlet.sh module push "$MODULE"-*.tar.gz "ghcr.io/crewlet/integrations/$MODULE" -check
+
+  publish:
+    name: publish ${{ matrix.module }}
+    needs: [changed, module]
+    if: github.event_name == 'push' && needs.changed.outputs.touched != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changed.outputs.touched) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The job that may write packages runs nothing of the module's own.
+    permissions:
+      contents: read
+      packages: write
+    env:
+      MODULE: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.module }}
+      # Nothing happens where this very package is out already.
+      - name: publish it
+        env:
+          CREWLET_REGISTRY_USER: ${{ github.actor }}
+          CREWLET_REGISTRY_TOKEN: ${{ github.token }}
+        run: scripts/crewlet.sh module push "$MODULE"-*.tar.gz "ghcr.io/crewlet/integrations/$MODULE" | tee published
+      - name: say how the store lists it
+        run: |
+          {
+            echo "To offer it in the store, add this under \`versions\` in \`store/$MODULE.yaml\`:"
+            echo
+            echo '```yaml'
+            sed -nE "s|^ghcr\.io/.*:(.*)|  \1:\n    published: $(date -u +%F)|p; s|^(sha256:.*)|    digest: \"\1\"|p" published
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  store:
+    needs: changed
+    if: needs.changed.outputs.store == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: fetch and read every version listed
+        run: scripts/crewlet.sh module store store
+
+  list:
+    name: publish the store's list
+    needs: store
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The key is this environment's, which only main may use.
+    environment: store
+    # One at a time and none ended midway: an engine refuses a list older than the one it has.
+    concurrency:
+      group: store
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: sign the list and publish it
+        env:
+          CREWLET_STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
+          CREWLET_REGISTRY_USER: ${{ github.actor }}
+          CREWLET_REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$CREWLET_STORE_SIGNING_KEY" ]; then
+            echo "::notice::The environment \"store\" has no STORE_SIGNING_KEY yet, so the list is not published."
+            exit 0
+          fi
+          scripts/crewlet.sh module store store ghcr.io/crewlet/integrations/store
+
+  # The one name a rule on main has to ask for.
+  checked:
+    if: always()
+    needs: [changed, sign-off, sdk, module, store]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: '! grep -E "failure|cancelled" <<< "$RESULTS"'
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
