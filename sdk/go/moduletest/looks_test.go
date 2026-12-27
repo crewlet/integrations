@@ -214,6 +214,7 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 		"no kind":               {"servers", module.Entry{Kind: "server", Key: "rack/1"}, `entries[0]: the atlas has no kind "server"`},
 		"no key":                {"servers", module.Entry{At: "hosts[7]", Kind: "host", Key: "h-1"}, `hosts[7]: "h-1" is no key of a host, which is ` + ownKey},
 		"none at all":           {"servers", module.Entry{Kind: "host"}, `entries[0]: "" is no key of a host, which is ` + ownKey},
+		"no account's":          {"servers", module.Entry{Kind: "vendor_account", Key: "rack/acme//eu"}, `entries[0]: "rack/acme//eu" is no key of a vendor_account, which is the vendor's name, and after a slash the company's account there`},
 		"a key with a space":    {"servers", module.Entry{Kind: "host", Key: "rack/h 1"}, `entries[0]: "rack/h 1" is no key of a host, which is ` + ownKey},
 		"another vendor's":      {"servers", module.Entry{Kind: "host", Key: "desk/h-1"}, "entries[0]: the host desk/h-1 is another vendor's: a key of this one's begins with rack/"},
 		"the engine's own":      {"servers", module.Entry{Kind: "host", Key: "ssh/h-1"}, "entries[0]: the engine itself tells of the host ssh/h-1"},
@@ -262,7 +263,7 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 func TestTheConnectionsOwnAccount(t *testing.T) {
 	const named = "  account: \"{company.site}\"\n"
 	for name, c := range map[string]struct{ atlas, site, own, other string }{
-		"named by a setting":          {named, " acme ", "rack/acme", "rack/other"},
+		"named by a setting":          {named, " Acme ", "rack/acme", "rack/other"},
 		"a setting nobody answered":   {named, "", "rack", "rack/other"},
 		"one that stands among words": {"  account: \"{company.site}-eu\"\n", "", "rack", "rack/other"},
 		"named by nothing":            {"", "acme", "rack", "rack/other"},
@@ -296,7 +297,7 @@ func TestTheAtlassWords(t *testing.T) {
 		says, wrong map[string]string
 	}{
 		"vendor_account": {"rack/acme", map[string]string{"account_ref": "acme", "account_name": "Acme", "site": at, "inbound_url": at, "region": "eu-west-1", "capability": "compute"},
-			map[string]string{"account_ref": "a b", "site": "ftp://a.example.com", "inbound_url": at + "?key=1", "region": "EU", "capability": "magic"}},
+			map[string]string{"account_ref": "a..b", "site": "ftp://a.example.com", "inbound_url": at + "?key=1", "region": "EU", "capability": "magic"}},
 		"domain":   {"example.com", map[string]string{"purpose": "Our shop"}, map[string]string{"url": at, "importance": "high"}},
 		"hostname": {"shop.example.com", map[string]string{"url": at}, map[string]string{"url": "https://ada:pw@example.com"}},
 		"endpoint": {"https://shop.example.com/api", nil, map[string]string{"url": at}},
