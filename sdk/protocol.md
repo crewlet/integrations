@@ -106,6 +106,8 @@ A `*` is one part of the path. `when` looks into the request: `query.name`, `jso
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
+**A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts` and `change` it is a `failed` as long as an earlier change is still settling at the vendor, since the credential may be good in a moment.
+
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
 A vendor's no keeps nothing. A yes keeps all of the request's values or none of them, and then the result has `"unkept":"…"`, which says why. The credential exists at the vendor by then, so take it back there.
