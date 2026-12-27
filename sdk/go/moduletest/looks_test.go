@@ -587,3 +587,20 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 		}
 	}
 }
+
+// TestAPartHoldsWhatIsUnderItsName: a server that only its address names has no vendor in its
+// key, so a part holds those under the word before the address.
+func TestAPartHoldsWhatIsUnderItsName(t *testing.T) {
+	const all, addressed = "        - {kind: host}\n        - {kind: vendor_account}\n", "        - {kind: host, under: addr}\n        - {kind: vendor_account}\n"
+	for key, holds := range map[string]bool{"addr/192.0.2.7": true, "rack/addr/7": true, "rack/vm/7": false} {
+		p := idle()
+		p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+			return []module.Entry{{Kind: "host", Key: key}}, nil
+		}}
+		engine := moduletest.New(t, definedFrom(t, rack, all, addressed), p, http.HandlerFunc(nobody))
+		engine.Given["key"] = "company-key"
+		if _, err := engine.Atlas("servers"); (err == nil) != holds {
+			t.Errorf("a part with the hosts under addr holds %s: %v", key, err)
+		}
+	}
+}

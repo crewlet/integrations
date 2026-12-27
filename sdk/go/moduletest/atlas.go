@@ -184,7 +184,10 @@ func (h *holding) holds(kind, key string) bool {
 	if h.Under == "" || h.Kind != kind {
 		return h.Kind == kind
 	}
-	_, own, _ := strings.Cut(key, "/")
+	first, own, _ := strings.Cut(key, "/")
+	if kind == "host" && first == "addr" { // one that only its address names
+		own = key
+	}
 	return strings.HasPrefix(own, h.Under+"/")
 }
 
