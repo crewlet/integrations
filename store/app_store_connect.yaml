@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/app_store_connect
+versions:
+  0.1.0:
+    published: 2026-12-27
+    digest: "sha256:8fd5d0463eac1c05cb6277b246cda980bf089aeadd6ef20623109a06e3e89d94"
