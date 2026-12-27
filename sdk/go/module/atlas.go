@@ -10,9 +10,10 @@ import (
 // definition's `atlas.parts`.
 //
 // IT RETURNS THE WHOLE PART EACH TIME, since the atlas forgets what is not among it. So a
-// listing that breaks off is an error, and never a shorter part. A part that has more
-// than can be read is a [TooMany].
-type AtlasPart func(ctx context.Context, run *Run, q AtlasQuestion) ([]Entry, error)
+// listing that breaks off is an error, and never a shorter part: only what the answer itself
+// says it did not read is left as it was. A part that has more than can be read is a
+// [TooMany].
+type AtlasPart func(ctx context.Context, run *Run, q AtlasQuestion) (AtlasAnswer, error)
 
 // AtlasQuestion asks for one part.
 type AtlasQuestion struct {
@@ -20,6 +21,28 @@ type AtlasQuestion struct {
 
 	// Part is its name in the definition.
 	Part string `json:"part"`
+
+	// Agents are those to look as, where the definition has `looks_as: agents` under its
+	// program: all that are on at the connection and can sign in, and at least one. A
+	// request is signed as one of them by [Run.For] and its handle.
+	Agents []Agent `json:"agents,omitempty"`
+}
+
+// AtlasAnswer is one part of the atlas.
+type AtlasAnswer struct {
+	Entries []Entry
+
+	// Unread are entries that this read can say nothing of, or not all: the repository whose
+	// pipelines the vendor did not show. What the atlas has of one stays, and so does what it
+	// has under that one's key.
+	Unread []Target
+
+	// More says that there may be more than Entries, and the program can't say what, as where
+	// one agent's account could not be used. All that the atlas has of the part stays then.
+	//
+	// THE PIPELINES OF A REPOSITORY AMONG THE ENTRIES do not, so give one whose pipelines were
+	// read whole, as [Entry.Named] where another part holds it.
+	More bool
 }
 
 // Entry is one thing at the vendor, in the atlas's words. sdk/protocol.md has them all.
@@ -51,7 +74,8 @@ type Relation struct {
 	To Target `json:"to"`
 }
 
-// Target is the entry that a line goes to, whose key is as [Entry.Key] is.
+// Target is an entry by its name alone: the one that a line goes to, or one that was not
+// read. Its key is as [Entry.Key] is.
 type Target struct {
 	Kind string `json:"kind"`
 	Key  string `json:"key,omitempty"`

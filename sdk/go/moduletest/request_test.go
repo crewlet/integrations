@@ -115,6 +115,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"one by what a choice stands for": {`"method":"GET","url":"https://fra.tracker.example.com/","as":"nobody"`, "GET https://fra.tracker.example.com/"},
 		"another choice's":                {`"method":"GET","url":"https://iad.tracker.example.com/","as":"nobody"`, "the definition's hosts have no https://iad.tracker.example.com"},
 		"an address a person gave":        {`"method":"GET","url":"http://tracker.example.org:8080/x","as":"nobody"`, "GET http://tracker.example.org:8080/x"},
+		"no path":                         {`"method":"GET","url":"https://api.tracker.example.com?&a=1&","as":"nobody"`, "GET https://api.tracker.example.com/?&a=1&"},
 		"its other port":                  {`"method":"GET","url":"http://tracker.example.org/x","as":"nobody"`, "the definition's hosts have no http://tracker.example.org"},
 		"one in small letters": {`"method":"GET","url":"https://evil-example.partners.example.com/","as":"nobody"`,
 			"GET https://evil-example.partners.example.com/"},
@@ -181,6 +182,7 @@ func TestARequestIsSigned(t *testing.T) {
 		"with what is not there yet":                           {`"method":"GET","url":"` + people + `","as":"session"`, "look", `{company.session} has no value yet, and "session" can't sign without it`},
 		"with what a test gives for a request of the engine's": {`"method":"GET","url":"` + people + `","as":"ticket"`, "look", "GET " + people + " X-Ticket: a-ticket"},
 		"in the query":            {`"method":"GET","url":"` + people + `?b=2&a=1","as":"query"`, "look", "GET " + people + "?b=2&a=1&api_key=company-key"},
+		"after a loose query":     {`"method":"GET","url":"` + people + `?&a=1&","as":"query"`, "look", "GET " + people + "?&a=1&&api_key=company-key"},
 		"in a form":               {`"method":"POST","url":"` + people + `","as":"form","body":["b=2"]`, "change", "POST " + people + " api_key=company-key&b=2"},
 		"in a body that is empty": {`"method":"POST","url":"` + people + `","as":"json"`, "change", "POST " + people + ` {"apiKey":"company-key"}`},
 		"in a JSON object":        {`"method":"POST","url":"` + people + `","as":"json","body":["{\"a\":12345678901234567890}"]`, "change", "POST " + people + ` {"a":12345678901234567890,"apiKey":"company-key"}`},
@@ -226,7 +228,9 @@ func TestWhatNobodyGave(t *testing.T) {
 	}{
 		"what may be left out is there": {"company", module.Values{"partner": "p-1"}, "GET " + people + " Authorization: Bearer company-key X-Partner: p-1"},
 		"what is not asked is left out": {"company", module.Values{"app_id": "17"}, "GET " + people + " Authorization: Bearer company-key"},
-		"what is not asked is needed":   {"app", module.Values{"app_id": "17", "app_key": "a"}, `{company.app_key} has no value yet, and "app" can't sign without it`},
+		"an address's host alone": {"company", module.Values{"own": "https://Tracker.Example.com:8443/api/"},
+			"GET " + people + " Authorization: Bearer company-key X-Server: tracker.example.com:8443"},
+		"what is not asked is needed": {"app", module.Values{"app_id": "17", "app_key": "a"}, `{company.app_key} has no value yet, and "app" can't sign without it`},
 	} {
 		var got []string
 		engine := plays(t, asks(&got, `"send":{"method":"GET","url":"`+people+`","as":"`+c.as+`"}`), echo)

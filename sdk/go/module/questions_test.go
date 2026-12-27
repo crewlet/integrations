@@ -23,7 +23,14 @@ const (
 		`"grants":[{"permission":"dns","scope":["p1"]},{"permission":"logs"}],"account":{"id":"u-1","name":"crewlet-ada","also":["a-1"]},` +
 		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z"}`
 	bob = `{"handle":"bob","name":"Bob","settings":{},"on":false}`
+
+	addresses = `"back":"https://crewlet.example.com/trips/tracker-eu","webhook":"https://crewlet.example.com/webhooks/tracker-eu/ada"`
 )
+
+// reaches is addresses as a handler has them.
+var reaches = module.Addresses{
+	Back: "https://crewlet.example.com/trips/tracker-eu", Webhook: "https://crewlet.example.com/webhooks/tracker-eu/ada",
+}
 
 // WHAT THE ENGINE KNOWS OF AN AGENT REACHES THE HANDLER WHOLE, and what the handler says
 // of each reaches the engine, an agent without an account as well.
@@ -124,13 +131,13 @@ func TestManyAgents(t *testing.T) {
 func TestAStepOfAChange(t *testing.T) {
 	p := module.Program{Change: func(_ context.Context, _ *module.Run, q module.ChangeQuestion) (module.ChangeAnswer, error) {
 		if got, err := json.Marshal(q.Agent); err != nil || string(got) != ada || q.Change != "rotate" || q.Step != 1 || q.Steps != 2 ||
-			!q.Have.There || q.Have.Credential != module.Good || len(q.Before) != 1 || q.Before[0].Made != "t-2" {
+			!q.Have.There || q.Have.Credential != module.Good || len(q.Before) != 1 || q.Before[0].Made != "t-2" || q.Addresses != reaches {
 			t.Errorf("the handler has %+v, %v", q, err)
 		}
 		return module.ChangeAnswer{ID: "u-1", Name: "crewlet-ada", Also: []string{"a-1"}, Off: true, Gone: true, Made: "t-3", Dead: []string{"token"},
 			Did: "Made another one.", Settles: 90 * time.Second}, nil
 	}}
-	asks(t, p, `{"do":"change",`+base+`,"change":"rotate","step":1,"steps":2,"agent":`+ada+`,"have":{"there":true,"id":"u-1","credential":"good"},`+
+	asks(t, p, `{"do":"change",`+base+`,`+addresses+`,"change":"rotate","step":1,"steps":2,"agent":`+ada+`,"have":{"there":true,"id":"u-1","credential":"good"},`+
 		`"before":[{"made":"t-2"}]}`).ends(`{"answer":{"id":"u-1","name":"crewlet-ada","also":["a-1"],"off":true,"gone":true,"made":"t-3",` +
 		`"dead":["token"],"did":"Made another one.","settles":"1m30s"}}`)
 
@@ -138,6 +145,9 @@ func TestAStepOfAChange(t *testing.T) {
 		`{"answer":{}}`: func() (module.ChangeAnswer, error) { return module.ChangeAnswer{}, nil },
 		`{"answer":{"waits":{"for":"Approve it.","url":"https://example.com/a"}}}`: func() (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{Waits: &module.Waits{For: "Approve it.", URL: "https://example.com/a"}}, nil
+		},
+		`{"answer":{"waits":{"for":"Its app has to be made.","trip":"create"}}}`: func() (module.ChangeAnswer, error) {
+			return module.ChangeAnswer{Waits: &module.Waits{For: "Its app has to be made.", Trip: "create"}}, nil
 		},
 		`{"answer":{"id":"u-1","refused":{"said":"It may have no token."}}}`: func() (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{ID: "u-1"}, &module.Refused{Said: "It may have no token."}
@@ -150,6 +160,53 @@ func TestAStepOfAChange(t *testing.T) {
 			return says()
 		}}
 		asks(t, p, `{"do":"change","change":"create","step":0,"steps":1,"agent":`+bob+`}`).ends(want)
+	}
+}
+
+// A TRIP'S TWO HANDLERS HAVE ALL OF THEIR QUESTIONS, and nothing stands beside a refusal,
+// whatever else a handler returns with it: nobody goes anywhere then.
+func TestATripThereAndBack(t *testing.T) {
+	has := func(q module.Question, at module.Addresses, trip string, m module.Member) {
+		t.Helper()
+		if got, err := json.Marshal(m); err != nil || string(got) != ada || q.Connection != "tracker-eu" || at != reaches || trip != "create" {
+			t.Errorf("the handler has %+v, %+v, the trip %q and %+v, %v", q, at, trip, m, err)
+		}
+	}
+	const asked = base + `,` + addresses + `,"trip":"create","agent":` + ada
+	refused := fmt.Errorf("looking at it: %w", &module.Refused{Said: "Ada has an app already."})
+	const said = `{"answer":{"refused":{"said":"Ada has an app already."}}}`
+	for want, says := range map[string]func() (module.TripAnswer, error){
+		`{"answer":{"open":"https://example.com/install?state=s"}}`: func() (module.TripAnswer, error) {
+			return module.TripAnswer{Open: "https://example.com/install?state=s"}, nil
+		},
+		`{"answer":{"send":{"url":"https://example.com/new?state=s","form":{"manifest":"{\"name\":\"Ada\"}"}}}}`: func() (module.TripAnswer, error) {
+			return module.TripAnswer{Send: &module.Form{URL: "https://example.com/new?state=s", Fields: map[string]string{"manifest": `{"name":"Ada"}`}}}, nil
+		},
+		said: func() (module.TripAnswer, error) { return module.TripAnswer{Open: "https://example.com"}, refused },
+		`{"failed":"the vendor is down"}`: func() (module.TripAnswer, error) {
+			return module.TripAnswer{Open: "https://example.com"}, errors.New("the vendor is down")
+		},
+	} {
+		p := module.Program{Trip: func(_ context.Context, _ *module.Run, q module.TripQuestion) (module.TripAnswer, error) {
+			if has(q.Question, q.Addresses, q.Trip, q.Agent); q.State != "s" {
+				t.Errorf("the state is %q", q.State)
+			}
+			return says()
+		}}
+		asks(t, p, `{"do":"trip",`+asked+`,"state":"s"}`).ends(want)
+	}
+	for want, says := range map[string]func() (module.TripBackAnswer, error){
+		`{"answer":{}}`:                 func() (module.TripBackAnswer, error) { return module.TripBackAnswer{}, nil },
+		`{"answer":{"then":"install"}}`: func() (module.TripBackAnswer, error) { return module.TripBackAnswer{Then: "install"}, nil },
+		said:                            func() (module.TripBackAnswer, error) { return module.TripBackAnswer{Then: "install"}, refused },
+	} {
+		p := module.Program{TripBack: func(_ context.Context, _ *module.Run, q module.TripBackQuestion) (module.TripBackAnswer, error) {
+			if has(q.Question, q.Addresses, q.Trip, q.Agent); len(q.Query) != 1 || q.Query["code"] != "c-1" {
+				t.Errorf("the query is %v", q.Query)
+			}
+			return says()
+		}}
+		asks(t, p, `{"do":"trip_back",`+asked+`,"query":{"code":"c-1"}}`).ends(want)
 	}
 }
 
@@ -170,7 +227,7 @@ func TestTheAccountOfAStep(t *testing.T) {
 }
 
 func TestWhatCanBeGiven(t *testing.T) {
-	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.Question) (module.OptionsAnswer, error) {
+	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
 		if q.Connection == "" {
 			return module.OptionsAnswer{}, nil
 		}
@@ -207,21 +264,27 @@ func TestChecksAndTheAtlas(t *testing.T) {
 			},
 		}},
 		Atlas: map[string]module.AtlasPart{
-			"zones": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+			"zones": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 				if q.Part != "zones" {
 					t.Errorf("the handler has %+v", q)
 				}
-				return []module.Entry{entry}, nil
+				return module.AtlasAnswer{Entries: []module.Entry{entry}}, nil
 			},
-			"none": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) { return nil, nil },
-			"many": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return nil, fmt.Errorf("listing: %w", module.TooMany(5000))
+			"none": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{}, nil
 			},
-			"broken": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return []module.Entry{entry}, errors.New("page 2 is missing")
+			"less": func(_ context.Context, _ *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
+				of := module.Target{Kind: "repository", Key: "github.com/" + q.Agents[0].Handle + "/" + q.Agents[1].Handle}
+				return module.AtlasAnswer{Unread: []module.Target{of}, More: true}, nil
 			},
-			"refused": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return nil, &module.Refused{Said: "It may not."}
+			"many": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{More: true}, fmt.Errorf("listing: %w", module.TooMany(5000))
+			},
+			"broken": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{Entries: []module.Entry{entry}}, errors.New("page 2 is missing")
+			},
+			"refused": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{}, &module.Refused{Said: "It may not."}
 			},
 		},
 	}
@@ -233,6 +296,8 @@ func TestChecksAndTheAtlas(t *testing.T) {
 		`{"do":"check_holds","check":"test"}`:              `{"failed":"the program can't say whether the check \"test\" may be made"}`,
 		`{"do":"atlas","part":"zones"}`: `{"answer":{"entries":[{"at":"zones[0]","kind":"domain","key":"example.com","named":true,"says":{"name":"Ours"},` +
 			`"relates":[{"as":"served_by","to":{"kind":"vendor_account"}}]}]}}`,
+		`{"do":"atlas","part":"less","agents":[{"handle":"ada","name":"Ada","settings":{}},{"handle":"bo","name":"Bo","settings":{}}]}`: `{"answer":` +
+			`{"entries":[],"unread":[{"kind":"repository","key":"github.com/ada/bo"}],"more":true}}`,
 		`{"do":"atlas","part":"none"}`:    `{"answer":{"entries":[]}}`,
 		`{"do":"atlas","part":"many"}`:    `{"answer":{"over":5000}}`,
 		`{"do":"atlas","part":"broken"}`:  `{"failed":"page 2 is missing"}`,
@@ -241,7 +306,7 @@ func TestChecksAndTheAtlas(t *testing.T) {
 	} {
 		asks(t, p, question).ends(want)
 	}
-	for _, do := range []string{"webhook", "accounts", "options", "change"} {
+	for _, do := range []string{"webhook", "accounts", "options", "change", "trip", "trip_back"} {
 		asks(t, p, `{"do":"`+do+`"}`).ends(`{"failed":"the program has no answer to \"` + do + `\""}`)
 	}
 }

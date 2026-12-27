@@ -22,7 +22,9 @@ import (
 func TestWhatCanBeGiven(t *testing.T) {
 	var answer module.OptionsAnswer
 	p := idle()
-	p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) { return answer, nil }
+	p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
+		return answer, nil
+	}
 	engine := racks(t, p, http.HandlerFunc(nobody))
 	levels := func(all ...module.LevelOffer) module.OptionsAnswer { return module.OptionsAnswer{Levels: all} }
 	grants := func(all ...module.GrantOffer) module.OptionsAnswer { return module.OptionsAnswer{Grants: all} }
@@ -60,7 +62,7 @@ func TestWhatCanBeGiven(t *testing.T) {
 		t.Errorf("a person reads %+v, %v", got, err)
 	}
 
-	p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+	p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 		return module.OptionsAnswer{}, &module.Refused{Said: "The key may not list projects."}
 	}
 	if _, err := racks(t, p, http.HandlerFunc(nobody)).Options(); err == nil || err.Error() != "The key may not list projects." {
@@ -90,7 +92,7 @@ func TestOnlyWhatTheDefinitionHasIsOffered(t *testing.T) {
 			`the engine does not take the answer: it says that the level "read" has "dns" already, and there is no such level`},
 	} {
 		p := idle()
-		p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+		p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 			return c.answer, nil
 		}
 		engine := moduletest.New(t, definedFrom(t, rack, c.old, c.now), p, http.HandlerFunc(nobody))
@@ -189,6 +191,9 @@ func TestWhetherACheckHolds(t *testing.T) {
 	}
 }
 
+// ownKey is what the kit says a key has to be that a vendor's own id is in.
+const ownKey = "the vendor's name, a slash and the vendor's own id for it, each part of letters, digits and . _ ~ : + -"
+
 // WHAT THE ATLAS LEAVES OUT IS AN ERROR IN A TEST, with where the vendor's answer has it:
 // under the engine the entry is only not there.
 func TestWhatTheAtlasLeavesOut(t *testing.T) {
@@ -199,7 +204,6 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 	to := func(as, kind, key string) module.Relation {
 		return module.Relation{As: as, To: module.Target{Kind: kind, Key: key}}
 	}
-	const ownKey = "the vendor's name, a slash and the vendor's own id for it, each part of letters, digits and . _ ~ : + -"
 	for name, c := range map[string]struct {
 		part  string
 		entry module.Entry
@@ -240,18 +244,18 @@ func TestWhatTheAtlasLeavesOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := idle()
-			tells := func(_ context.Context, _ *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
-				if q.Part != c.part {
-					t.Errorf("it is asked for %q", q.Part)
+			tells := func(_ context.Context, _ *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
+				if q.Part != c.part || q.Agents != nil {
+					t.Errorf("it is asked for %q as %v", q.Part, q.Agents)
 				}
-				return []module.Entry{c.entry}, nil
+				return module.AtlasAnswer{Entries: []module.Entry{c.entry}}, nil
 			}
 			p.Atlas = map[string]module.AtlasPart{"servers": tells, "names": tells}
 			got, err := racks(t, p, http.HandlerFunc(nobody)).Atlas(c.part)
 			switch {
-			case c.want == "" && (err != nil || len(got) != 1):
+			case c.want == "" && (err != nil || len(got.Entries) != 1):
 				t.Errorf("the atlas has %+v, %v", got, err)
-			case c.want != "" && (err == nil || err.Error() != "the atlas does not take all of it:\n"+c.want || got != nil):
+			case c.want != "" && (err == nil || err.Error() != "the atlas does not take all of it:\n"+c.want || got.Entries != nil):
 				t.Errorf("it says\n%v\nwant\n%s", err, c.want)
 			}
 		})
@@ -272,11 +276,12 @@ func TestTheConnectionsOwnAccount(t *testing.T) {
 		"the vendor by another word":  {"  vendor: google\n" + named, "acme", "google/acme", "google/other"},
 	} {
 		p := idle()
-		p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
+		p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
 			at := func(key string) []module.Relation {
 				return []module.Relation{{As: "monitored_by", To: module.Target{Kind: "vendor_account", Key: key}}}
 			}
-			return []module.Entry{{Kind: "vendor_account"}, {Kind: "host", Key: "addr/10.0.0.7", Relates: at("")}, {Kind: "host", Key: "addr/10.0.0.8", Relates: at(c.other)}}, nil
+			return module.AtlasAnswer{Unread: []module.Target{{Kind: "vendor_account"}}, Entries: []module.Entry{
+				{Kind: "vendor_account"}, {Kind: "host", Key: "addr/10.0.0.7", Relates: at("")}, {Kind: "host", Key: "addr/10.0.0.8", Relates: at(c.other)}}}, nil
 		}}
 		engine := moduletest.New(t, definedFrom(t, rack, named, c.atlas), p, http.HandlerFunc(nobody))
 		engine.Given = module.Values{"key": "company-key", "site": c.site}
@@ -285,8 +290,9 @@ func TestTheConnectionsOwnAccount(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if keys := []string{got[0].Key, got[1].Relates[0].To.Key, got[2].Relates[0].To.Key}; !slices.Equal(keys, []string{c.own, c.own, c.other}) {
-			t.Errorf("%s: the accounts are %q, want %q twice and then %q", name, keys, c.own, c.other)
+		keys := []string{got.Unread[0].Key, got.Entries[0].Key, got.Entries[1].Relates[0].To.Key, got.Entries[2].Relates[0].To.Key}
+		if !slices.Equal(keys, []string{c.own, c.own, c.own, c.other}) {
+			t.Errorf("%s: the accounts are %q, want %q three times and then %q", name, keys, c.own, c.other)
 		}
 	}
 }
@@ -320,8 +326,8 @@ func TestTheAtlassWords(t *testing.T) {
 	} {
 		tells := func(says map[string]string) error {
 			p := idle()
-			p.Atlas = map[string]module.AtlasPart{"servers": nothing, "names": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-				return []module.Entry{{Kind: kind, Key: c.key, Says: says}}, nil
+			p.Atlas = map[string]module.AtlasPart{"servers": nothing, "names": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+				return module.AtlasAnswer{Entries: []module.Entry{{Kind: kind, Key: c.key, Says: says}}}, nil
 			}}
 			engine := moduletest.New(t, definedFrom(t, rack, "      does: dns\n      holds: {kind: hostname}\n", "      holds: {kind: "+kind+"}\n"), p, http.HandlerFunc(nobody))
 			engine.Given["key"] = "company-key"
@@ -339,34 +345,45 @@ func TestTheAtlassWords(t *testing.T) {
 	}
 }
 
-// A part is all of what there is, and one that has more than can be read says so.
+// A part is all of what there is but for what it says it did not read, and one that has more
+// than can be read says only so.
 func TestAWholePart(t *testing.T) {
 	over := func(answer string) moduletest.Program { return script(`{"answer":` + answer + `}`) }
 	for name, c := range map[string]struct {
 		program moduletest.Program
 		want    string
 	}{
-		"nothing there":  {over(`{"entries":[]}`), ""},
-		"no word of any": {over(`{}`), "the engine does not take the answer: it has no entries, and a part without any is an empty list"},
-		"both":           {over(`{"entries":[],"over":7}`), "the engine does not take the answer: over is 7, and it is a number that stands in place of the entries"},
-		"no number":      {over(`{"over":"many"}`), `the engine does not take the answer: over is "many", and it is a number that stands in place of the entries`},
-		"none":           {over(`{"over":0}`), "the engine does not take the answer: over is 0, and it is a number that stands in place of the entries"},
-		"refused":        {over(`{"refused":{"said":"The key may not list servers."}}`), "The key may not list servers."},
+		"nothing there":    {over(`{"entries":[]}`), ""},
+		"no word of any":   {over(`{}`), "the engine does not take the answer: it has no entries, and a part without any is an empty list"},
+		"only that":        {over(`{"more":true}`), "the engine does not take the answer: it has no entries, and a part without any is an empty list"},
+		"both":             {over(`{"entries":[],"over":7}`), "the engine does not take the answer: over is 7, and it is a number that stands in place of the entries"},
+		"over, and more":   {over(`{"more":true,"over":7}`), "the engine does not take the answer: over is 7, and it is a number that stands in place of the entries"},
+		"over, and unread": {over(`{"unread":[],"over":7}`), "the engine does not take the answer: over is 7, and it is a number that stands in place of the entries"},
+		"unread nonsense": {over(`{"entries":[],"unread":[{"kind":"host","key":"rack/h-1"},{"kind":"gadget","key":"a"},{"kind":"host","key":"h-1"}]}`),
+			"the atlas does not take all of it:\nunread[1]: the atlas has no kind \"gadget\"\nunread[2]: \"h-1\" is no key of a host, which is " + ownKey},
+		"no number": {over(`{"over":"many"}`), `the engine does not take the answer: over is "many", and it is a number that stands in place of the entries`},
+		"none":      {over(`{"over":0}`), "the engine does not take the answer: over is 0, and it is a number that stands in place of the entries"},
+		"refused":   {over(`{"refused":{"said":"The key may not list servers."}}`), "The key may not list servers."},
 	} {
 		got, err := racks(t, c.program, http.HandlerFunc(nobody)).Atlas("servers")
-		if len(got) != 0 || (err == nil) != (c.want == "") || err != nil && err.Error() != c.want {
+		if len(got.Entries) != 0 || (err == nil) != (c.want == "") || err != nil && err.Error() != c.want {
 			t.Errorf("%s: %v, %v, want %s", name, got, err, c.want)
 		}
 	}
+	less := over(`{"entries":[],"unread":[{"kind":"repository","key":"github.com/acme/shop"}],"more":true}`)
+	got, err := racks(t, less, http.HandlerFunc(nobody)).Atlas("servers")
+	if want := []module.Target{{Kind: "repository", Key: "github.com/acme/shop"}}; err != nil || !got.More || !slices.Equal(got.Unread, want) {
+		t.Errorf("what was not read is %+v, %v", got, err)
+	}
 	p := idle()
-	p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-		return nil, fmt.Errorf("listing servers: %w", module.TooMany(5000))
+	p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) (module.AtlasAnswer, error) {
+		return module.AtlasAnswer{}, fmt.Errorf("listing servers: %w", module.TooMany(5000))
 	}}
 	engine := racks(t, p, http.HandlerFunc(nobody))
 	if _, err := engine.Atlas("servers"); !errors.Is(err, module.TooMany(5000)) {
 		t.Errorf("too many are %v", err)
 	}
-	if got, err := engine.Atlas("names"); err != nil || len(got) != 0 {
+	if got, err := engine.Atlas("names"); err != nil || got.Entries == nil || len(got.Entries) != 0 || got.More {
 		t.Errorf("a part without anything is %v, %v", got, err)
 	}
 	if _, err := engine.Atlas("rooms"); err == nil || err.Error() != `the definition has no part "rooms" of the atlas by: program` {
@@ -648,18 +665,103 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 }
 
 // TestAPartHoldsWhatIsUnderItsName: a server that only its address names has no vendor in its
-// key, so a part holds those under the word before the address.
+// key, so a part holds those under the word before the address. A pipeline has none either,
+// and is held by what its name begins with.
 func TestAPartHoldsWhatIsUnderItsName(t *testing.T) {
-	const all, addressed = "        - {kind: host}\n        - {kind: vendor_account}\n", "        - {kind: host, under: addr}\n        - {kind: vendor_account}\n"
-	for key, holds := range map[string]bool{"addr/192.0.2.7": true, "rack/addr/7": true, "rack/vm/7": false} {
-		p := idle()
-		p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(context.Context, *module.Run, module.AtlasQuestion) ([]module.Entry, error) {
-			return []module.Entry{{Kind: "host", Key: key}}, nil
-		}}
-		engine := moduletest.New(t, definedFrom(t, rack, all, addressed), p, http.HandlerFunc(nobody))
-		engine.Given["key"] = "company-key"
-		if _, err := engine.Atlas("servers"); (err == nil) != holds {
-			t.Errorf("a part with the hosts under addr holds %s: %v", key, err)
+	const all, rest = "        - {kind: host}\n        - {kind: vendor_account}\n", "        - {kind: vendor_account}\n"
+	for under, keys := range map[string]map[string]bool{
+		"kind: host, under: addr":         {"addr/192.0.2.7": true, "rack/addr/7": true, "rack/vm/7": false},
+		"kind: pipeline, under: workflow": {"github.com/acme/shop#workflow:ci.yml": true, "github.com/acme/shop#workflow": true, "github.com/acme/shop#workflows:ci.yml": false, "github.com/acme/workflow#deploy:workflow": false},
+	} {
+		kind, _, _ := strings.Cut(strings.TrimPrefix(under, "kind: "), ",")
+		for key, holds := range keys {
+			p := idle()
+			p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": tells(module.Entry{Kind: kind, Key: key})}
+			engine := moduletest.New(t, definedFrom(t, rack, all, "        - {"+under+"}\n"+rest), p, http.HandlerFunc(nobody))
+			engine.Given["key"] = "company-key"
+			if _, err := engine.Atlas("servers"); (err == nil) != holds {
+				t.Errorf("a part with {%s} holds %s: %v", under, key, err)
+			}
+		}
+	}
+}
+
+// A PROGRAM LOOKS AS THE AGENTS WHERE ITS DEFINITION SAYS SO: the questions with which it
+// looks at something for the engine name those who are on and can sign in, and each request
+// is signed with the one's own that it names. What signs for one is shown as none of theirs.
+func TestAProgramLooksAsTheAgents(t *testing.T) {
+	vendor := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s of ada-token, bo-token", r.Header.Get("Authorization"))
+	})
+	var told []string
+	look := func(ctx context.Context, run *module.Run, as []module.Agent) error {
+		for _, a := range as {
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, users, nil)
+			if err != nil {
+				return err
+			}
+			got := says(run.For(a.Handle).HTTP("agent").Do(req))
+			told = append(told, fmt.Sprintf("%s (%s, %v): %s", a.Handle, a.Name, a.Settings["token"], got))
+		}
+		return nil
+	}
+	p := idle()
+	p.Checks = map[string]module.Check{"build": {
+		Read: func(ctx context.Context, run *module.Run, q module.CheckQuestion) (module.CheckAnswer, error) {
+			return module.CheckAnswer{}, look(ctx, run, q.Agents)
+		},
+		Holds: func(ctx context.Context, run *module.Run, q module.HoldsQuestion) (bool, error) {
+			return true, look(ctx, run, q.Agents)
+		},
+	}}
+	p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
+		return module.AtlasAnswer{}, look(ctx, run, q.Agents)
+	}}
+	p.Options = func(ctx context.Context, run *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
+		return module.OptionsAnswer{Scope: &module.ScopeOffer{}}, look(ctx, run, q.Agents)
+	}
+	engine := moduletest.New(t, definedFrom(t, rack, "  protocol: 1\n", "  protocol: 1\n  looks_as: agents\n"), p, vendor)
+	engine.Given["key"] = "company-key"
+	ask := map[string]func() (more, ok bool, err error){
+		"a check": func() (bool, bool, error) {
+			_, err := engine.Check("build", map[string]string{"server": "rack/h-1"})
+			return false, true, err
+		},
+		"whether it may":  func() (bool, bool, error) { ok, err := engine.Holds("build"); return false, ok, err },
+		"a part of there": func() (bool, bool, error) { got, err := engine.Atlas("servers"); return got.More, true, err },
+		"what to choose": func() (bool, bool, error) {
+			got, err := engine.Options()
+			return got.Scope != nil && got.Scope.Open, true, err
+		},
+	}
+	sees := func(name string) string {
+		return strings.ToLower(name) + " (" + name + ", true): Bearer [withheld] of [withheld], [withheld]"
+	}
+	engine.Agents = map[string]*moduletest.Agent{
+		"cy": {Off: true, Given: module.Values{"token": "cy-token"}}, "bo": {Given: module.Values{"token": "bo-token"}},
+		"ada": {Given: module.Values{"token": "ada-token"}},
+	}
+	for what, asks := range ask {
+		told = nil
+		if more, _, err := asks(); err != nil || more || !slices.Equal(told, []string{sees("Ada"), sees("Bo")}) {
+			t.Errorf("%s has more: %v, and it saw %q, %v", what, more, told, err)
+		}
+	}
+	// One that is on and has no account yet may show more than the others do.
+	engine.Agents["bo"].Given = nil
+	for what, asks := range ask {
+		told = nil
+		if more, _, err := asks(); err != nil || more != (what == "a part of there" || what == "what to choose") || len(told) != 1 {
+			t.Errorf("without one of them, %s has more: %v, and it saw %q, %v", what, more, told, err)
+		}
+	}
+	engine.Agents = map[string]*moduletest.Agent{"bo": {}, "cy": {Off: true, Given: module.Values{"token": "cy-token"}}}
+	for what, asks := range ask {
+		told = nil
+		_, ok, err := asks()
+		if no := what == "whether it may"; told != nil || no && (ok || err != nil) ||
+			!no && (err == nil || err.Error() != "the engine does not ask: the program looks as the agents, and none is on that can sign in") {
+			t.Errorf("with nobody, %s is %v, %v", what, ok, err)
 		}
 	}
 }

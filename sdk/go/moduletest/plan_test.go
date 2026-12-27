@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -62,6 +63,35 @@ func release() module.PlanAnswer {
 		Account: module.PlanAccount{ID: "1234567890", Name: "Acme Mail"}, Target: "versions/8a2f",
 		Changes: []module.PlanChange{{About: "Version 2.1", Fields: []module.PlanField{{Name: "state", Before: "Pending release", After: "On sale"}}}},
 		Writes:  []module.PlanWrite{write("", "POST", "releases", `{"version":"8a2f"}`)},
+	}
+}
+
+// A PROGRAM HEARS WHAT THE COMPANY GIVES THE AGENT THAT CALLS, for a tool and for a plan,
+// with the definition's first level for an agent that has none. A plan is asked for twice.
+func TestACallSaysWhatItsAgentMay(t *testing.T) {
+	var heard []module.Caller
+	p := plans(func(_ context.Context, _ *module.Run, q module.PlanQuestion) (module.PlanAnswer, error) {
+		heard = append(heard, q.Agent)
+		return release(), nil
+	})
+	p.Tools["look"] = func(_ context.Context, _ *module.Run, q module.ToolQuestion) (any, error) {
+		heard = append(heard, q.Agent)
+		return "", nil
+	}
+	engine := opens(t, p, nobody)
+	given := module.Access{Level: "manage", Scope: []string{"app-1"}, Grants: []module.Grant{{Permission: "reviews", Scope: []string{"app-2"}}}}
+	engine.Agents["ada"].Access = given
+	engine.Agents["bo"] = &moduletest.Agent{Given: module.Values{}}
+	_, looked := engine.Tool("ada", "look", nil)
+	_, planned := engine.Plan("ada", "publish", nil)
+	_, first := engine.Tool("bo", "look", nil)
+	if err := errors.Join(looked, planned, first); err != nil {
+		t.Fatal(err)
+	}
+	ada := module.Caller{Agent: module.Agent{Handle: "ada", Name: "Ada", Settings: module.Values{"token": true}}, Access: given}
+	bo := module.Caller{Agent: module.Agent{Handle: "bo", Name: "Bo", Settings: module.Values{}}, Access: module.Access{Level: "read"}}
+	if want := []module.Caller{ada, ada, ada, bo}; !reflect.DeepEqual(heard, want) {
+		t.Errorf("the program hears of\n%+v\nwant\n%+v", heard, want)
 	}
 }
 

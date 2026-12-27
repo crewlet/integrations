@@ -101,6 +101,18 @@ func (t template) text(from values) (string, bool, error) {
 	return s, err == nil, err
 }
 
+// filled is the text of a template that nothing is signed without, so it can't be empty.
+func (t template) filled(from values) (string, error) {
+	switch s, _, err := t.text(from); {
+	case err != nil:
+		return "", err
+	case s == "":
+		return "", missing(t.alone())
+	default:
+		return s, nil
+	}
+}
+
 // address is the template as one. A value in it is a part of a host's name or one part
 // of the path, so it leads nowhere else than the template says.
 func (t template) address(from values) (*url.URL, error) {
@@ -125,9 +137,29 @@ func (t template) address(from values) (*url.URL, error) {
 	return url.Parse(s)
 }
 
+// host is the template of an address up to where its path begins.
+func (t template) host() (host template) {
+	for i, p := range t {
+		words, scheme := p.words, ""
+		if after, is := strings.CutPrefix(words, "https://"); is && i == 0 {
+			words, scheme = after, "https://"
+		}
+		if end := strings.IndexAny(words, "/?#"); end >= 0 {
+			return append(host, part{words: scheme + words[:end]})
+		}
+		host = append(host, p)
+	}
+	return host
+}
+
 // origin is what of an address says where it goes.
 func origin(u *url.URL) string {
-	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), map[string]string{"https": ":443", "http": ":80"}[u.Scheme])
+	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), usualPort(u))
+}
+
+// usualPort is the port that u has anyway, as a host would name it.
+func usualPort(u *url.URL) string {
+	return map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
 }
 
 // text is one plain value as a text.

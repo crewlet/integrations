@@ -54,6 +54,43 @@ func (e *Engine) about(handle string) (module.Agent, error) {
 	return module.Agent{Handle: handle, Name: called(handle), Settings: settings}, err
 }
 
+// errNobody is that a program that looks as the agents has none to look as.
+var errNobody = errors.New("the engine does not ask: the program looks as the agents, and none is on that can sign in")
+
+// looksAs is the run of a question with which the program looks at something for the engine.
+// It does so with the company's credentials, or where the definition has `looks_as: agents`
+// with those of each agent that is on and can sign in, which the question then names. every
+// is false where one that is on has no credential yet, and so might show the program more.
+func (e *Engine) looksAs(do string, within time.Duration, asks map[string]any) (r *run, every bool, err error) {
+	r, every = &run{Engine: e, do: do, within: within, memory: &e.memory}, true
+	if e.def.Program.LooksAs == "" {
+		return r, true, nil
+	}
+	var agents []module.Agent
+	for _, handle := range slices.Sorted(maps.Keys(e.Agents)) {
+		who, err := e.turnedOn(handle)
+		if err != nil {
+			e.t.Logf("the program does not look as %s: %v", handle, err)
+			continue
+		}
+		if with := e.def.Agent.credential; with != "" && !who.Given.Has(with) {
+			e.t.Logf("the program does not look as %s, which has no %s yet", handle, with)
+			every = false
+			continue
+		}
+		about, err := e.about(handle)
+		if err != nil {
+			return nil, false, err
+		}
+		agents, r.about = append(agents, about), append(r.about, handle)
+	}
+	if len(agents) == 0 {
+		return nil, false, errNobody
+	}
+	asks["agents"] = agents
+	return r, every, nil
+}
+
 // member is an agent as a question about its account has it.
 func (e *Engine) member(handle string) (module.Member, error) {
 	a, err := e.agent(handle)
@@ -202,6 +239,7 @@ type access struct {
 	Grants  yaml.Node
 	Rotates bool
 	Changes map[string]yaml.Node
+	Trips   trips
 }
 
 // levels are the definition's, or those that the program lists.
@@ -250,10 +288,12 @@ func (a *access) takes(is module.Access) error {
 	return nil
 }
 
-// changes are all that the engine asks for, and which of them take something away.
+// changes are all that the engine asks for, which of them take something away, and which
+// end with the agent having something to sign in with.
 var (
 	changes   = []string{"create", "enable", "level", "scope", "grants", "mint", "disable", "revoke", "remove", "rotate", "retire"}
 	takesAway = []string{"disable", "revoke", "remove"}
+	brings    = []string{"create", "enable", "mint", "rotate"}
 )
 
 // steps is how many steps a change has, and an error for one that the engine never asks
@@ -262,7 +302,7 @@ func (p *party) steps(change string) (int, error) {
 	a, brings := &p.Access, p.credential != ""
 	never := map[string]bool{
 		"level": !a.Levels.listed && len(a.Levels.all) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
-		"mint": !brings, "revoke": !brings, "retire": !brings, "rotate": !brings || !a.Rotates,
+		"mint": !brings, "revoke": !p.revokes(p.credential), "retire": !brings, "rotate": !brings || !a.Rotates,
 	}
 	switch {
 	case a.By != byProgram:
@@ -283,7 +323,8 @@ func (p *party) steps(change string) (int, error) {
 // what came of each step in the [Agent]. The changes are create, enable, level, scope,
 // grants, mint, disable, revoke, remove, rotate and retire.
 //
-// A step that waits for a person is the last one, and no error. With an error come the
+// A step that waits for a person is the last one, and no error. Where it waits for a trip,
+// [Engine.Trip] and [Engine.TripBack] are how somebody goes on it. With an error come the
 // answers that there are by then, and with a refusal that step's as well.
 func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	e.t.Helper()
@@ -297,6 +338,9 @@ func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	}
 	if err = e.def.Agent.unanswered(a.Given); err != nil && !slices.Contains(takesAway, change) {
 		return nil, fmt.Errorf("the engine waits for somebody to answer for %s: %w", agent, err)
+	}
+	if len(e.def.Agent.Access.Trips) > 0 && e.Addresses.Back == "" && slices.Contains(brings, change) {
+		return nil, errNoWayBack
 	}
 	seen, err := e.look([]string{agent})
 	if err != nil {
@@ -332,8 +376,9 @@ func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	return c.did, nil
 }
 
-// records takes over what a look found: an account that the engine did not know, and that
-// one it knew is gone, with what it kept of that.
+// records takes over what a look found: an account that the engine did not know, something
+// it signs in with that no change has made, and that one it knew is gone, with what it kept
+// of that.
 func (e *Engine) records(a *Agent, have *module.Account) {
 	switch {
 	case have.There && a.Account == nil:
@@ -341,7 +386,21 @@ func (e *Engine) records(a *Agent, have *module.Account) {
 	case !have.There && a.Account != nil:
 		e.forgets(a)
 	}
+	if have.There {
+		e.finds(a)
+	}
 	a.Tried = time.Time{} // whatever came of a create is known now
+}
+
+// finds puts on record what an agent signs in with that no change has made, which a person
+// brought back from a trip, and is whether there was such a thing.
+func (e *Engine) finds(a *Agent) bool {
+	name := e.def.Agent.credential
+	found := name != "" && a.Credential == nil && a.Given.Has(name)
+	if found {
+		a.Credential = &module.Credential{Since: time.Now().UTC()}
+	}
+	return found
 }
 
 // forgets is an account that is gone.
@@ -406,7 +465,8 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 	for _, d := range c.did {
 		before = append(before, module.ChangeAnswer{ID: d.ID, Name: d.Name, Also: d.Also, Off: d.Off, Gone: d.Gone, Made: d.Made})
 	}
-	question := map[string]any{"change": c.change, "step": step, "steps": c.steps, "agent": m, "before": before}
+	question := c.addresses(c.handle)
+	maps.Copy(question, map[string]any{"change": c.change, "step": step, "steps": c.steps, "agent": m, "before": before})
 	if c.have != nil {
 		question["have"] = c.have
 	}
@@ -450,7 +510,7 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 	}
 	last := step == c.steps-1
 	for name := range c.def.Agent.Keeps {
-		dead := slices.Contains(did.Dead, name) || last && c.change == "revoke" && c.def.Agent.brings(name)
+		dead := slices.Contains(did.Dead, name) || last && c.change == "revoke" && c.def.Agent.revokes(name)
 		if dead && !slices.Contains(c.kept, name) { // else a new one stands where the dead one stood
 			if delete(c.a.Given, name); name == c.def.Agent.credential {
 				c.a.Credential = nil
@@ -471,18 +531,18 @@ func (c *changing) short() error {
 	if c.change == "create" && c.a.Account == nil {
 		return errors.New("the program says that it made the account, and no step said which one it is")
 	}
-	makes := slices.Contains([]string{"create", "mint", "rotate"}, c.change) || c.change == "enable" && !c.signsIn
-	if name := c.def.Agent.credential; makes && name != "" && !slices.Contains(c.kept, name) {
-		return fmt.Errorf("the program says that the change is done, and no request has kept agent.%s, which the agent signs in with", name)
+	name := c.def.Agent.credential
+	switch makes := slices.Contains(brings, c.change) && (c.change != "enable" || !c.signsIn); {
+	case !makes, name == "", slices.Contains(c.kept, name):
+		return nil
+	case len(c.def.Agent.Access.Trips) > 0 && c.finds(c.a): // somebody brought it while the change waited for them
+		return nil
 	}
-	return nil
+	return fmt.Errorf("the program says that the change is done, and no request has kept agent.%s, which the agent signs in with", name)
 }
 
 // takesStep holds a step's answer to what the engine takes.
 func (c *changing) takesStep(a *module.ChangeAnswer, settles string, refused bool) error {
-	untaken := func(format string, args ...any) error {
-		return fmt.Errorf("the engine does not take the answer: "+format, args...)
-	}
 	switch {
 	case a.ID != "" && !isName(a.ID), a.Made != "" && !isName(a.Made), len(a.Also) > maxAlso, !areNames(a.Also):
 		return untaken("it has an id that is none, or more than %d of them", maxAlso)
@@ -501,10 +561,16 @@ func (c *changing) takesStep(a *module.ChangeAnswer, settles string, refused boo
 		}
 		a.Settles = took
 	}
-	if a.Waits != nil {
-		if a.Waits.For, a.Waits.URL = c.shown(a.Waits.For, maxSaid), c.link(a.Waits.URL); a.Waits.For == "" {
+	if w := a.Waits; w != nil {
+		switch w.For = c.shown(w.For, maxSaid); {
+		case w.For == "":
 			return untaken("it waits for a person, and does not say what for")
+		case w.Trip != "" && !slices.Contains(c.def.Agent.Access.Trips, w.Trip):
+			return untaken("it waits for the trip %q, which the definition has not", w.Trip)
+		case w.Trip != "" && w.URL != "":
+			return untaken("it waits for a trip, and sends the person to an address of its own as well")
 		}
+		w.URL = c.link(w.URL)
 	}
 	a.Name, a.Did = c.shown(a.Name, maxFact), c.shown(a.Did, maxSaid)
 	return nil

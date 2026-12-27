@@ -9,18 +9,23 @@ import (
 )
 
 // Options asks what an agent can be given now, as the engine does before it gives an
-// agent anything and when a person opens the form.
+// agent anything and when a person opens the form. Where the program looks as the agents and
+// one that is on can't sign in, others than those it lists can be named too.
 func (e *Engine) Options() (module.OptionsAnswer, error) {
 	e.t.Helper()
 	if !e.def.offers() {
 		return module.OptionsAnswer{}, errors.New("agent.access leaves the program nothing to offer, so the engine does not ask")
 	}
-	r := &run{Engine: e, do: "options", within: time.Minute, memory: &e.memory}
+	asks := map[string]any{}
+	r, every, err := e.looksAs("options", time.Minute, asks)
+	if err != nil {
+		return module.OptionsAnswer{}, err
+	}
 	var answer struct {
 		module.OptionsAnswer
 		Refused *module.Refused `json:"refused"`
 	}
-	if err := r.ask(map[string]any{}, &answer); err != nil {
+	if err := r.ask(asks, &answer); err != nil {
 		return module.OptionsAnswer{}, err
 	}
 	if answer.Refused != nil {
@@ -28,6 +33,9 @@ func (e *Engine) Options() (module.OptionsAnswer, error) {
 	}
 	if err := e.takesOptions(&answer.OptionsAnswer); err != nil {
 		return module.OptionsAnswer{}, fmt.Errorf("the engine does not take the answer: %w", err)
+	}
+	if answer.Scope != nil && !every {
+		answer.Scope.Open = true
 	}
 	return answer.OptionsAnswer, nil
 }
