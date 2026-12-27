@@ -1,0 +1,506 @@
+package moduletest
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/crewlet/integrations/sdk/go/module"
+)
+
+// Agent is one of the company's, with what the engine has of it. The connection is
+// turned on for it, unless Off says otherwise.
+type Agent struct {
+	// Given is what was given for the agent, by the definition's name for each, and what
+	// the engine keeps for it. A secret stands here as it is, as in [Engine.Given].
+	Given module.Values
+
+	// Off says that the connection was turned off for it, or that it left the company.
+	Off bool
+
+	// Access is what the company wants it to have. A level that is not there is the
+	// definition's first.
+	module.Access
+
+	// Account, Credential, Applied and Tried are the engine's record of it, as a
+	// [module.Member] has them. [Engine.Change] keeps the record as the engine does, and
+	// a test that begins at a later point writes one here.
+	Account    *module.Known
+	Credential *module.Credential
+	Applied    *module.Access
+	Tried      time.Time
+}
+
+func (e *Engine) agent(handle string) (*Agent, error) {
+	if a := e.Agents[handle]; a != nil {
+		return a, nil
+	}
+	return nil, fmt.Errorf("there is no agent %q", handle)
+}
+
+// about is an agent as each question about it has it.
+func (e *Engine) about(handle string) (module.Agent, error) {
+	a := e.Agents[handle]
+	if a.Given == nil {
+		a.Given = module.Values{}
+	}
+	e.def.Agent.makes(a.Given)
+	settings, err := e.def.Agent.told(a.Given)
+	return module.Agent{Handle: handle, Name: called(handle), Settings: settings}, err
+}
+
+// member is an agent as a question about its account has it.
+func (e *Engine) member(handle string) (module.Member, error) {
+	a, err := e.agent(handle)
+	if err != nil {
+		return module.Member{}, err
+	}
+	about, err := e.about(handle)
+	if err = errors.Join(err, e.def.Agent.wrong(a.Given)); err != nil {
+		return module.Member{}, fmt.Errorf("%s: %w", handle, err)
+	}
+	wants := e.wants(a)
+	if err := e.def.Agent.Access.takes(wants); err != nil {
+		return module.Member{}, fmt.Errorf("the company can't want this for %s: %w", handle, err)
+	}
+	return module.Member{
+		Agent: about, On: !a.Off, Access: wants, Account: a.Account, Credential: a.Credential, Applied: a.Applied, Tried: a.Tried,
+	}, nil
+}
+
+// wants is what the company wants an agent to have.
+func (e *Engine) wants(a *Agent) module.Access {
+	wants := a.Access
+	if all := e.def.Agent.Access.Levels.all; wants.Level == "" && len(all) > 0 {
+		wants.Level = all[0]
+	}
+	return wants
+}
+
+// Accounts asks what the agents have at the vendor, as the engine does again and again.
+// It asks about each that the connection is turned on for, and about one that is off
+// where the engine has an account on record, or a create that nobody knows the end of.
+//
+// What the engine does not take of an agent's account, and an agent that the program says
+// nothing about, is that agent's Failed.
+func (e *Engine) Accounts() (map[string]module.Account, error) {
+	e.t.Helper()
+	var about []string
+	for handle, a := range e.Agents {
+		asked := !a.Off || a.Account != nil || !a.Tried.IsZero()
+		if e.def.Agent.Access.By != byProgram { // a person makes the account, and gives its credential
+			asked = !a.Off && e.def.Agent.unanswered(a.Given) == nil
+		}
+		if asked {
+			about = append(about, handle)
+		}
+	}
+	slices.Sort(about)
+	return e.look(about)
+}
+
+// look asks what these agents have.
+func (e *Engine) look(about []string) (map[string]module.Account, error) {
+	e.t.Helper()
+	if !e.def.looks() {
+		return nil, errors.New("neither agent.access nor agent.check is by: program, so the engine asks for no accounts")
+	}
+	all := map[string]module.Account{}
+	if len(about) == 0 {
+		return all, nil
+	}
+	members := make([]module.Member, 0, len(about))
+	for _, handle := range about {
+		m, err := e.member(handle)
+		if err != nil {
+			return nil, err
+		}
+		members = append(members, m)
+	}
+	r := &run{Engine: e, do: "accounts", about: about, within: 90 * time.Second, memory: &e.memory}
+	var answer struct {
+		Agents  map[string]*module.Account `json:"agents"`
+		Refused *module.Refused            `json:"refused"`
+	}
+	if err := r.ask(map[string]any{"agents": members}, &answer); err != nil {
+		return nil, err
+	}
+	if answer.Refused != nil {
+		return nil, e.refused(answer.Refused)
+	}
+	for _, handle := range slices.Sorted(maps.Keys(answer.Agents)) {
+		if !slices.Contains(about, handle) {
+			e.t.Logf("the engine passes over what is said of %q, whom it did not ask about", handle)
+		}
+	}
+	for _, handle := range about {
+		seen := answer.Agents[handle]
+		if seen == nil {
+			seen = &module.Account{Failed: "the program said nothing about its account"}
+		} else if err := e.takesAccount(seen, e.Agents[handle].Account); err != nil {
+			seen = &module.Account{Failed: "the program answered with an account that " + err.Error()}
+		}
+		all[handle] = *seen
+	}
+	return all, nil
+}
+
+// The most that the engine keeps of an agent's account.
+const (
+	maxOf      = 500 // of a scope, and of what can be chosen
+	maxGrants  = 100
+	maxAlso    = 8
+	maxRetired = 20
+)
+
+// takesAccount holds what is said of one agent to what the engine takes, and leaves of
+// it what the engine reads. known is the account on record.
+func (e *Engine) takesAccount(a *module.Account, known *module.Known) error {
+	switch {
+	case a.Refused != nil:
+		if !isRefusal(e.refused(a.Refused)) {
+			return errors.New("is refused without a word about why")
+		}
+		*a = module.Account{Refused: a.Refused}
+		return nil
+	case a.Failed != "":
+		*a = module.Account{Failed: e.shown(a.Failed, maxSaid)}
+		return nil
+	case !a.There:
+		*a = module.Account{}
+		return nil
+	case !isName(a.ID):
+		return errors.New("has no id")
+	case known != nil && known.ID != a.ID && e.def.Agent.Access.By == byProgram:
+		return fmt.Errorf("is %s, and the one it made is %s", a.ID, known.ID)
+	case len(a.Also) > maxAlso, !areNames(a.Also):
+		return fmt.Errorf("has more than %d other ids, or one that is no id", maxAlso)
+	case a.Credential != "" && a.Credential != module.Good && a.Credential != module.Gone:
+		return fmt.Errorf("has a credential that is %q, and one is %s or %s", a.Credential, module.Good, module.Gone)
+	case len(a.Retired) > maxRetired:
+		return fmt.Errorf("has more than %d credentials that are in use no longer", maxRetired)
+	}
+	a.Name = e.shown(a.Name, maxFact)
+	for i := range a.Retired {
+		if a.Retired[i].Label = e.shown(a.Retired[i].Label, maxFact); a.Retired[i].Label == "" {
+			return errors.New("has a credential that is in use no longer, and that has no label")
+		}
+	}
+	return e.def.Agent.Access.takes(a.Access)
+}
+
+// access is what an agent can be given, and who gives it.
+type access struct {
+	By      string
+	Levels  levels
+	Scope   yaml.Node
+	Grants  yaml.Node
+	Rotates bool
+	Changes map[string]yaml.Node
+}
+
+// levels are the definition's, or those that the program lists.
+type levels struct {
+	listed bool
+	all    []string
+}
+
+func (l *levels) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		l.listed = n.Value == byProgram
+		return nil
+	}
+	var all []option
+	err := n.Decode(&all)
+	for _, one := range all {
+		l.all = append(l.all, one.Value)
+	}
+	return err
+}
+
+// has is whether there is such a level, or can be one that the program lists.
+func (l *levels) has(level string) bool {
+	return slices.Contains(l.all, level) || l.listed && isName(level)
+}
+
+// takes holds what an agent may do to the definition.
+func (a *access) takes(is module.Access) error {
+	switch {
+	case is.Level != "" && !a.Levels.has(is.Level):
+		return fmt.Errorf("has the level %q, and the definition has no such level", is.Level)
+	case len(is.Scope) > 0 && a.Scope.IsZero():
+		return errors.New("is narrowed to a scope, and the definition has none")
+	case len(is.Grants) > 0 && a.Grants.IsZero():
+		return errors.New("has grants, and the definition has none")
+	case len(is.Scope) > maxOf, len(is.Grants) > maxGrants:
+		return fmt.Errorf("has a scope of %d and %d grants, and the engine keeps %d and %d", len(is.Scope), len(is.Grants), maxOf, maxGrants)
+	case !areNames(is.Scope):
+		return errors.New("has something in its scope that is no name")
+	}
+	for _, g := range is.Grants {
+		if !isName(g.Permission) || len(g.Scope) > maxOf || !areNames(g.Scope) {
+			return errors.New("has a grant without the permission's name, or with a scope that is none")
+		}
+	}
+	return nil
+}
+
+// changes are all that the engine asks for, and which of them take something away.
+var (
+	changes   = []string{"create", "enable", "level", "scope", "grants", "mint", "disable", "revoke", "remove", "rotate", "retire"}
+	takesAway = []string{"disable", "revoke", "remove"}
+)
+
+// steps is how many steps a change has, and an error for one that the engine never asks
+// for with this definition.
+func (p *party) steps(change string) (int, error) {
+	a, brings := &p.Access, p.credential != ""
+	never := map[string]bool{
+		"level": !a.Levels.listed && len(a.Levels.all) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
+		"mint": !brings, "revoke": !brings, "retire": !brings, "rotate": !brings || !a.Rotates,
+	}
+	switch {
+	case a.By != byProgram:
+		return 0, errors.New("agent.access is not by: program, so the engine asks for no change")
+	case !slices.Contains(changes, change):
+		return 0, fmt.Errorf("%q is no change: one is %s", change, strings.Join(changes, ", "))
+	case never[change]:
+		return 0, fmt.Errorf("the engine never asks for %q with this definition, which has nothing that it changes", change)
+	}
+	if all, said := a.Changes[change]; said && all.Kind == yaml.SequenceNode {
+		return len(all.Content), nil
+	}
+	return 1, nil
+}
+
+// Change has the program make a change to an agent's account, one step after the other,
+// and gives back what each step answered. It looks first, as the engine does, and keeps
+// what came of each step in the [Agent]. The changes are create, enable, level, scope,
+// grants, mint, disable, revoke, remove, rotate and retire.
+//
+// A step that waits for a person is the last one, and no error. With an error come the
+// answers that there are by then, and with a refusal that step's as well.
+func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
+	e.t.Helper()
+	steps, err := e.def.Agent.steps(change)
+	if err != nil {
+		return nil, err
+	}
+	a, err := e.agent(agent)
+	if err != nil {
+		return nil, err
+	}
+	if err = e.def.Agent.unanswered(a.Given); err != nil && !slices.Contains(takesAway, change) {
+		return nil, fmt.Errorf("the engine waits for somebody to answer for %s: %w", agent, err)
+	}
+	seen, err := e.look([]string{agent})
+	if err != nil {
+		return nil, err
+	}
+	have := seen[agent]
+	switch {
+	case have.Refused != nil:
+		return nil, have.Refused
+	case have.Failed != "":
+		return nil, fmt.Errorf("the engine changes nothing for %s, whose account it can't read: %s", agent, have.Failed)
+	case have.There && change == "create":
+		return nil, fmt.Errorf("the engine makes no second account, and %s has %s", agent, have.ID)
+	case !have.There && change != "create":
+		return nil, fmt.Errorf("the engine has nothing to change: %s has no account", agent)
+	}
+	e.records(a, &have)
+
+	c := &changing{Engine: e, a: a, handle: agent, change: change, steps: steps, signsIn: a.Given.Has(e.def.Agent.credential)}
+	if have.There {
+		c.have = &have
+	}
+	for step := range steps {
+		answer, err := c.step(step)
+		if answer != nil {
+			c.did = append(c.did, *answer)
+		}
+		if err != nil || answer.Waits != nil {
+			return c.did, err
+		}
+	}
+	a.applied(change, e.wants(a))
+	return c.did, nil
+}
+
+// records takes over what a look found: an account that the engine did not know, and that
+// one it knew is gone, with what it kept of that.
+func (e *Engine) records(a *Agent, have *module.Account) {
+	switch {
+	case have.There && a.Account == nil:
+		a.Account = &module.Known{ID: have.ID, Name: have.Name, Also: have.Also}
+	case !have.There && a.Account != nil:
+		e.forgets(a)
+	}
+	a.Tried = time.Time{} // whatever came of a create is known now
+}
+
+// forgets is an account that is gone.
+func (e *Engine) forgets(a *Agent) {
+	a.Account, a.Credential = nil, nil
+	for name := range e.def.Agent.Keeps {
+		if e.def.Agent.brings(name) {
+			delete(a.Given, name)
+		}
+	}
+}
+
+// applied is what the agent was given with a change that is done.
+func (a *Agent) applied(change string, wants module.Access) {
+	now := module.Access{}
+	if a.Applied != nil {
+		now = *a.Applied
+	}
+	switch change {
+	case "create", "enable":
+		now = wants
+	case "level":
+		now.Level = wants.Level
+	case "scope":
+		now.Scope = wants.Scope
+	case "grants":
+		now.Grants = wants.Grants
+	default:
+		return
+	}
+	a.Applied = &now
+}
+
+// changing is a change on its way.
+type changing struct {
+	*Engine
+	a      *Agent
+	handle string
+	change string
+	steps  int
+	have   *module.Account
+	did    []module.ChangeAnswer
+
+	signsIn bool     // whether the agent had something to sign in with before
+	kept    []string // what of the agent's the change has brought by now
+}
+
+// step has the program take one step, and records what came of it. It has no answer where
+// the program gave none.
+func (c *changing) step(step int) (*module.ChangeAnswer, error) {
+	c.t.Helper()
+	m, err := c.member(c.handle)
+	if err != nil {
+		return nil, err
+	}
+	before := make([]module.ChangeAnswer, 0, len(c.did))
+	for _, d := range c.did {
+		before = append(before, module.ChangeAnswer{ID: d.ID, Name: d.Name, Also: d.Also, Off: d.Off, Gone: d.Gone, Made: d.Made})
+	}
+	question := map[string]any{"change": c.change, "step": step, "steps": c.steps, "agent": m, "before": before}
+	if c.have != nil {
+		question["have"] = c.have
+	}
+	creates := c.change == "create" && c.a.Account == nil
+	if creates {
+		c.a.Tried = time.Now().UTC()
+	}
+
+	r := &run{Engine: c.Engine, do: "change", about: []string{c.handle}, writes: true, keeping: true, within: time.Minute, memory: &c.memory}
+	var answer struct {
+		module.ChangeAnswer
+		Settles string          `json:"settles"`
+		Refused *module.Refused `json:"refused"`
+	}
+	err = r.ask(question, &answer)
+	if err == nil {
+		err = c.takesStep(&answer.ChangeAnswer, answer.Settles, answer.Refused != nil)
+	}
+	if creates && (err == nil || !r.wrote.Load()) {
+		c.a.Tried = time.Time{}
+	}
+	c.kept = append(c.kept, r.kept...)
+	if slices.Contains(r.kept, c.def.Agent.credential) {
+		c.a.Credential = &module.Credential{Since: time.Now().UTC()}
+	}
+	if err != nil {
+		return nil, err
+	}
+	did := &answer.ChangeAnswer
+	if did.ID != "" && c.a.Account == nil {
+		c.a.Account = &module.Known{ID: did.ID, Name: did.Name, Also: did.Also}
+	}
+	if slices.Contains(r.kept, c.def.Agent.credential) {
+		c.a.Credential.ID = did.Made
+	}
+	switch {
+	case answer.Refused != nil:
+		return did, c.refused(answer.Refused)
+	case did.Waits != nil:
+		return did, nil
+	}
+	last := step == c.steps-1
+	for name := range c.def.Agent.Keeps {
+		dead := slices.Contains(did.Dead, name) || last && c.change == "revoke" && c.def.Agent.brings(name)
+		if dead && !slices.Contains(c.kept, name) { // else a new one stands where the dead one stood
+			if delete(c.a.Given, name); name == c.def.Agent.credential {
+				c.a.Credential = nil
+			}
+		}
+	}
+	if did.Gone {
+		c.forgets(c.a)
+	}
+	if last {
+		return did, c.short()
+	}
+	return did, nil
+}
+
+// short is what a change that says it is done has not brought.
+func (c *changing) short() error {
+	if c.change == "create" && c.a.Account == nil {
+		return errors.New("the program says that it made the account, and no step said which one it is")
+	}
+	makes := slices.Contains([]string{"create", "mint", "rotate"}, c.change) || c.change == "enable" && !c.signsIn
+	if name := c.def.Agent.credential; makes && name != "" && !slices.Contains(c.kept, name) {
+		return fmt.Errorf("the program says that the change is done, and no request has kept agent.%s, which the agent signs in with", name)
+	}
+	return nil
+}
+
+// takesStep holds a step's answer to what the engine takes.
+func (c *changing) takesStep(a *module.ChangeAnswer, settles string, refused bool) error {
+	untaken := func(format string, args ...any) error {
+		return fmt.Errorf("the engine does not take the answer: "+format, args...)
+	}
+	switch {
+	case a.ID != "" && !isName(a.ID), a.Made != "" && !isName(a.Made), len(a.Also) > maxAlso, !areNames(a.Also):
+		return untaken("it has an id that is none, or more than %d of them", maxAlso)
+	case a.Waits != nil && refused:
+		return untaken("it waits for a person, and is refused as well")
+	}
+	for _, name := range a.Dead {
+		if c.def.Agent.Keeps[name].By != byProgram {
+			return untaken("%q can't be dead: the program brings no such value of an agent's", name)
+		}
+	}
+	if settles != "" {
+		took, err := time.ParseDuration(settles)
+		if err != nil || took < 0 || took > time.Hour {
+			return untaken("it settles in %q, and the most is an hour", settles)
+		}
+		a.Settles = took
+	}
+	if a.Waits != nil {
+		if a.Waits.For, a.Waits.URL = c.shown(a.Waits.For, maxSaid), c.link(a.Waits.URL); a.Waits.For == "" {
+			return untaken("it waits for a person, and does not say what for")
+		}
+	}
+	a.Name, a.Did = c.shown(a.Name, maxFact), c.shown(a.Did, maxSaid)
+	return nil
+}

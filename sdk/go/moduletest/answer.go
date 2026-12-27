@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 )
@@ -17,17 +18,38 @@ const (
 	maxFact    = 200
 	maxSaid    = 600
 	maxAddress = 1000
+
+	// maxName is how long an id is that the engine keeps, in bytes.
+	maxName = 256
 )
 
-var kinds = []module.Kind{
-	module.ApprovalRequired, module.GrantShort, module.GrantExcess,
-	module.LevelUnavailable, module.RegistrationOrphaned, module.CoveragePartial,
-}
+// What an answer about the company can find, and one about the webhook.
+var (
+	companyKinds = []module.Kind{
+		module.ApprovalRequired, module.GrantShort, module.GrantExcess,
+		module.LevelUnavailable, module.RegistrationOrphaned, module.CoveragePartial,
+	}
+	webhookKinds = []module.Kind{
+		module.IngressBlocked, module.IngressPending, module.ApprovalRequired, module.RegistrationOrphaned, module.CoveragePartial,
+	}
+)
 
 // takes holds an answer about the company to what the engine takes, and leaves of its
 // words what a person reads.
 func (e *Engine) takes(a *module.CompanyAnswer) error {
-	for name, value := range a.Keep {
+	if len(a.Facts) > maxFacts {
+		return fmt.Errorf("the engine takes %d facts, and these are %d", maxFacts, len(a.Facts))
+	}
+	for i := range a.Facts {
+		f := &a.Facts[i]
+		f.Label, f.Value = e.shown(f.Label, maxTitle), e.shown(f.Value, maxFact)
+	}
+	return errors.Join(e.takesKept(a.Keep), e.takesFound(a.Found, companyKinds))
+}
+
+// takesKept holds the ids and names of an answer to that.
+func (e *Engine) takesKept(keep map[string]string) error {
+	for name, value := range keep {
 		switch k := e.def.Company.Keeps[name]; {
 		case k.By != byProgram:
 			return fmt.Errorf("the engine keeps no %q for the program: write by: program where the definition keeps it", name)
@@ -37,17 +59,18 @@ func (e *Engine) takes(a *module.CompanyAnswer) error {
 			return fmt.Errorf("%q is no id or name to keep: %.120q", name, value)
 		}
 	}
-	if len(a.Facts) > maxFacts || len(a.Found) > maxFound {
-		return fmt.Errorf("the engine takes %d facts and %d things found, and these are %d and %d", maxFacts, maxFound, len(a.Facts), len(a.Found))
+	return nil
+}
+
+// takesFound holds what an answer finds to it.
+func (e *Engine) takesFound(found []module.Found, kinds []module.Kind) error {
+	if len(found) > maxFound {
+		return fmt.Errorf("the engine takes %d things found, and these are %d", maxFound, len(found))
 	}
-	for i := range a.Facts {
-		f := &a.Facts[i]
-		f.Label, f.Value = e.shown(f.Label, maxTitle), e.shown(f.Value, maxFact)
-	}
-	for i := range a.Found {
-		f := &a.Found[i]
+	for i := range found {
+		f := &found[i]
 		if !slices.Contains(kinds, f.Kind) {
-			return fmt.Errorf("%q is no kind of thing a program finds", f.Kind)
+			return fmt.Errorf("%q is no kind of thing that this answer finds", f.Kind)
 		}
 		if _, is := e.def.Company.Settings[f.About]; f.About != "" && !is {
 			return fmt.Errorf("it finds something about %q, which is no setting of the company's", f.About)
@@ -69,8 +92,22 @@ func (e *Engine) refused(r *module.Refused) error {
 	return r
 }
 
-// inLine is words as a person reads them, all in one.
-func inLine(words string) string { return strings.Join(strings.Fields(words), " ") }
+func isRefusal(err error) bool {
+	_, is := errors.AsType[*module.Refused](err)
+	return is
+}
+
+// inLine is words as a person reads them, all in one line. What nobody sees is a space.
+func inLine(words string) string {
+	return strings.Join(strings.FieldsFunc(words, func(r rune) bool { return unicode.IsSpace(r) || unicode.In(r, unicode.Cc, unicode.Cf) }), " ")
+}
+
+// isName is whether the engine keeps this as an id or a name of the vendor's.
+func isName(s string) bool { return s != "" && len(s) <= maxName && inLine(s) == s }
+
+func areNames(all []string) bool {
+	return !slices.ContainsFunc(all, func(s string) bool { return !isName(s) })
+}
 
 // shown is what a person reads of words that have room for this many characters.
 func (e *Engine) shown(words string, most int) string {

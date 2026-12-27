@@ -96,7 +96,7 @@ func TestUnderWebAssembly(t *testing.T) {
 	})
 	engine := moduletest.New(t, "program/module.yaml", build(t), vendor)
 	engine.Given = module.Values{"key": "company-key"}
-	engine.Agents["ada"] = nil
+	engine.Agents["ada"] = &moduletest.Agent{}
 	for tool, want := range map[string]string{
 		"side_by_side": "20 answers", "slow": "given up", "large": fmt.Sprint(people), "prints": "done",
 	} {

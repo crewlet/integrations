@@ -1,6 +1,9 @@
 package moduletest
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -28,9 +31,18 @@ type definition struct {
 	}
 	Company party
 	Agent   party
+	Webhook struct {
+		Register struct{ By string }
+		Proof    struct{ Secret template }
+	}
 	Auth    map[string]*auth
 	Answers answers
-	Tools   map[string]*tool
+	Checks  map[string]*check
+	Atlas   struct {
+		Vendor string
+		Parts  map[string]*atlasPart
+	}
+	Tools map[string]*tool
 }
 
 // byProgram is what a part of a definition says that the program does.
@@ -68,15 +80,79 @@ func (d *definition) secret(place string) bool {
 	return of != nil && of.secret(name)
 }
 
+// looks is whether the program says what an agent has at the vendor.
+func (d *definition) looks() bool {
+	return d.Agent.Access.By == byProgram || d.Agent.Check.By == byProgram
+}
+
+// offers is whether the program says what an agent can be given.
+func (d *definition) offers() bool {
+	a := &d.Agent.Access
+	return a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
+}
+
 // party is what a definition asks and keeps of the company, or of an agent.
 type party struct {
 	Settings map[string]setting
-	Keeps    map[string]struct {
-		Secret bool
-		By     string
-		Issued yaml.Node
+	Keeps    map[string]keep
+	Check    struct{ By string }
+	Access   access // an agent's alone
+
+	// credential is the first secret that the program brings: what an agent signs in
+	// with, where the program makes that.
+	credential string
+}
+
+type keep struct {
+	Secret bool
+	By     string
+	Make   string
+	Issued yaml.Node
+}
+
+func (p *party) UnmarshalYAML(n *yaml.Node) error {
+	type plain party
+	if err := n.Decode((*plain)(p)); err != nil {
+		return err
 	}
-	Check struct{ By string }
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value != "keeps" {
+			continue
+		}
+		for names := n.Content[i+1].Content; len(names) > 1; names = names[2:] {
+			if p.credential == "" && p.brings(names[0].Value) {
+				p.credential = names[0].Value
+			}
+		}
+	}
+	return nil
+}
+
+// brings is whether a name of the party's is a secret that the program brings.
+func (p *party) brings(name string) bool {
+	return p.Keeps[name].Secret && p.Keeps[name].By == byProgram
+}
+
+// makes makes the secrets that the engine makes itself, where a test gave none.
+func (p *party) makes(given module.Values) {
+	for name, k := range p.Keeps {
+		if k.Make != "" && !given.Has(name) {
+			given[name] = made(k.Make)
+		}
+	}
+}
+
+// made is a new secret in this form: 32 bytes that nobody can guess.
+func made(form string) string {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key) // which never fails
+	switch form {
+	case "hex":
+		return hex.EncodeToString(key)
+	case "whsec":
+		return "whsec_" + base64.StdEncoding.EncodeToString(key)
+	}
+	return base64.RawURLEncoding.EncodeToString(key)
 }
 
 // secret is whether a name of the party's holds one.
@@ -99,14 +175,18 @@ type setting struct {
 	Kind     string
 	Default  string
 	Optional bool
+	None     string // words for nobody as the answer, for an agent that is chosen
 	Only     map[string]texts
 	Options  []option
-	Shape    *struct{ Pattern, Says string }
+	Shape    *shape
 }
 
-// shaped is an error where a typed answer does not look as it has to.
-func (s *setting) shaped(name string, v any) error {
-	if s.Shape == nil {
+// shape is how a typed text has to look.
+type shape struct{ Pattern, Says string }
+
+// takes is an error where an answer does not look as it has to.
+func (s *shape) takes(name string, v any) error {
+	if s == nil {
 		return nil
 	}
 	all := module.Values{"": v}.List("")
@@ -114,12 +194,12 @@ func (s *setting) shaped(name string, v any) error {
 		all = append(all, one)
 	}
 	for _, one := range all {
-		fits, err := regexp.MatchString("^(?:"+s.Shape.Pattern+")$", one)
+		fits, err := regexp.MatchString("^(?:"+s.Pattern+")$", one)
 		if err != nil {
 			return fmt.Errorf("%s.shape.pattern: %w", name, err)
 		}
 		if !fits {
-			return fmt.Errorf("%s is %q, and has to be %s", name, one, s.Shape.Says)
+			return fmt.Errorf("%s is %q, and has to be %s", name, one, s.Says)
 		}
 	}
 	return nil
@@ -217,8 +297,8 @@ func (p *party) told(given module.Values) (module.Values, error) {
 	return told, errors.Join(all...)
 }
 
-// amiss is why the engine would ask nothing yet, with what a test gives.
-func (p *party) amiss(given module.Values) error {
+// wrong is what a test gives that nobody can give.
+func (p *party) wrong(given module.Values) error {
 	var all []error
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		_, asked := p.Settings[name]
@@ -233,12 +313,22 @@ func (p *party) amiss(given module.Values) error {
 		switch {
 		case err != nil:
 			all = append(all, err)
-		case v == nil && !s.Optional && p.asked(name, given):
-			all = append(all, fmt.Errorf("%s has no answer", name))
 		case v != nil && !isText && s.Kind != "toggle" && s.Kind != "list":
 			all = append(all, fmt.Errorf("%s is %v, where a text goes", name, v))
 		default:
-			all = append(all, s.shaped(name, v))
+			all = append(all, s.Shape.takes(name, v))
+		}
+	}
+	return errors.Join(all...)
+}
+
+// unanswered is what somebody has to answer yet, before the engine goes on.
+func (p *party) unanswered(given module.Values) error {
+	var all []error
+	for _, name := range slices.Sorted(maps.Keys(p.Settings)) {
+		s := p.Settings[name]
+		if v, err := p.value(name, given); v == nil && err == nil && !s.Optional && s.None == "" && p.asked(name, given) {
+			all = append(all, fmt.Errorf("%s has no answer", name))
 		}
 	}
 	return errors.Join(all...)

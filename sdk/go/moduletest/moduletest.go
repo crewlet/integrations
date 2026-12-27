@@ -11,6 +11,8 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,9 +38,8 @@ type Engine struct {
 	// request but the program's.
 	Given module.Values
 
-	// Agents are those the connection is turned on for, by their handles, each with
-	// what was given for it.
-	Agents map[string]module.Values
+	// Agents are the company's, by their handles.
+	Agents map[string]*Agent
 
 	t       testing.TB
 	def     *definition
@@ -66,30 +67,57 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 			t.Fatalf("%s: %v", file, err)
 		}
 	}
-	return &Engine{Given: module.Values{}, Agents: map[string]module.Values{}, t: t, def: def, program: program, vendor: vendor}
+	return &Engine{Given: module.Values{}, Agents: map[string]*Agent{}, t: t, def: def, program: program, vendor: vendor}
 }
 
 // fits is whether a program has a handler for each thing that the definition says it
 // does, and for nothing else.
 func (d *definition) fits(p module.Program) error {
 	var all []error
-	switch asked := d.Company.Check.By == byProgram; {
-	case asked && p.Company == nil:
-		all = append(all, errors.New("company.check is by: program, and the program has no Company"))
-	case !asked && p.Company != nil:
-		all = append(all, errors.New("the program has a Company, and company.check is not by: program"))
-	}
-	for name, t := range d.Tools {
-		if t.By == byProgram && p.Tools[name] == nil {
-			all = append(all, fmt.Errorf("tools.%s is by: program, and the program has no such tool", name))
+	one := func(asked, has bool, where, handler string) {
+		switch {
+		case asked && !has:
+			all = append(all, fmt.Errorf("%s is by: program, and the program has no %s", where, handler))
+		case !asked && has:
+			all = append(all, fmt.Errorf("the program has %s, and %s is not by: program", handler, where))
 		}
 	}
-	for name := range p.Tools {
-		if t := d.Tools[name]; t == nil || t.By != byProgram {
-			all = append(all, fmt.Errorf("the program has a tool %s, and the definition has none by: program", name))
+	each := func(where, handler string, asked, has []string) {
+		for _, name := range slices.Compact(slices.Sorted(slices.Values(slices.Concat(asked, has)))) {
+			one(slices.Contains(asked, name), slices.Contains(has, name), strings.Replace(where, "*", name, 1), strings.Replace(handler, "*", strconv.Quote(name), 1))
 		}
 	}
+	one(d.Company.Check.By == byProgram, p.Company != nil, "company.check", "Company")
+	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
+	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
+	one(d.offers(), p.Options != nil, "what agent.access has to choose from", "Options")
+	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
+	var reads, holds []string
+	for name, c := range p.Checks {
+		if c.Read != nil {
+			reads = append(reads, name)
+		}
+		if c.Holds != nil {
+			holds = append(holds, name)
+		}
+	}
+	each("checks.*", "Checks[*].Read", named(d.Checks, func(c *check) bool { return c.By == byProgram }), reads)
+	each("checks.*.holds", "Checks[*].Holds", named(d.Checks, func(c *check) bool { return c.Holds.By == byProgram }), holds)
+	each("atlas.parts.*", "Atlas[*]", named(d.Atlas.Parts, func(a *atlasPart) bool { return a.By == byProgram }),
+		named(p.Atlas, func(a module.AtlasPart) bool { return a != nil }))
+	each("tools.*", "Tools[*]", named(d.Tools, func(t *tool) bool { return t.By == byProgram }),
+		named(p.Tools, func(t module.Tool) bool { return t != nil }))
 	return errors.Join(all...)
+}
+
+// named are the names under which of has something that is so.
+func named[T any](of map[string]T, is func(T) bool) (names []string) {
+	for name, one := range of {
+		if is(one) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // Company asks whether what the company gave works, as the engine does again and again.
@@ -115,11 +143,18 @@ func (e *Engine) Company(test bool) (module.CompanyAnswer, error) {
 		return module.CompanyAnswer{}, e.refused(answer.Refused)
 	}
 	if !test {
-		for name, value := range answer.Keep {
-			e.Given[name] = value
-		}
+		maps.Copy(e.Given, asValues(answer.Keep))
 	}
 	return answer.CompanyAnswer, nil
+}
+
+// asValues are ids and names as they stand among what was given.
+func asValues(kept map[string]string) module.Values {
+	all := module.Values{}
+	for name, value := range kept {
+		all[name] = value
+	}
+	return all
 }
 
 // Tool is an agent's call of a tool, and what the agent reads of the answer.
@@ -129,14 +164,17 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	if def == nil || def.By != byProgram {
 		return "", fmt.Errorf("the definition has no tool %q by: program", tool)
 	}
-	given, on := e.Agents[agent]
-	if !on {
-		return "", fmt.Errorf("there is no agent %q", agent)
+	who, err := e.agent(agent)
+	if err != nil {
+		return "", err
 	}
-	if err := e.def.Agent.amiss(given); err != nil {
+	if who.Off {
+		return "", fmt.Errorf("the connection is turned off for %s, who has none of its tools", agent)
+	}
+	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
 		return "", fmt.Errorf("the engine does not turn %s on: %w", agent, err)
 	}
-	settings, err := e.def.Agent.told(given)
+	about, err := e.about(agent)
 	if err != nil {
 		return "", err
 	}
@@ -152,15 +190,12 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 		return "", fmt.Errorf("the engine does not make this call: %w", err)
 	}
 
-	r := &run{Engine: e, do: "tool", agent: agent, writes: def.Writes, within: time.Minute, memory: &e.memory}
+	r := &run{Engine: e, do: "tool", about: []string{agent}, writes: def.Writes, within: time.Minute, memory: &e.memory}
 	var answer struct {
 		Output  jsontext.Value  `json:"output"`
 		Refused *module.Refused `json:"refused"`
 	}
-	err = r.ask(map[string]any{
-		"tool": tool, "args": plain, "agent": module.Agent{Handle: agent, Name: called(agent), Settings: settings},
-	}, &answer)
-	if err != nil {
+	if err = r.ask(map[string]any{"tool": tool, "args": plain, "agent": about}, &answer); err != nil {
 		return "", err
 	}
 	if answer.Refused != nil {
@@ -194,22 +229,26 @@ func called(handle string) string {
 type run struct {
 	*Engine
 	do      string
-	agent   string // whose question it is, empty for the company's
-	writes  bool   // whether a request may change something at the vendor
-	keeping bool   // whether what a request brings is kept
+	about   []string // the agents whose question it is, none for the company's
+	writes  bool     // whether a request may change something at the vendor
+	keeping bool     // whether what a request brings is kept
+	told    string   // the place of the one secret that a body may have, if any
 	within  time.Duration
 	memory  *memory
 	brought []string // the secrets that requests have brought
+	kept    []string // the names of an agent's own that they have
 
 	asked atomic.Int64
+	wrote atomic.Bool // whether something may have changed at the vendor
 }
 
 // ask has the program answer the question, and reads what it says into answer.
 func (r *run) ask(question map[string]any, answer any) error {
 	r.t.Helper()
-	if err := r.def.Company.amiss(r.Given); err != nil {
+	if err := errors.Join(r.def.Company.wrong(r.Given), r.def.Company.unanswered(r.Given)); err != nil {
 		return fmt.Errorf("the engine asks nothing yet: %w", err)
 	}
+	r.def.Company.makes(r.Given)
 	company, err := r.def.Company.told(r.Given)
 	if err != nil {
 		return err
@@ -252,32 +291,6 @@ func (r *run) ask(question map[string]any, answer any) error {
 	}
 	return nil
 }
-
-// place is what stands in a place of the definition's, for this question.
-func (r *run) place(name string) (any, error) {
-	switch name {
-	case "agent.handle":
-		return r.agent, nil
-	case "agent.name":
-		return called(r.agent), nil
-	}
-	of, inHalf := r.def.half(name)
-	if of == nil {
-		return nil, fmt.Errorf("{%s} is no place of the definition's", name)
-	}
-	return of.value(inHalf, r.given(of))
-}
-
-// given is what was given for the company, or for the agent whose question it is.
-func (r *run) given(of *party) module.Values {
-	if of == &r.def.Agent {
-		return r.Agents[r.agent]
-	}
-	return r.Given
-}
-
-// gives keeps a value for the company, or for that agent.
-func (r *run) gives(of *party, name, value string) { r.given(of)[name] = value }
 
 // counts holds a run to how much it may ask for: nothing else ends a program that asks
 // for ever, since it uses none of its own time meanwhile.
