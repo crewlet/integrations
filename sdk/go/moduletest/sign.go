@@ -142,7 +142,7 @@ func (r *run) signs(o *outgoing, a *auth, as string) error {
 		if err != nil {
 			return err
 		}
-		if o.body, err = jsonv2.Marshal(object); err != nil {
+		if o.body, err = jsonv2.Marshal(object, jsonv2.Deterministic(true)); err != nil {
 			return err
 		}
 	}
