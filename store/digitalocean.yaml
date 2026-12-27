@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/digitalocean
+versions:
+  0.1.0:
+    published: 2026-12-27
+    digest: "sha256:74b7c60deb6a2974ed5541d9437f4912d6fcc83f6833e0b0c1cf5561630606da"
