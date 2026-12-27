@@ -1,0 +1,51 @@
+version: "2"
+
+# What the engine's own code is held to, so that Go reads the same in both repositories.
+linters:
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - errorlint
+    - gocritic
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - unconvert
+    - unparam
+    - usetesting
+    - wastedassign
+  settings:
+    errcheck:
+      exclude-functions:
+        - (io.Closer).Close
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    govet:
+      enable: [shadow]
+    revive:
+      rules:
+        - name: exported
+          severity: error
+        - name: context-as-argument
+        - name: error-strings
+        - name: indent-error-flow
+        - name: var-naming
+    staticcheck:
+      # Two of its suggestions are off. QF1008 leaves the embedded type's name out, and
+      # QF1002 wants a tag on a switch whose cases ask different things.
+      checks: [all, -QF1002, -QF1008]
+  exclusions:
+    rules:
+      # A test's own request has nobody to cancel it, and its cases may ignore an error on
+      # the way out.
+      - path: _test\.go
+        linters: [bodyclose, errcheck, gocritic, govet, noctx, unparam]
+
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/crewlet/integrations]

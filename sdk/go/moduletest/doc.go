@@ -1,0 +1,52 @@
+// Package moduletest plays the engine for the tests of a module's program.
+//
+// It asks the program what the engine asks, by the module's own definition, and does for
+// it what the engine does: it sends its requests to a stand-in for the vendor, signed,
+// and refuses what the engine would refuse. So a test needs no engine, no WebAssembly
+// and no account at the vendor.
+//
+//	func TestFindPerson(t *testing.T) {
+//		vendor := http.NewServeMux()
+//		vendor.HandleFunc("GET api.tracker.example.com/v1/people", func(w http.ResponseWriter, r *http.Request) {
+//			if r.Header.Get("Authorization") != "Bearer adas-token" {
+//				w.WriteHeader(http.StatusUnauthorized)
+//				return
+//			}
+//			fmt.Fprint(w, `[{"name":"Ana Torres"},{"name":"Bo Lind"}]`)
+//		})
+//		engine := moduletest.New(t, "module.yaml", program, vendor)
+//		engine.Given["workspace"] = "acme"
+//		engine.Agents["ada"] = module.Values{"token": "adas-token"}
+//
+//		got, err := engine.Tool("ada", "find_person", map[string]any{"name": "ana"})
+//		if err != nil || got != "Ana Torres" {
+//			t.Errorf("it finds %q, %v", got, err)
+//		}
+//	}
+//
+// # What came of a question
+//
+// Each question gives back the program's answer, as the engine would take it, or an
+// error:
+//
+//   - a [*module.Refused], where the program says that a person has to do something;
+//   - any other, where it failed, broke the protocol or answered what the engine does
+//     not take.
+//
+// What the engine refuses to do for the program is told to the program, as it is told
+// under the engine, and to the test's log. So are the program's own log lines.
+//
+// # The vendor
+//
+// Its handler sees a request as the vendor would, with the whole address in r.URL. One
+// that panics with [http.ErrAbortHandler] breaks off without an answer. The engine asks
+// a vendor again that is busy or down, before it tells the program. Here the handler is
+// asked once.
+//
+// # What it does not play
+//
+// The program is run in the test's process. So nothing here holds it to its 64 MiB and
+// ten seconds, and what one question leaves in a variable is there for the next, where
+// the engine starts the program anew. The rest of the definition is not looked at
+// either: `crewlet module pack` does that.
+package moduletest

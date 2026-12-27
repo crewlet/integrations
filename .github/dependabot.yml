@@ -1,0 +1,17 @@
+version: 2
+
+# One entry for each place that pins a version. A new one needs its entry here: nothing
+# reports a file that no entry reads.
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+  - package-ecosystem: gomod
+    directories: [/sdk/go, /sdk/go/wasmtest]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
