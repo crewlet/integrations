@@ -66,7 +66,8 @@ type PlanAnswer struct {
 
 	// Changes are what the administrator reads, 10 at the most. All of their words but the
 	// Text are shown in one line, and cut where that is too long: a value after 2,000
-	// characters, an excerpt after 1,000, a name after 200 and a label after 80.
+	// characters, an excerpt after 1,000, a name after 200 and a label after 80. The
+	// requests stand beside them whole.
 	Changes []PlanChange `json:"changes,omitempty"`
 
 	// Notes are what they should know besides: 10 at the most, each cut after 600 characters.
@@ -125,13 +126,13 @@ type PlanChange struct {
 	// Fields are the values that change, 40 at the most.
 	Fields []PlanField `json:"fields,omitempty"`
 
-	// Text is what is published, all of it: it is never cut. The text that it takes the
-	// place of is a field with a Before alone.
+	// Text is what is published, all of it, in at most 64 KiB: it is never cut. The text
+	// that it takes the place of is a field with a Before alone.
 	Text string `json:"text,omitempty"`
 
-	// AtMost is how many Unicode characters the vendor takes of the Text, and a plan with a
-	// longer one is not taken. A vendor that counts in another way has none here, and the
-	// program refuses what is too long.
+	// AtMost is how many Unicode characters the vendor takes of the Text. Leave it out where
+	// the vendor counts in another way. A plan with a longer Text is not taken, so refuse
+	// the call yourself where it is too long ([Refused]): the agent then reads why.
 	AtMost int `json:"at_most,omitempty"`
 
 	// Answers is what the text replies to.
@@ -140,8 +141,9 @@ type PlanChange struct {
 
 // PlanField is one value that changes.
 type PlanField struct {
-	// Name is at most 40 small letters, digits and underscores. Label is what a person
-	// reads instead, where the name does not say it well.
+	// Name is written as those in the definition are: small letters and digits with single
+	// underscores between them, a letter first, and at most 40 characters. Label is what a
+	// person reads instead, where the name does not say it well.
 	Name  string `json:"name"`
 	Label string `json:"label,omitempty"`
 
@@ -175,7 +177,10 @@ type PlanWrite struct {
 	Request *http.Request
 
 	// Answer is what the agent reads of the vendor's answer: the path to each value by a
-	// name for it, such as {"id": "data.id"}. Without it the agent reads that it was done.
+	// name for it, such as {"id": "data.id"}, and the name is written as [PlanField.Name]
+	// is. A path to every item of a list ("items[].id") brings all of them, and one to an
+	// object or to a whole list brings nothing. Without an Answer the agent reads that it
+	// was done.
 	Answer map[string]string
 }
 

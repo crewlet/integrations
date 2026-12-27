@@ -597,15 +597,15 @@ Each class is above the ones before it. A plan has the highest that fits, and no
 | `spend` | It spends money |
 | `admin` | It manages the account itself, such as its members and its keys |
 
-A change has these. Its words are shown in one line, all but the `text`, and what is too long for that is cut:
+A change has the keys below. Its words are shown in one line, all but the `text`, and what is too long for that is cut. That loses nothing, since the administrator has every request whole beside it.
 
 | Key | What it holds |
 |---|---|
 | `about` | Which thing changes, in up to 200 characters. It has to be there |
 | `to` | What becomes of it, where that differs from one change to the next. It is written as the plan's |
-| `fields` | The values that change, 40 at the most: the `name` of each in at most 40 small letters, digits and `_`, a `label` of up to 80 characters where the name does not say it well, and what it is `before` and `after`, in up to 2,000 characters each |
-| `text` | What is published, all of it. It is never cut. The text that it takes the place of is a field with a `before` alone |
-| `at_most` | How many Unicode characters the vendor takes of the `text`. A plan with a longer one is not taken. Leave it out where the vendor counts in another way, and refuse the call yourself |
+| `fields` | The values that change, 40 at the most: the `name` of each, a `label` of up to 80 characters where the name does not say it well, and what it is `before` and `after`, in up to 2,000 characters each |
+| `text` | What is published, all of it, in at most 64 KiB. It is never cut. The text that it takes the place of is a field with a `before` alone |
+| `at_most` | How many Unicode characters the vendor takes of the `text`. Leave it out where the vendor counts in another way. A plan with a longer text is not taken, so refuse the call yourself where it is too long: the agent then reads why |
 | `answers` | What the text replies to: an `excerpt` of up to 1,000 characters, a `rating`, and the `author` in up to 200. Only the administrator sees the author, so name them nowhere else |
 
 A write is a [request](#requests) without `agent`, `keeps` and the place of a secret. Where the auth signs with an agent's own, that is the agent who calls. It has two keys more:
@@ -613,10 +613,12 @@ A write is a [request](#requests) without `agent`, `keeps` and the place of a se
 | Key | What it holds |
 |---|---|
 | `to` | What it does, written as the plan's. It has to be there where there are several |
-| `answer` | What the agent reads of the vendor's answer: the path to each value, by a name for it. Without it the agent reads that it was done |
+| `answer` | What the agent reads of the vendor's answer: the path to each value, by a name for it. A path to every item of a list, such as `items[].id`, brings all of them, and one to an object or to a whole list brings nothing. Without an `answer` the agent reads that it was done |
+
+The name of a field, and one under `answer`, is written as those in the definition are: small letters and digits with single underscores between them, a letter first, and at most 40 characters.
 
 **A plan comes out the same for as long as nothing has changed.** The engine asks as the agent calls, whenever somebody opens the call, and twice more once it is allowed. **The administrator allows all of it but the `notes`**, so where one word is another by then, nothing is sent, and the agent has to call again. Leave out the time and anything random, keep each list in one order, and leave out what moves by itself, such as a counter. What may move and is worth knowing all the same is a note.
 
 Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 2.1 is on sale already."}}`.
 
-**The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done: that is one without an answer, or with the answer that the vendor is `down`.
+**The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done. It may have been done where no answer came, where one broke off or was too long to read, and where it was `down`: a gateway says that of a request that was done, too.

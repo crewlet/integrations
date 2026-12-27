@@ -30,6 +30,8 @@ const (
 	maxWrites  = 50
 	maxWritten = 256 << 10 // of the addresses and bodies of all writes, in bytes
 	maxJudged  = 64 << 10  // of what else the plan rests on, as JSON
+	maxText    = 64 << 10  // of one text that is published, in bytes
+	maxChosen  = 40        // of a name that the plan makes up, in characters
 
 	// What a card has room for of a value that changes, and of what a text answers.
 	maxBefore  = 2000
@@ -46,8 +48,8 @@ var (
 	// recorded is how an id looks that the access log takes.
 	recorded = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$`)
 
-	// fieldName is how the name of a value that changes looks.
-	fieldName = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
+	// chosen is how a name looks that the plan makes up, as those in a definition do.
+	chosen = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 )
 
 // Outcome is what came of one request of a plan.
@@ -68,8 +70,9 @@ type Told struct {
 
 	Outcome Outcome
 
-	// Answer is what the plan lists of the vendor's answer, by its names. What the answer
-	// does not have is not here, and neither is anything of a request that was not made.
+	// Answer is what the plan lists of the vendor's answer, by its names: a value as a text,
+	// and several as a JSON list of them. What the answer does not have is not here, and
+	// neither is an object, a whole list or anything of a request that was not made.
 	Answer map[string]string
 
 	// Why is why it was not made, or why nobody knows.
@@ -158,7 +161,7 @@ func (r *run) makes(ctx context.Context, w planWrite, told *Told) {
 			if value, there := from.reads(answer); there {
 				told.Answer[name] = value
 			} else {
-				r.t.Logf("the vendor's answer has nothing at %s, which is %s in the plan", w.Answer[name], name)
+				r.t.Logf("the agent reads no %s: at %s the vendor's answer has nothing, or an object or a list", name, w.Answer[name])
 			}
 		}
 	}
@@ -176,25 +179,14 @@ func (a *answers) no(status int, means module.Outcome, m message) string {
 	return words
 }
 
-// reads is what stands at the path, as an agent reads it: a text as it is, anything else as
-// JSON, and a path to every item of a list as a list.
-func (p path) reads(m message) (string, bool) {
-	if p.in != "" {
-		said := p.values(m)
-		return strings.Join(said, ", "), len(said) > 0
+// reads is what an agent reads at the path, as at one under a tool's `answer` in the
+// definition: the value, or a list where there are several.
+func (p path) reads(m message) (said string, there bool) {
+	all := p.values(m)
+	if len(all) > 1 {
+		return asJSON(all), true
 	}
-	found := slices.DeleteFunc(p.leadsTo(m.body), func(v any) bool { return v == nil })
-	if len(found) == 0 {
-		return "", false
-	}
-	var all any = found
-	if !slices.ContainsFunc(p.steps, func(s step) bool { return s.item == everyItem }) {
-		all = found[0]
-	}
-	if s, is := text(all); is {
-		return s, true
-	}
-	return asJSON(all), true
+	return strings.Join(all, ""), len(all) > 0
 }
 
 // planned is a plan as a program answers it.
@@ -361,10 +353,11 @@ func (r *run) takesChange(at string, c *module.PlanChange) error {
 	}
 	for i := range c.Fields {
 		f := &c.Fields[i]
-		if !fieldName.MatchString(f.Name) {
-			all = append(all, fmt.Errorf("%s.fields[%d].name is %q, and one is at most 40 small letters, digits and underscores", at, i, f.Name))
-		}
+		all = append(all, asChosen(fmt.Sprintf("%s.fields[%d].name", at, i), f.Name))
 		f.Label, f.Before, f.After = r.shown(f.Label, maxTitle), r.shown(f.Before, maxBefore), r.shown(f.After, maxBefore)
+	}
+	if len(c.Text) > maxText {
+		all = append(all, fmt.Errorf("%s.text is %d bytes long, and the most is %d", at, len(c.Text), maxText))
 	}
 	if n := utf8.RuneCountInString(c.Text); c.AtMost < 0 || c.AtMost > 0 && n > c.AtMost {
 		all = append(all, fmt.Errorf("%s.text is %d characters long, and its at_most is %d", at, n, c.AtMost))
@@ -381,6 +374,7 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 		all = append(all, inQuestion(at+".to", w.To))
 	}
 	for _, name := range slices.Sorted(maps.Keys(w.Answer)) {
+		all = append(all, asChosen("a name in "+at+".answer", name))
 		if _, err := parsePath(w.Answer[name]); err != nil {
 			all = append(all, fmt.Errorf("%s.answer.%s: %w", at, name, err))
 		}
@@ -398,6 +392,14 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 	}
 	write.Request = req
 	return write, errors.Join(all...)
+}
+
+// asChosen is an error where a name is not written as those in a definition are.
+func asChosen(at, name string) error {
+	if len(name) <= maxChosen && chosen.MatchString(name) {
+		return nil
+	}
+	return fmt.Errorf("%s is %q, and a name is small letters and digits with single underscores between them, a letter first, and at most %d characters", at, name, maxChosen)
 }
 
 // inQuestion is an error where words can't stand in the middle of the question "May Ada …

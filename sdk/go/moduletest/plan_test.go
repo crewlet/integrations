@@ -158,11 +158,17 @@ func same(a, b moduletest.Told) bool {
 func TestWhatTheEngineTakesOfAPlan(t *testing.T) {
 	const (
 		inWords = `, which is no id for the access log: at most 128 letters, digits and "_.:/-", and first a letter or a digit`
-		named   = ", and one is at most 40 small letters, digits and underscores"
+		named   = ", and a name is small letters and digits with single underscores between them, a letter first, and at most 40 characters"
 		kinds   = ", and one is operate, public, spend or admin"
 	)
 	change := func(does func(*module.PlanChange)) func(*module.PlanAnswer) {
 		return func(p *module.PlanAnswer) { does(&p.Changes[0]) }
+	}
+	field := func(name string) func(*module.PlanAnswer) {
+		return change(func(c *module.PlanChange) { c.Fields[0].Name = name })
+	}
+	answer := func(name, at string) func(*module.PlanAnswer) {
+		return func(p *module.PlanAnswer) { p.Writes[0].Answer = map[string]string{name: at} }
 	}
 	request := func(does func(*http.Request)) func(*module.PlanAnswer) {
 		return func(p *module.PlanAnswer) { does(p.Writes[0].Request) }
@@ -175,10 +181,10 @@ func TestWhatTheEngineTakesOfAPlan(t *testing.T) {
 			}
 		}
 	}
-	long := func(all int) func(*module.PlanAnswer) { // two writes that are this many bytes, and far more as JSON
+	long := func(all int) func(*module.PlanAnswer) { // a text and bytes that are this many together, and far more as JSON
 		return func(p *module.PlanAnswer) {
-			rest := all - 2*len(api+"replies") - 1000
-			p.Writes = []module.PlanWrite{write("a", "POST", "replies", strings.Repeat("\n", 1000)), write("b", "POST", "replies", strings.Repeat("\n", rest))}
+			half := all/2 - len(api+"replies")
+			p.Writes = []module.PlanWrite{write("a", "POST", "replies", strings.Repeat("\n", half)), write("b", "POST", "replies", strings.Repeat("\xff", half+all%2))}
 		}
 	}
 	for name, c := range map[string]struct {
@@ -214,13 +220,18 @@ func TestWhatTheEngineTakesOfAPlan(t *testing.T) {
 		"a change's own sentence":  {change(func(c *module.PlanChange) { c.To = "Release it." }), `changes[0].to stands in the middle of a question, and "Release it." ends in a full stop or a question mark`},
 		"forty fields":             {change(func(c *module.PlanChange) { c.Fields = slices.Repeat(c.Fields, 40) }), ""},
 		"one more":                 {change(func(c *module.PlanChange) { c.Fields = slices.Repeat(c.Fields, 41) }), "changes[0] has 41 fields, and the most is 40"},
-		"a field's longest name":   {change(func(c *module.PlanChange) { c.Fields[0].Name = "a_1" + strings.Repeat("a", 37) }), ""},
-		"a field's name too long":  {change(func(c *module.PlanChange) { c.Fields[0].Name = strings.Repeat("a", 41) }), `changes[0].fields[0].name is "` + strings.Repeat("a", 41) + `"` + named},
-		"a field's name in words":  {change(func(c *module.PlanChange) { c.Fields[0].Name = "State" }), `changes[0].fields[0].name is "State"` + named},
-		"a field without a name":   {change(func(c *module.PlanChange) { c.Fields[0].Name = "" }), `changes[0].fields[0].name is ""` + named},
+		"a field's longest name":   {field("a_1_" + strings.Repeat("a", 36)), ""},
+		"a field's name too long":  {field(strings.Repeat("a", 41)), `changes[0].fields[0].name is "` + strings.Repeat("a", 41) + `"` + named},
+		"a field's name in words":  {field("State"), `changes[0].fields[0].name is "State"` + named},
+		"a field called a__b":      {field("a__b"), `changes[0].fields[0].name is "a__b"` + named},
+		"a field called a_":        {field("a_"), `changes[0].fields[0].name is "a_"` + named},
+		"a field called _a":        {field("_a"), `changes[0].fields[0].name is "_a"` + named},
+		"a field called 1a":        {field("1a"), `changes[0].fields[0].name is "1a"` + named},
+		"a field without a name":   {field(""), `changes[0].fields[0].name is ""` + named},
 		"a text that fits":         {change(func(c *module.PlanChange) { c.Text, c.AtMost = "éééé", 4 }), ""},
 		"a text that does not":     {change(func(c *module.PlanChange) { c.Text, c.AtMost = "ééééé", 4 }), "changes[0].text is 5 characters long, and its at_most is 4"},
-		"a text without a limit":   {change(func(c *module.PlanChange) { c.Text = strings.Repeat("a", 100_000) }), ""},
+		"64 KiB of text":           {change(func(c *module.PlanChange) { c.Text = strings.Repeat("é", 32<<10) }), ""},
+		"one byte more of text":    {change(func(c *module.PlanChange) { c.Text = strings.Repeat("é", 32<<10) + "a" }), "changes[0].text is 65537 bytes long, and the most is 65536"},
 		"a limit that is none":     {change(func(c *module.PlanChange) { c.AtMost = -1 }), "changes[0].text is 0 characters long, and its at_most is -1"},
 		"ten notes":                {func(p *module.PlanAnswer) { p.Notes = make([]string, 10) }, ""},
 		"eleven notes":             {func(p *module.PlanAnswer) { p.Notes = make([]string, 11) }, "there are 11 notes, and the most is 10"},
@@ -233,8 +244,9 @@ func TestWhatTheEngineTakesOfAPlan(t *testing.T) {
 		"one byte more of writes":  {long(256<<10 + 1), "the addresses and bodies of the writes are 262145 bytes long together, and the most is 262144"},
 		"one of two without words": {func(p *module.PlanAnswer) { p.Writes = slices.Repeat(p.Writes, 2); p.Writes[0].To = "release it" }, "writes[1].to is empty, and says what is done"},
 		"one write's sentence":     {func(p *module.PlanAnswer) { p.Writes[0].To = "Release it." }, `writes[0].to stands in the middle of a question, and "Release it." ends in a full stop or a question mark`},
-		"no path": {func(p *module.PlanAnswer) { p.Writes[0].Answer = map[string]string{"id": "data..id"} },
-			`writes[0].answer.id: "data..id" is no path: it has a key that needs ["…"] around it`},
+		"what the agent reads":     {answer("release_id", "data.id"), ""},
+		"what it reads, in words":  {answer("Release ID", "data.id"), `a name in writes[0].answer is "Release ID"` + named},
+		"no path":                  {answer("id", "data..id"), `writes[0].answer.id: "data..id" is no path: it has a key that needs ["…"] around it`},
 
 		"another's host":         {request(func(r *http.Request) { r.URL.Host, r.Host = "example.com", "" }), "writes[0]: the definition's hosts have no https://example.com"},
 		"a method of its own":    {request(func(r *http.Request) { r.Method = "PURGE" }), "writes[0]: a request's method is one of GET, HEAD, POST, PUT, PATCH, DELETE"},
@@ -280,6 +292,8 @@ func TestWhatNoPlanHolds(t *testing.T) {
 		"a secret's place": {write: `,"body":[{"secret":"company.key","in":"json"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no secret to write into a body`},
 		"a file":           {write: `,"body":[{"file":"image"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no file for a body`},
 		"another key":      {beside: `,"money":{}`, begins: untaken + "answer: ", ends: `: unknown object member name "money"`},
+		"64 KiB of spaces": {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-2) + `]`},
+		"one space more":   {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-1) + `]`, begins: untaken + "plan: ", ends: "judged is 65537 bytes long, and the most is 65536"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			engine := opens(t, script(`{"answer":`+fmt.Sprintf(plan, c.write, c.beside)+`}`), nobody)
@@ -511,7 +525,11 @@ func TestWritesOfWhichOneFails(t *testing.T) {
 	const (
 		gone   = "refused (the vendor answered 404 (gone): no_such_review)"
 		long   = "refused (the vendor answered 422 (wrong): The reply is too long.)"
+		denied = "refused (the vendor answered 401 (refused))"
+		barred = "refused (the vendor answered 403 (forbidden))"
+		read   = "refused (the vendor answered 500 (gone): no_such_review)"
 		down   = "unknown (the vendor answered 503 (down))"
+		broken = "unknown (the vendor answered 502 (down): Bad gateway.)"
 		busy   = "refused (the vendor answered 429 (busy))"
 		broke  = "unknown (the vendor broke off before its answer)"
 		large  = "unknown (the vendor's answer is longer than the 8 MiB the engine reads)"
@@ -534,7 +552,13 @@ func TestWritesOfWhichOneFails(t *testing.T) {
 			"made a1, made a2, made a3, " + long + ", " + unsent + ", " + unsent, 4},
 		"it breaks off halfway": {6, false, func(http.ResponseWriter) { panic(http.ErrAbortHandler) },
 			"made a1, made a2, made a3, " + broke + ", " + unsent + ", " + unsent, 4},
-		"it is down":         {5, false, func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, "made a1, made a2, made a3, " + down + ", " + unsent, 4},
+		"it is down":   {5, false, func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, "made a1, made a2, made a3, " + down + ", " + unsent, 4},
+		"a gateway is": {5, false, func(w http.ResponseWriter) { http.Error(w, `{"error":"Bad gateway."}`, http.StatusBadGateway) }, "made a1, made a2, made a3, " + broken + ", " + unsent, 4},
+		"it says more": {5, false, func(w http.ResponseWriter) {
+			http.Error(w, `{"error":"no_such_review"}`, http.StatusInternalServerError)
+		}, "made a1, made a2, made a3, " + read + ", " + unsent, 4},
+		"the key is no good": {5, false, func(w http.ResponseWriter) { w.WriteHeader(http.StatusUnauthorized) }, "made a1, made a2, made a3, " + denied + ", " + unsent, 4},
+		"the key may not":    {5, false, func(w http.ResponseWriter) { w.WriteHeader(http.StatusForbidden) }, "made a1, made a2, made a3, " + barred + ", " + unsent, 4},
 		"it is busy":         {5, false, func(w http.ResponseWriter) { w.WriteHeader(http.StatusTooManyRequests) }, "made a1, made a2, made a3, " + busy + ", " + unsent, 4},
 		"it can't be read":   {4, false, func(w http.ResponseWriter) { _, _ = w.Write(make([]byte, 8<<20+1)) }, "made a1, made a2, made a3, " + large, 4},
 		"the last one fails": {4, false, func(w http.ResponseWriter) { http.Error(w, `{"error":"no_such_review"}`, http.StatusNotFound) }, "made a1, made a2, made a3, " + gone, 4},
@@ -624,23 +648,25 @@ func TestAPlanThatNothingSigns(t *testing.T) {
 	}
 }
 
-// What an agent reads of the vendor's answer is what the plan lists, and no secret.
+// What an agent reads of the vendor's answer is what the plan lists, and no secret. An
+// object or a whole list is nothing: the plan has to say what of it the agent reads.
 func TestWhatAnAgentReadsOfAWrite(t *testing.T) {
 	plan := release()
 	plan.Class, plan.Changes = module.ClassOperate, nil
 	plan.Writes[0].Answer = map[string]string{
-		"id": "data.id", "number": "data.number", "live": "data.live", "ids": "items[].id", "app": "data.app", "first": "items[0].id", "tags": "data.tags",
-		"at": "header.Location", "seen": "data.seen", "none": "data.none", "null": "data.null", "header": "header.X-None", "empty": "none[].id",
+		"id": "data.id", "number": "data.number", "live": "data.live", "app": "data.app.name", "first": "items[0].id",
+		"ids": "items[].id", "tags": "data.tags[]", "only": "one[].id", "at": "header.Location", "seen": "data.seen",
+		"object": "data.app", "list": "data.tags", "objects": "items[]", "none": "data.none", "null": "data.null", "header": "header.X-None", "empty": "none[].id",
 	}
 	engine := opens(t, always(plan), func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Location", "https://shop.example.com/r-1")
 		fmt.Fprint(w, `{"data":{"id":"r-1","number":12345678901234567890,"live":true,"app":{"name":"A & B","id":7},"tags":["a","b"],"null":null,
-			"seen":"Bearer the-shops-key"},"items":[{"id":"1"},{"id":null},{"id":2}],"none":[]}`)
+			"seen":"Bearer the-shops-key"},"items":[{"id":"1"},{"id":null},{"id":2}],"one":[{"id":7}],"none":[]}`)
 	})
 	told, err := engine.Allow("ada", "publish", nil)
 	want := moduletest.Told{To: "release version 2.1 of Acme Mail to everyone", Outcome: moduletest.Made, Answer: map[string]string{
-		"id": "r-1", "number": "12345678901234567890", "live": "true", "ids": `["1",2]`, "app": `{"id":7,"name":"A & B"}`, "first": "1", "tags": `["a","b"]`,
-		"at": "https://shop.example.com/r-1", "seen": "Bearer [withheld]",
+		"id": "r-1", "number": "12345678901234567890", "live": "true", "app": "A & B", "first": "1",
+		"ids": `["1","2"]`, "tags": `["a","b"]`, "only": "7", "at": "https://shop.example.com/r-1", "seen": "Bearer [withheld]",
 	}}
 	if err != nil || len(told) != 1 || !same(told[0], want) {
 		t.Errorf("the agent reads\n  %+v, %v\nwant\n  %+v", told, err, want)
