@@ -31,6 +31,13 @@ company:
         - {value: key, label: A key}
         - {value: session, label: A session}
     session: {kind: secret, label: Session token, only: {sign_in: session}}
+    plan:
+      kind: choice
+      label: Plan
+      optional: true
+      options:
+        - {value: free, label: Free, with: {tier: "0"}}
+        - {value: paid, label: Paid, with: {tier: "1"}}
   check: {by: program}
 
 agent:
@@ -47,7 +54,7 @@ auth:
   queue:
     sigv4: {service: service, region: "{company.region}", key_id: "{company.key_id}", secret: "{company.key}", token: "{company.session}"}
   own:
-    headers: {X-Region: "{company.region}"}
+    headers: {X-Region: "{company.region}", X-Tier: "{company.plan.tier}"}
     query: {for: "{company.region} & co"}
     sigv4: {service: s3, region: "{company.region}", key_id: "{company.key_id}@{agent.handle}", secret: "{agent.token}"}
   lent:

@@ -216,6 +216,7 @@ func (t *turn) mayLack(place string) bool {
 	if of == nil {
 		return false
 	}
+	name, _, _ = strings.Cut(name, ".") // whose answer may stand for further values
 	s, is := of.Settings[name]
 	return is && (s.Optional || !of.asked(name, t.given(of)))
 }

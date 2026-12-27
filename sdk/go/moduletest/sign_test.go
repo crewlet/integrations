@@ -127,18 +127,24 @@ func TestAWholeRequestIsSigned(t *testing.T) {
 	}
 }
 
-// What stands beside the signature is signed with the rest, and an agent's own key signs.
+// What stands beside the signature is signed with the rest, and an agent's own key signs. A
+// header of what an optional choice stands for is left out while nobody has chosen.
 func TestAWholeRequestWithMoreFromItsAuth(t *testing.T) {
-	var got []string
-	engine, all := keeps(t, stores, asks(&got, `"send":{"method":"GET","url":"`+bucket+`/a?z=1","as":"own"}`), nil)
-	if _, err := engine.Tool("ada", "look", nil); err != nil || len(*all) != 1 {
-		t.Fatalf("the vendor has %d requests, and the program %v, %v", len(*all), got, err)
-	}
-	is := (*all)[0]
-	signed := is.header.Get("Authorization")
-	if is.url != bucket+"/a?for=us-east-1%20%26%20co&z=1" || is.header.Get("X-Region") != "us-east-1" || is.header.Values("X-Amz-Security-Token") != nil ||
-		!strings.Contains(signed, "Credential=AKIDEXAMPLE@ada/") || !strings.Contains(signed, "SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-region,") {
-		t.Errorf("the vendor has %+v", is)
+	for plan, headers := range map[string]string{"": "x-region", "paid": "x-region;x-tier"} {
+		var got []string
+		engine, all := keeps(t, stores, asks(&got, `"send":{"method":"GET","url":"`+bucket+`/a?z=1","as":"own"}`), nil)
+		if plan != "" {
+			engine.Given["plan"] = plan
+		}
+		if _, err := engine.Tool("ada", "look", nil); err != nil || len(*all) != 1 {
+			t.Fatalf("with the plan %q the vendor has %d requests, and the program %v, %v", plan, len(*all), got, err)
+		}
+		is := (*all)[0]
+		signed := is.header.Get("Authorization")
+		if is.url != bucket+"/a?for=us-east-1%20%26%20co&z=1" || is.header.Get("X-Region") != "us-east-1" || is.header.Values("X-Amz-Security-Token") != nil ||
+			!strings.Contains(signed, "Credential=AKIDEXAMPLE@ada/") || !strings.Contains(signed, "SignedHeaders=host;x-amz-content-sha256;x-amz-date;"+headers+",") {
+			t.Errorf("with the plan %q the vendor has %+v", plan, is)
+		}
 	}
 }
 
