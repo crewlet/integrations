@@ -13,6 +13,9 @@ type ChangeQuestion struct {
 	Step   int    `json:"step"`
 	Steps  int    `json:"steps"`
 
+	// Agent is the agent, with the account that a step before this one made and with the
+	// credential that it had before the change. A new one is in Before, as Made, and a
+	// request as the agent is signed with that from the moment it is kept.
 	Agent Member `json:"agent"`
 
 	// Have is what the last look found, nil where there was no account.
@@ -58,8 +61,9 @@ type ChangeAnswer struct {
 	Off  bool `json:"off,omitempty"`
 	Gone bool `json:"gone,omitempty"`
 
-	// Made is the vendor's id for the credential that was made, by which a later change
-	// deletes it. The engine gives it back in [Member.Credential].
+	// Made is the vendor's id for the credential that was made, by which it is deleted
+	// later. The engine gives it back in [ChangeQuestion.Before], and in
+	// [Member.Credential] once the change is over.
 	Made string `json:"made,omitempty"`
 
 	// Dead are the names of the agent's kept values that work no longer. The engine

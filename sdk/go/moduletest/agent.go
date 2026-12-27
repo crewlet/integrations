@@ -315,7 +315,7 @@ func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	}
 	e.records(a, &have)
 
-	c := &changing{Engine: e, a: a, handle: agent, change: change, steps: steps, signsIn: a.Given.Has(e.def.Agent.credential)}
+	c := &changing{Engine: e, a: a, handle: agent, change: change, steps: steps, began: a.Credential, signsIn: a.Given.Has(e.def.Agent.credential)}
 	if have.There {
 		c.have = &have
 	}
@@ -385,6 +385,10 @@ type changing struct {
 	have   *module.Account
 	did    []module.ChangeAnswer
 
+	// began is the credential from before the change. Each step is told that one, or a
+	// step that deletes it would delete the new one.
+	began *module.Credential
+
 	signsIn bool     // whether the agent had something to sign in with before
 	kept    []string // what of the agent's the change has brought by now
 }
@@ -397,6 +401,7 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.Credential = c.began
 	before := make([]module.ChangeAnswer, 0, len(c.did))
 	for _, d := range c.did {
 		before = append(before, module.ChangeAnswer{ID: d.ID, Name: d.Name, Also: d.Also, Off: d.Off, Gone: d.Gone, Made: d.Made})

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -95,6 +96,10 @@ func (s *staff) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if parts[0] == "me" {
 		for _, u := range s.users {
 			if _, is := u.Tokens[signed]; is && u.On {
+				if r.Method == http.MethodDelete { // one of its own tokens
+					s.asked[len(s.asked)-1] += " with " + signed
+					maps.DeleteFunc(u.Tokens, func(_, id string) bool { return id == parts[2] })
+				}
 				_ = json.NewEncoder(w).Encode(u)
 				return
 			}
@@ -215,7 +220,7 @@ func keepsAccounts(told *[]string) module.Program {
 		case "level0":
 			return module.ChangeAnswer{}, asksOf(ctx, run, "company", http.MethodPatch, at, map[string]string{"level": q.Agent.Level}, &u)
 		case "rotate1":
-			return module.ChangeAnswer{}, asksOf(ctx, run, "company", http.MethodDelete, at+"/tokens/t-2", nil, &u)
+			return module.ChangeAnswer{}, asksOf(ctx, run, "agent", http.MethodDelete, "https://api.rack.example.com/v1/me/tokens/"+q.Agent.Credential.ID, nil, &u)
 		case "revoke0":
 			return module.ChangeAnswer{}, asksOf(ctx, run, "company", http.MethodDelete, at+"/tokens/"+q.Agent.Credential.ID, nil, &u)
 		case "remove0":
@@ -264,7 +269,7 @@ func TestAnAgentsAccount(t *testing.T) {
 	works.Level = "write"
 	has(works)
 
-	change("rotate", `rotate 1/2 ada at write, account "u-1", credential t-2`, "it reads [withheld]", `rotate 2/2 ada at write, account "u-1", credential t-3`)
+	change("rotate", `rotate 1/2 ada at write, account "u-1", credential t-2`, "it reads [withheld]", `rotate 2/2 ada at write, account "u-1", credential t-2`)
 	if has(works); ada.Given["token"] != "the-token-t-3" || len(vendor.users["u-1"].Tokens) != 1 || ada.Applied.Level != "write" {
 		t.Fatalf("after a rotation the engine has %+v, and the account the tokens %v", ada, vendor.users["u-1"].Tokens)
 	}
@@ -284,7 +289,7 @@ func TestAnAgentsAccount(t *testing.T) {
 		t.Errorf("one who left and has no account is asked about: %v, %v", got, err)
 	}
 	if want := []string{"POST /v1/users", "POST /v1/users/u-1/tokens", "PATCH /v1/users/u-1", "POST /v1/users/u-1/tokens",
-		"DELETE /v1/users/u-1/tokens/t-2", "PATCH /v1/users/u-1", "DELETE /v1/users/u-1/tokens/t-3", "DELETE /v1/users/u-1"}; !slices.Equal(vendor.asked, want) {
+		"DELETE /v1/me/tokens/t-2 with the-token-t-3", "PATCH /v1/users/u-1", "DELETE /v1/users/u-1/tokens/t-3", "DELETE /v1/users/u-1"}; !slices.Equal(vendor.asked, want) {
 		t.Errorf("the vendor was asked\n%s", strings.Join(vendor.asked, "\n"))
 	}
 }
