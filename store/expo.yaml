@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/expo
+versions:
+  0.2.0:
+    published: 2026-12-27
+    digest: "sha256:a27a00195ea88d81ee27259c4b1cd41cc5c693dd4bd8af18eb8056460611f6b9"
