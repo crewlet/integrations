@@ -1,0 +1,568 @@
+# GitLab, for code, issues and pipelines. Each agent works as a service account of its own,
+# which the program makes in the company's group and keeps to the role chosen here. One
+# webhook, which the program keeps as well, brings what happens there.
+format: 1
+name: gitlab
+version: 0.1.0
+title: GitLab
+summary: Each agent gets a service account of its own in your group, so it owns what it builds.
+category: code
+hosts: ["{company.url}"]
+
+program: {protocol: 1}
+
+company:
+  steps:
+    - "Find the path of your [top-level group](https://gitlab.com/dashboard/groups), or of the one on your own GitLab."
+    - "As an owner of that group, create a [legacy personal access token](https://gitlab.com/-/user_settings/personal_access_tokens/legacy/new) with the scope **api**. On your own GitLab an administrator's token can do more."
+    - "Paste it here and test it."
+  settings:
+    url:
+      kind: url
+      label: GitLab address
+      hint: Leave it as it is unless you host GitLab yourself.
+      default: https://gitlab.com
+    group:
+      kind: text
+      label: Top-level group
+      hint: "Its path, as in **gitlab.com/acme**. The agents' accounts belong to it."
+      example: acme
+      shape: {pattern: "[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.][A-Za-z0-9_.-]*)*", says: "a group's path, without the address before it"}
+    token:
+      kind: secret
+      label: Access token
+      hint: "A legacy personal access token with the scope **api**, from an owner of the group."
+      more: "Crewlet makes and looks after the agents' accounts with it, and keeps the webhook. It never reaches an agent. An administrator's token on your own GitLab also lets Crewlet block an account that is turned off."
+    projects:
+      kind: list
+      label: Projects
+      hint: The projects the agents may be given, such as acme/shop. Leave it empty for every project of the group.
+      example: acme/shop
+      optional: true
+      shape: {pattern: "[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.][A-Za-z0-9_.-]*)+", says: "a project's whole path, such as acme/shop"}
+    accounts:
+      kind: choice
+      label: Who owns the agents' accounts
+      default: group
+      options:
+        - {value: group, label: The group, note: An owner of the group can manage them.}
+        - {value: instance, label: The whole GitLab instance, note: Only on your own GitLab and with an administrator's token.}
+    username_prefix:
+      kind: text
+      label: Start of the agents' usernames
+      hint: "The agent ada is **{company.username_prefix}-ada** at GitLab."
+      default: crewlet
+      shape: {pattern: "[a-z0-9]([a-z0-9_.-]{0,40}[a-z0-9])?", says: "small letters, digits and . _ - between them"}
+    webhook_on:
+      kind: choice
+      label: Where the webhook is
+      default: auto
+      options:
+        - {value: auto, label: "The group, or each project", note: On the group where your plan has group webhooks. Otherwise on each project.}
+        - {value: group, label: The group alone, note: Takes GitLab Premium.}
+        - {value: projects, label: Each project}
+  keeps:
+    signing_key: {secret: true, make: whsec}
+    mark: {label: Mark of the webhook, by: program}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels: program
+    scope:
+      label: Projects
+      one: project
+      empty: every project of the group
+      shape: {pattern: "[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.][A-Za-z0-9_.-]*)+", says: "a project's whole path, such as acme/shop"}
+    rotates: true
+    changes:
+      create:
+        - "Create a GitLab service account"
+        - {say: "Make it a member of {scope} as {level}", verb: grant}
+        - {say: "Make its access token", verb: mint}
+      enable:
+        - {say: "Turn its account back on", note: "It is unblocked where an administrator's token blocked it. Otherwise its memberships come back."}
+        - {say: "Make it a member of {scope} as {level}", verb: grant}
+        - {say: "Make a new access token", verb: mint}
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      level:
+        - "Change its role in {scope} to {level}"
+        - {say: "Make a new access token, where the role needs another one", verb: mint}
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      scope: ["Move its membership to {scope}"]
+      mint:
+        - "Make a new access token"
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      rotate:
+        - "Make a new access token"
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      retire: ["Revoke its older access tokens"]
+      disable:
+        - {say: "Turn its account off", note: "With an administrator's token the account is blocked. Otherwise it loses its memberships. GitLab keeps it and its history."}
+      revoke: ["Revoke the access tokens Crewlet made for it"]
+      remove:
+        - {say: "Delete its service account", note: "GitLab keeps what it wrote under the name Ghost User."}
+  keeps:
+    token: {label: Access token, secret: true, by: program}
+  box:
+    env:
+      GITLAB_TOKEN: "{agent.token}"
+      GITLAB_HOST: "{company.url}"
+
+people:
+  label: GitLab username
+  hint: "The name after the @ on your GitLab profile."
+  shape: {pattern: "[a-z0-9_.][a-z0-9_.-]*", says: "letters, digits and . _ -"}
+  ignore_case: true
+  mention: "@{id}"
+
+tools:
+  read_issue:
+    about: Read one issue, with its description, labels, assignees and state.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      number: {about: "The issue's number, as in #12", kind: number}
+    get: "{company.url}/api/v4/projects/{args.project}/issues/{args.number}"
+  list_issues:
+    about: List a project's issues, the one changed last first.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      state: {about: Only those in this state, options: [opened, closed], optional: true}
+      labels: {about: "Only those with all of these labels, separated by commas", optional: true}
+      assignee: {about: Only those assigned to this username, optional: true}
+      search: {about: Words to look for in the title and the description, optional: true}
+      page: {about: "The page, 20 to each, from 1", kind: number, optional: true}
+    get: "{company.url}/api/v4/projects/{args.project}/issues"
+    query:
+      state: "{args.state}"
+      labels: "{args.labels}"
+      assignee_username: "{args.assignee}"
+      search: "{args.search}"
+      page: "{args.page}"
+      order_by: updated_at
+  create_issue:
+    about: Open an issue under your own name.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      title: {about: The title}
+      description: {about: "The description, in Markdown", optional: true}
+      labels: {about: "Labels, separated by commas", optional: true}
+      assignee_id: {about: "The id of the user it is for, from find_user", kind: number, optional: true}
+    post: "{company.url}/api/v4/projects/{args.project}/issues"
+    json: {title: "{args.title}", description: "{args.description}", labels: "{args.labels}", assignee_id: "{args.assignee_id}"}
+  update_issue:
+    about: Change an issue. What you leave out stays as it is.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      number: {about: "The issue's number, as in #12", kind: number}
+      title: {about: A new title, optional: true}
+      description: {about: "A new description, in place of all of the old one", optional: true}
+      labels: {about: "All the labels it is to have, separated by commas", optional: true}
+      assignee_id: {about: "The id of the user it is for, from find_user", kind: number, optional: true}
+      state: {about: Close it or open it again, options: [close, reopen], optional: true}
+    put: "{company.url}/api/v4/projects/{args.project}/issues/{args.number}"
+    json: {title: "{args.title}", description: "{args.description}", labels: "{args.labels}", assignee_id: "{args.assignee_id}", state_event: "{args.state}"}
+  read_merge_request:
+    about: Read one merge request, with its description, branches, reviewers, state and whether it can be merged.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      number: {about: "The merge request's number, as in !12", kind: number}
+    get: "{company.url}/api/v4/projects/{args.project}/merge_requests/{args.number}"
+  list_merge_requests:
+    about: List a project's merge requests, the one changed last first.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      state: {about: Only those in this state, options: [opened, closed, merged], optional: true}
+      source_branch: {about: Only those from this branch, optional: true}
+      author: {about: Only those of this username, optional: true}
+      reviewer: {about: Only those this username is to review, optional: true}
+      page: {about: "The page, 20 to each, from 1", kind: number, optional: true}
+    get: "{company.url}/api/v4/projects/{args.project}/merge_requests"
+    query:
+      state: "{args.state}"
+      source_branch: "{args.source_branch}"
+      author_username: "{args.author}"
+      reviewer_username: "{args.reviewer}"
+      page: "{args.page}"
+      order_by: updated_at
+  read_changes:
+    about: Read the changes of a merge request, file by file.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      number: {about: "The merge request's number, as in !12", kind: number}
+      page: {about: "The page, 20 files to each, from 1", kind: number, optional: true}
+    get: "{company.url}/api/v4/projects/{args.project}/merge_requests/{args.number}/diffs"
+    query: {page: "{args.page}"}
+  create_merge_request:
+    about: Open a merge request under your own name, for a branch that you pushed.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      source_branch: {about: The branch with the changes}
+      target_branch: {about: "The branch they go into, such as main"}
+      title: {about: "The title. One that begins with Draft: can't be merged yet"}
+      description: {about: "The description, in Markdown", optional: true}
+      reviewer_ids: {about: "The ids of the users who are to review it, from find_user", kind: list, optional: true}
+    post: "{company.url}/api/v4/projects/{args.project}/merge_requests"
+    json:
+      source_branch: "{args.source_branch}"
+      target_branch: "{args.target_branch}"
+      title: "{args.title}"
+      description: "{args.description}"
+      reviewer_ids: "{args.reviewer_ids}"
+  update_merge_request:
+    about: Change a merge request. What you leave out stays as it is.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      number: {about: "The merge request's number, as in !12", kind: number}
+      title: {about: A new title, optional: true}
+      description: {about: "A new description, in place of all of the old one", optional: true}
+      target_branch: {about: Another branch for the changes to go into, optional: true}
+      labels: {about: "All the labels it is to have, separated by commas", optional: true}
+      assignee_id: {about: "The id of the user it is for, from find_user", kind: number, optional: true}
+      reviewer_ids: {about: "The ids of all who are to review it, from find_user", kind: list, optional: true}
+      state: {about: Close it or open it again, options: [close, reopen], optional: true}
+    put: "{company.url}/api/v4/projects/{args.project}/merge_requests/{args.number}"
+    json:
+      title: "{args.title}"
+      description: "{args.description}"
+      target_branch: "{args.target_branch}"
+      labels: "{args.labels}"
+      assignee_id: "{args.assignee_id}"
+      reviewer_ids: "{args.reviewer_ids}"
+      state_event: "{args.state}"
+  approve:
+    about: Approve a merge request that you have reviewed.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      number: {about: "The merge request's number, as in !12", kind: number}
+      sha: {about: "The commit you reviewed. GitLab refuses if there is a newer one"}
+    post: "{company.url}/api/v4/projects/{args.project}/merge_requests/{args.number}/approve"
+    json: {sha: "{args.sha}"}
+  read_comments:
+    about: Read the discussions of an issue or a merge request. Each has an id, by which you can reply in it.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      on: {about: What they are on, options: [issues, merge_requests]}
+      number: {about: Its number, kind: number}
+      page: {about: "The page, 20 to each, from 1", kind: number, optional: true}
+    get: "{company.url}/api/v4/projects/{args.project}/{args.on}/{args.number}/discussions"
+    query: {page: "{args.page}"}
+  comment:
+    about: Write a comment on an issue or a merge request. Write @username to tell somebody of it.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      on: {about: What it is on, options: [issues, merge_requests]}
+      number: {about: Its number, kind: number}
+      text: {about: "The comment, in Markdown"}
+    post: "{company.url}/api/v4/projects/{args.project}/{args.on}/{args.number}/notes"
+    json: {body: "{args.text}"}
+  reply:
+    about: Reply in a discussion of an issue or a merge request.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      on: {about: What the discussion is on, options: [issues, merge_requests]}
+      number: {about: Its number, kind: number}
+      discussion: {about: "The discussion's id, from the event or from read_comments"}
+      text: {about: "The reply, in Markdown"}
+    post: "{company.url}/api/v4/projects/{args.project}/{args.on}/{args.number}/discussions/{args.discussion}/notes"
+    json: {body: "{args.text}"}
+  list_jobs:
+    about: List the jobs of a pipeline and how each one ended.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      pipeline: {about: "The pipeline's id", kind: number}
+      page: {about: "The page, 20 to each, from 1", kind: number, optional: true}
+    get: "{company.url}/api/v4/projects/{args.project}/pipelines/{args.pipeline}/jobs"
+    query: {page: "{args.page}"}
+  read_job_log:
+    about: Read what a job of a pipeline printed.
+    args:
+      project: {about: "The project's path, such as acme/shop"}
+      job: {about: "The job's id, from list_jobs", kind: number}
+    get: "{company.url}/api/v4/projects/{args.project}/jobs/{args.job}/trace"
+  find_user:
+    about: Find a user by their username, for the id that an assignment takes.
+    args:
+      username: {about: "The username, without the @"}
+    get: "{company.url}/api/v4/users"
+    query: {username: "{args.username}"}
+
+pages:
+  home:
+    label: GitLab
+    url: "{company.url}/"
+    paths: true
+    except: [users/sign_in, oauth]
+  groups: {label: Your groups, url: "{company.url}/dashboard/groups"}
+  tokens: {label: [User settings, Personal access tokens], url: "{company.url}/-/user_settings/personal_access_tokens"}
+  new_project: {label: New project, url: "{company.url}/projects/new"}
+
+auth:
+  # A personal access token goes in a header of its own. As a bearer GitLab takes one too,
+  # and reads it as OAuth's first.
+  company:
+    headers: {PRIVATE-TOKEN: "{company.token}"}
+  agent:
+    headers: {PRIVATE-TOKEN: "{agent.token}"}
+
+answers:
+  says: [message, error_description, error]
+
+webhook:
+  register: {by: program}
+  proof: {kind: standard, secret: "{company.signing_key}"}
+  id: header.webhook-id
+  # What an event is about goes by the project's number, which outlives another name and a
+  # move. People read its path among the facts.
+  events:
+    - when: {object_kind: issue, object_attributes.action: open}
+      did: A GitLab issue was opened
+      do: >-
+        If it is assigned to you, the work is yours. Make any code change it needs in your own checkout, and open the
+        merge request under your own identity. If it is not yours, reassign it to whoever it belongs to. If you were
+        only mentioned, answer what you were asked, in a comment on the issue.
+      for:
+        - {account: "assignees[].username", because: The issue is assigned to you, waits: true}
+        - {mention: object_attributes.description, as: "@{account}", because: The description mentions you, waits: true}
+      by: user.username
+      about: "{project.id}#{object_attributes.iid}"
+      work: {id: "{project.id}#{object_attributes.iid}", key: "{project.path_with_namespace}#{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      text: object_attributes.description
+      writer: user.username
+      whole: true
+      facts: {Project: project.path_with_namespace}
+    - when: {object_kind: issue, object_attributes.action: reopen}
+      did: A GitLab issue was opened again
+      do: >-
+        If it is assigned to you, the work is yours again. Read why it was opened again before you go on. If it is not
+        yours, reassign it to whoever it belongs to. If you only take part, this is news and needs no answer.
+      for:
+        - {account: "assignees[].username", because: The issue is assigned to you, waits: true}
+        - {account: object_attributes.author_id, because: You opened the issue}
+        - {followers: true, because: You take part in the issue}
+      by: user.username
+      about: "{project.id}#{object_attributes.iid}"
+      work: {id: "{project.id}#{object_attributes.iid}", key: "{project.path_with_namespace}#{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      text: object_attributes.description
+      whole: true
+      facts: {Project: project.path_with_namespace}
+    - when: {object_kind: issue, object_attributes.action: update}
+      did: A GitLab issue was changed and now names you
+      do: >-
+        If it was assigned to you, the work is yours. Make any code change it needs in your own checkout, and open the
+        merge request under your own identity. If it is not yours, reassign it to whoever it belongs to. If you were
+        only mentioned, answer what you were asked, in a comment on the issue.
+      for:
+        - {account: "changes.assignees.current[].username", except: "changes.assignees.previous[].username", because: The issue was assigned to you, waits: true}
+        - {mention: changes.description.current, as: "@{account}", except: changes.description.previous, because: The description now mentions you, waits: true}
+      by: user.username
+      about: "{project.id}#{object_attributes.iid}"
+      work: {id: "{project.id}#{object_attributes.iid}", key: "{project.path_with_namespace}#{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      text: object_attributes.description
+      whole: true
+      facts: {Project: project.path_with_namespace}
+    - when: {object_kind: issue, object_attributes.action: close}
+      did: A GitLab issue was closed
+      do: If the work was yours, stop what is still under way on it. Otherwise this is news and needs no answer.
+      for:
+        - {account: "assignees[].username", because: The issue is assigned to you}
+        - {account: object_attributes.author_id, because: You opened the issue}
+        - {followers: true, because: You take part in the issue}
+      by: user.username
+      about: "{project.id}#{object_attributes.iid}"
+      work: {id: "{project.id}#{object_attributes.iid}", key: "{project.path_with_namespace}#{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      facts: {Project: project.path_with_namespace}
+
+    - when: {object_kind: merge_request, object_attributes.action: open}
+      did: A GitLab merge request was opened
+      do: >-
+        If you are asked to review it, do that. If you are not the right reviewer, ask whoever is and remove yourself
+        from the reviewers. If it is assigned to you, see it through until it is merged, or reassign it to whoever it
+        belongs to. If you were only mentioned, answer what you were asked, in a comment on it.
+      for:
+        - {account: "reviewers[].username", because: You are asked to review it, waits: true}
+        - {account: "assignees[].username", because: The merge request is assigned to you, waits: true}
+        - {mention: object_attributes.description, as: "@{account}", because: The description mentions you, waits: true}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      text: object_attributes.description
+      writer: user.username
+      whole: true
+      facts: {Project: project.path_with_namespace, From: object_attributes.source_branch, Into: object_attributes.target_branch}
+    - when: {object_kind: merge_request, object_attributes.action: reopen}
+      did: A GitLab merge request was opened again
+      do: >-
+        If you are asked to review it, do that, or ask whoever is the right reviewer and remove yourself. If it is
+        assigned to you, see it through until it is merged. If you only take part, this is news and needs no answer.
+      for:
+        - {account: "reviewers[].username", because: You are asked to review it, waits: true}
+        - {account: "assignees[].username", because: The merge request is assigned to you, waits: true}
+        - {account: object_attributes.author_id, because: You opened the merge request}
+        - {followers: true, because: You take part in the merge request}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      text: object_attributes.description
+      whole: true
+      facts: {Project: project.path_with_namespace, From: object_attributes.source_branch, Into: object_attributes.target_branch}
+    - when: {object_kind: merge_request, object_attributes.action: update}
+      did: A GitLab merge request was changed and now names you
+      do: >-
+        If you were asked to review it, do that. If you are not the right reviewer, ask whoever is and remove yourself
+        from the reviewers. If it was assigned to you, see it through until it is merged, or reassign it to whoever it
+        belongs to. If you were only mentioned, answer what you were asked, in a comment on it.
+      for:
+        - {account: "changes.reviewers.current[].username", except: "changes.reviewers.previous[].username", because: You were asked to review it, waits: true}
+        - {account: "changes.assignees.current[].username", except: "changes.assignees.previous[].username", because: The merge request was assigned to you, waits: true}
+        - {mention: changes.description.current, as: "@{account}", except: changes.description.previous, because: The description now mentions you, waits: true}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      text: object_attributes.description
+      whole: true
+      facts: {Project: project.path_with_namespace, From: object_attributes.source_branch, Into: object_attributes.target_branch}
+    - when: {object_kind: merge_request, object_attributes.action: [approval, approved]}
+      did: A GitLab merge request was approved
+      do: If it is yours, see whether anything else keeps it from being merged. Otherwise this is news and needs no answer.
+      for:
+        - {account: "assignees[].username", because: The merge request is assigned to you}
+        - {account: object_attributes.author_id, because: You opened the merge request}
+        - {followers: true, because: You take part in the merge request}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      facts: {Project: project.path_with_namespace}
+    - when: {object_kind: merge_request, object_attributes.action: [unapproval, unapproved]}
+      did: An approval of a GitLab merge request was withdrawn
+      do: If it is yours, find out what has to change. Otherwise this is news and needs no answer.
+      for:
+        - {account: "assignees[].username", because: The merge request is assigned to you}
+        - {account: object_attributes.author_id, because: You opened the merge request}
+        - {followers: true, because: You take part in the merge request}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      facts: {Project: project.path_with_namespace}
+    - when: {object_kind: merge_request, object_attributes.action: merge}
+      did: A GitLab merge request was merged
+      do: If somebody waits for the result of it, tell them where they asked. Otherwise this is news and needs no answer.
+      for:
+        - {account: "assignees[].username", because: The merge request is assigned to you}
+        - {account: object_attributes.author_id, because: You opened the merge request}
+        - {followers: true, because: You take part in the merge request}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      facts: {Project: project.path_with_namespace, Into: object_attributes.target_branch, Commit: object_attributes.merge_commit_sha}
+    - when: {object_kind: merge_request, object_attributes.action: close}
+      did: A GitLab merge request was closed without being merged
+      do: If the work was yours, stop what is still under way on it and find out why. Otherwise this is news and needs no answer.
+      for:
+        - {account: "assignees[].username", because: The merge request is assigned to you}
+        - {account: object_attributes.author_id, because: You opened the merge request}
+        - {followers: true, because: You take part in the merge request}
+      by: user.username
+      about: "{project.id}!{object_attributes.iid}"
+      work: {id: "{project.id}!{object_attributes.iid}", key: "{project.path_with_namespace}!{object_attributes.iid}", project: project.path_with_namespace}
+      title: object_attributes.title
+      link: object_attributes.url
+      facts: {Project: project.path_with_namespace}
+
+    # A comment that somebody changed: who did need not be who wrote it, so no writer is named.
+    - when: {object_kind: note, object_attributes.action: update}
+      did: A comment at GitLab was changed
+      do: >-
+        If the comment asks you something, answer it there, in the same discussion. If you only take part, this is news
+        and needs no answer.
+      for:
+        - {mention: object_attributes.note, as: "@{account}", because: The comment mentions you, waits: true}
+        - {account: ["merge_request.assignees[].username", "issue.assignees[].username"], because: It is assigned to you}
+        - {account: [merge_request.author_id, issue.author_id], because: You opened it}
+        - {followers: true, because: You take part in it}
+      by: user.username
+      about: ["{project.id}!{merge_request.iid}", "{project.id}#{issue.iid}", "{project.id}@{commit.id}", object_attributes.url]
+      work:
+        id: ["{project.id}!{merge_request.iid}", "{project.id}#{issue.iid}"]
+        key: ["{project.path_with_namespace}!{merge_request.iid}", "{project.path_with_namespace}#{issue.iid}"]
+        project: project.path_with_namespace
+      title: [merge_request.title, issue.title, commit.title, snippet.title]
+      link: object_attributes.url
+      text: object_attributes.note
+      facts: {Project: project.path_with_namespace, Discussion: object_attributes.discussion_id, File: [object_attributes.position.new_path, object_attributes.position.old_path], Line: [object_attributes.position.new_line, object_attributes.position.old_line]}
+    - when: {object_kind: note}
+      did: Somebody wrote a comment at GitLab
+      do: >-
+        If the comment asks you something, answer it there, in the same discussion. If you only take part, this is news
+        and needs no answer.
+      for:
+        - {mention: object_attributes.note, as: "@{account}", because: The comment mentions you, waits: true}
+        - {account: ["merge_request.assignees[].username", "issue.assignees[].username"], because: It is assigned to you}
+        - {account: [merge_request.author_id, issue.author_id], because: You opened it}
+        - {followers: true, because: You take part in it}
+      by: user.username
+      about: ["{project.id}!{merge_request.iid}", "{project.id}#{issue.iid}", "{project.id}@{commit.id}", object_attributes.url]
+      work:
+        id: ["{project.id}!{merge_request.iid}", "{project.id}#{issue.iid}"]
+        key: ["{project.path_with_namespace}!{merge_request.iid}", "{project.path_with_namespace}#{issue.iid}"]
+        project: project.path_with_namespace
+      title: [merge_request.title, issue.title, commit.title, snippet.title]
+      link: object_attributes.url
+      text: object_attributes.note
+      writer: user.username
+      facts: {Project: project.path_with_namespace, Discussion: object_attributes.discussion_id, File: [object_attributes.position.new_path, object_attributes.position.old_path], Line: [object_attributes.position.new_line, object_attributes.position.old_line]}
+
+    - when: {object_kind: pipeline, object_attributes.status: failed}
+      did: A GitLab pipeline that you started has failed
+      do: You started it, so it is yours to fix. Read the log of the job that failed, and correct the cause.
+      for: {account: user.username, because: You started the pipeline}
+      by: user.username
+      tell_author: true
+      about: ["{project.id}!{merge_request.iid}", "{project.id} pipeline {object_attributes.id}"]
+      work: {id: "{project.id}!{merge_request.iid}", key: "{project.path_with_namespace}!{merge_request.iid}", project: project.path_with_namespace}
+      title: [merge_request.title, commit.title]
+      link: [object_attributes.url, "{project.web_url}/-/pipelines/{object_attributes.id}"]
+      facts: {Project: project.path_with_namespace, Pipeline: object_attributes.id, Branch: object_attributes.ref, Commit: object_attributes.sha}
+
+atlas:
+  account: "{company.url}/{company.group}"
+  does: [code_hosting, ci]
+  parts:
+    group:
+      by: program
+      label: The group
+      needs: a member of the group
+      holds: {kind: vendor_account}
+    projects:
+      by: program
+      label: Projects
+      needs: a member of the group
+      holds: {kind: repository}
+    pipelines:
+      by: program
+      label: Pipelines and environments
+      needs: the Reporter role in the group
+      holds:
+        - {kind: pipeline}
+        - {relation: deployed_by, from: endpoint}

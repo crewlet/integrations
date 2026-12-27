@@ -1,0 +1,152 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/crewlet/integrations/sdk/go/module"
+	"github.com/crewlet/integrations/sdk/go/moduletest"
+)
+
+// kept is the webhook seen to by a sync.
+func kept(t *testing.T, e *moduletest.Engine) module.WebhookAnswer {
+	t.Helper()
+	answer, err := e.Webhook(module.WantKept, hooksAddress, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answer
+}
+
+// TestTheWebhookIsMadeOnceAndPutRight: a sync that finds it as it has to be writes
+// nothing, and one that differs in anything GitLab shows is written anew.
+func TestTheWebhookIsMadeOnceAndPutRight(t *testing.T) {
+	g := newGitLab(t)
+	e := connected(t, g)
+	kept(t, e)
+	same(t, "the first sync asks for", g.wrote, `["POST /groups/1/hooks"]`)
+	made := g.hooks[""][0]
+	key, _ := e.Given["signing_key"].(string)
+	if made["signing_token"] != key || !strings.HasPrefix(key, "whsec_") || made["url"] != hooksAddress || made["name"] != "Crewlet" {
+		t.Errorf("it is %v, and the key %q", made, key)
+	}
+	on := 0
+	for name, want := range events {
+		if made[name] != want {
+			t.Errorf("%s is %v", name, made[name])
+		}
+		if want {
+			on++
+		}
+	}
+	if on != 4 {
+		t.Errorf("it brings %d kinds of event", on)
+	}
+
+	g.wrote = nil
+	kept(t, e)
+	same(t, "the next sync asks for", g.wrote, `null`)
+
+	for what, change := range map[string]func(){
+		"address":     func() { made["url"] = "https://older.example.com/webhooks/gitlab" },
+		"name":        func() { made["name"] = "Mine" },
+		"event":       func() { made["note_events"] = false },
+		"other event": func() { made["push_events"] = true },
+		"certificate": func() { made["enable_ssl_verification"] = false },
+		"no key":      func() { delete(made, "signing_token_present") },
+	} {
+		change()
+		g.wrote = nil
+		look, err := e.Webhook(module.WantKept, hooksAddress, true)
+		if err != nil || len(look.Found) != 1 || look.Found[0].Kind != module.IngressBlocked || len(g.wrote) > 0 {
+			t.Errorf("%s: a look finds %+v (%v), and wrote %q", what, look.Found, err, g.wrote)
+		}
+		kept(t, e)
+		if len(g.wrote) != 1 || !strings.HasPrefix(g.wrote[0], "PUT /groups/1/hooks/") {
+			t.Errorf("%s: a sync asks for %q", what, g.wrote)
+		}
+	}
+
+	// GitLab stopped sending, and one more of ours is there.
+	made["alert_status"], g.wrote = "disabled", nil
+	g.hooks[""] = append(g.hooks[""], row{"id": 900, "url": hooksAddress})
+	kept(t, e)
+	same(t, "a stopped one, and one too many, ask for", g.wrote, `["DELETE /groups/1/hooks/900","POST /groups/1/hooks/101/test/push_events"]`)
+	if made["alert_status"] != "executable" {
+		t.Error("the webhook is still stopped")
+	}
+}
+
+// TestSomebodyElsesWebhookIsLeftAlone, also by a disconnect: another deployment's of
+// Crewlet has the same name and another mark.
+func TestSomebodyElsesWebhookIsLeftAlone(t *testing.T) {
+	g := newGitLab(t)
+	other := row{"id": 900, "url": "https://other.example.com/webhooks/gitlab", "name": hookName, "description": markOf("another")}
+	g.hooks[""] = []row{other}
+	g.hooks["acme/shop"] = []row{{"id": 901, "url": hooksAddress}}
+	e := connected(t, g)
+	kept(t, e)
+	if len(g.hooks[""]) != 2 {
+		t.Fatalf("the group has %v", g.hooks[""])
+	}
+	if _, err := e.Webhook(module.WantGone, hooksAddress, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.hooks[""]) != 1 || len(g.hooks["acme/shop"]) > 0 {
+		t.Errorf("a disconnect leaves %v", g.hooks)
+	}
+}
+
+// TestWhereTheWebhookGoes: on each project under a plan without webhooks of a group, and
+// in one of the two places only.
+func TestWhereTheWebhookGoes(t *testing.T) {
+	g := newGitLab(t)
+	g.plan = "free"
+	e := connected(t, g)
+	kept(t, e)
+	same(t, "a free plan asks for", g.wrote, `["POST /projects/acme%2Fshop/hooks","POST /projects/acme%2Fweb%2Fsite/hooks"]`)
+
+	g.plan, g.wrote = "premium", nil
+	e.Given["projects"] = []string{"acme/shop", "acme/web/site"}
+	kept(t, e)
+	if len(g.hooks[""]) != 1 || len(g.hooks["acme/shop"])+len(g.hooks["acme/web/site"]) > 0 {
+		t.Errorf("a plan with them leaves %v", g.hooks)
+	}
+	e.Given["webhook_on"], e.Given["projects"] = "projects", []string{"acme/shop", "acme/gone"}
+	kept(t, e)
+	if len(g.hooks[""]) > 0 || len(g.hooks["acme/shop"]) != 1 {
+		t.Errorf("each project by choice leaves %v", g.hooks)
+	}
+
+	g.plan, e.Given["webhook_on"] = "free", "group"
+	_, err := e.Webhook(module.WantKept, hooksAddress, false)
+	if no := refusal(t, err); !strings.Contains(no.Said, "has no webhooks of a group") {
+		t.Errorf("the group by choice on a free plan is told as %+v", no)
+	}
+
+	// One's own GitLab without a licence has no such page.
+	g = newGitLab(t)
+	g.deny["GET /groups/1/hooks"], g.deny["GET /namespaces/1"] = http.StatusNotFound, http.StatusNotFound
+	kept(t, connected(t, g))
+	if len(g.hooks["acme/shop"]) != 1 {
+		t.Errorf("without a page for them it leaves %v", g.hooks)
+	}
+
+	// A PLAN THAT CAN'T BE READ IS NOT A FREE ONE.
+	g = newGitLab(t)
+	g.deny["GET /namespaces/1"] = http.StatusBadGateway
+	if _, err := connected(t, g).Webhook(module.WantKept, hooksAddress, false); err == nil || len(g.wrote) > 0 {
+		t.Errorf("an unreadable plan comes to %v, and wrote %q", err, g.wrote)
+	}
+}
+
+// TestAGitLabThatCannotSign is refused, and no webhook is left there.
+func TestAGitLabThatCannotSign(t *testing.T) {
+	g := newGitLab(t)
+	g.unsigned = true
+	_, err := connected(t, g).Webhook(module.WantKept, hooksAddress, false)
+	if no := refusal(t, err); no.Remedy != "Update GitLab to 19.1 or newer" || len(g.hooks[""]) > 0 {
+		t.Errorf("is told %+v, and leaves %v", no, g.hooks)
+	}
+}
