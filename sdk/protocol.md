@@ -347,7 +347,7 @@ One step of a change to an agent's account.
 |---|---|
 | `change` | What is to be done, in the table below |
 | `step`, `steps` | Which step this is, from 0, and how many there are: one for each sentence that the definition has under `agent.access.changes`, and else one |
-| `agent` | The agent, as [`accounts`](#accounts) has it, with what the steps before this one made |
+| `agent` | The agent, as [`accounts`](#accounts) has it, with the `account` that a step before this one made, and with the `credential` from before the change |
 | `have` | What `accounts` last answered for it. It is left out where there was no account |
 | `before` | What each step before this one answered: `id`, `name`, `also`, `off`, `gone` and `made` |
 
@@ -381,7 +381,7 @@ The answer `{}` says that the step is done. It can have more:
 
 - **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. Where a result has `unkept`, delete what was made, and answer `failed`.
 - **A change can end halfway**, by a `refused`, a `waits`, a `failed` or a run that broke off. The engine records what was kept, and what an answer says was made, beside a `refused` or a `waits` too. Then it asks for `accounts` again, and for the change that is needed by then, from its first step. So each step has to come out right where a part of it is done already.
-- **A step that deletes the old credential** finds the new one in `agent`. So it goes by what the vendor lists, and deletes all of the program's own but that one.
+- **A step that deletes the old credential** finds it in `agent`. The new one is in `before`, as `made`, and a request as the agent is signed with it from the moment that it is kept. After a change that ended halfway, `agent` has the new one: the old one is then for `accounts` to name, under `retired`.
 
 ### `check`
 
