@@ -632,7 +632,10 @@ func TestAPlanThatNothingSigns(t *testing.T) {
 		t.Errorf("the agent is told %+v, %v, and the vendor reads %v", told, err, signed)
 	}
 
-	delete(engine.Agents["ada"].Given, "token")
+	engine = opens(t, plans(func(context.Context, *module.Run, module.PlanQuestion) (module.PlanAnswer, error) {
+		delete(engine.Agents["ada"].Given, "token") // it is taken away while the program plans
+		return plan, nil
+	}), nobody)
 	if _, err := engine.Plan("ada", "publish", nil); err == nil ||
 		err.Error() != `the engine does not take the plan: writes[1]: {agent.token} has no value yet, and "agent" can't sign without it` {
 		t.Errorf("without the agent's token the plan is %v", err)
@@ -713,7 +716,7 @@ func TestTheToolsThatAsk(t *testing.T) {
 			want: `tools.publish is from "write", and agent.access.levels has no such level`},
 		"an empty tool": {program: plans(plan), old: "tools:\n", now: "tools:\n  nothing:\n", want: "tools.nothing says nothing"},
 		"no path to the vendor's words": {program: plans(plan), old: "says: [\"errors[0].detail\", error]", now: "says: errors[0",
-			want: `line 36: "errors[0" is no path: it has a bracket that holds no number`},
+			want: `line 40: "errors[0" is no path: it has a bracket that holds no number`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			at := definedFrom(t, shop, c.old, c.now)
