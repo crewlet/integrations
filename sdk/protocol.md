@@ -466,7 +466,7 @@ Each can also have a `name`, a `purpose`, an `environment` and an `importance`. 
 
 A key of your own, and the name of a pipeline, is made of letters, digits and `. _ ~ : + -`. It has up to 128 characters between two slashes and 512 in all, and none of its parts begins with a dot. In a name of the vendor's, write every byte but letters, digits and `. _ + -` as `~` and its two hex digits, so that no two names have one key: `eu west` is `eu~20west`.
 
-**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it.
+**Write no `key` for the account that this connection is to**, in an entry or in a line to it. The engine has an entry for it already, and makes its key of the settings, as `atlas.account` in the definition says: `Example Team` is `example-team` there. For another account, the vendor's id for it follows your vendor and a slash: up to 128 letters, digits and `. _ : / -`, of which the first and the last are a letter or a digit. The atlas has the key of an account and of a repository in lower case, whichever way you write it.
 
 | Fact | Its values |
 |---|---|

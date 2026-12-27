@@ -102,7 +102,8 @@ func (e *Engine) Atlas(part string) ([]module.Entry, error) {
 
 // ownAccount fills in the key of the account that the connection is to, which a program
 // leaves out: the vendor's name, and what atlas.account makes of the settings, in lower case
-// as the atlas has every account. Where that is nothing the engine takes the connection's
+// as the atlas has every account. One that is no key, as a team's name with a space in it, has
+// a hyphen for what does not fit. Where that is nothing the engine takes the connection's
 // name, unless that is the module's, as here.
 func (e *Engine) ownAccount(kind string, key *string) {
 	if kind != "vendor_account" || *key != "" {
@@ -112,10 +113,17 @@ func (e *Engine) ownAccount(kind string, key *string) {
 	name, _, _ := e.def.Atlas.Account.text(func(place string) (any, error) {
 		return e.def.Company.value(strings.TrimPrefix(place, "company."), e.Given)
 	})
-	if name = strings.TrimSpace(name); name != "" {
-		*key += "/" + strings.ToLower(name)
+	name = strings.ToLower(strings.TrimSpace(name))
+	if !account().fits(name) {
+		name = strings.Trim(unkeyed.ReplaceAllString(name, "-"), "-")
+	}
+	if name != "" {
+		*key += "/" + name
 	}
 }
+
+// unkeyed is what an account's name has a hyphen for.
+var unkeyed = regexp.MustCompile(`[^a-z0-9]+`)
 
 // vendor is the word for it on the atlas.
 func (d *definition) vendor() string { return cmp.Or(d.Atlas.Vendor, d.Name) }

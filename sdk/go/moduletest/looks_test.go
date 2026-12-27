@@ -264,6 +264,8 @@ func TestTheConnectionsOwnAccount(t *testing.T) {
 	const named = "  account: \"{company.site}\"\n"
 	for name, c := range map[string]struct{ atlas, site, own, other string }{
 		"named by a setting":          {named, " Acme ", "rack/acme", "rack/other"},
+		"a name that is no key":       {named, "Acme (EU) & more ", "rack/acme-eu-more", "rack/other"},
+		"a name without a letter":     {named, "!", "rack", "rack/other"},
 		"a setting nobody answered":   {named, "", "rack", "rack/other"},
 		"one that stands among words": {"  account: \"{company.site}-eu\"\n", "", "rack", "rack/other"},
 		"named by nothing":            {"", "acme", "rack", "rack/other"},
