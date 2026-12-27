@@ -511,6 +511,69 @@ func TestAChangeNobodyAsksFor(t *testing.T) {
 	}
 }
 
+// WHAT THE VENDOR GIVES OUT ONCE STAYS WHILE THE AGENT IS OFF, as no change can make it again. One
+// that can be made again is what the agent signs in with, wherever the definition has it, and all
+// that a revoke deletes: with none of those the engine asks for no revoke.
+func TestWhatIsGivenOutOnce(t *testing.T) {
+	const (
+		token = "    token: {label: Token, secret: true, by: program}\n"
+		once  = "    app_key: {label: App key, secret: true, by: program, once: true}\n"
+	)
+	playing := func(t *testing.T, keeps string, has module.Account, answer module.ChangeAnswer) (*moduletest.Engine, *moduletest.Agent, *int) {
+		t.Helper()
+		asked := 0
+		p := idle()
+		p.Accounts = func(context.Context, *module.Run, module.AccountsQuestion) (module.AccountsAnswer, error) {
+			return module.AccountsAnswer{Agents: map[string]module.Account{"ada": has}}, nil
+		}
+		p.Change = func(context.Context, *module.Run, module.ChangeQuestion) (module.ChangeAnswer, error) {
+			asked++
+			return answer, nil
+		}
+		engine := moduletest.New(t, definedFrom(t, rack, token, keeps), p, http.HandlerFunc(nobody))
+		ada := &moduletest.Agent{Given: module.Values{"app_key": "given-out-once"}}
+		engine.Given["key"], engine.Agents["ada"] = "company-key", ada
+		return engine, ada, &asked
+	}
+	for name, c := range map[string]struct {
+		keeps  string
+		change string
+		answer module.ChangeAnswer
+		stays  []string // of the two that it has
+		signs  bool     // whether what it signs in with is still on record
+		err    string
+	}{
+		"alone, as the agent is turned off": {once, "disable", module.ChangeAnswer{}, []string{"app_key"}, true, ""},
+		"alone, with a revoke": {once, "revoke", module.ChangeAnswer{}, []string{"app_key"}, true,
+			`the engine never asks for "revoke" with this definition, which has nothing that it changes`},
+		"before another":            {once + token, "revoke", module.ChangeAnswer{}, []string{"app_key"}, false, ""},
+		"after another":             {token + once, "revoke", module.ChangeAnswer{}, []string{"app_key"}, false, ""},
+		"that the vendor ended":     {once, "disable", module.ChangeAnswer{Dead: []string{"app_key"}}, nil, false, ""},
+		"of an account that is out": {once + token, "remove", module.ChangeAnswer{Gone: true}, nil, false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine, ada, asked := playing(t, c.keeps, module.Account{There: true, On: true, ID: "u-1"}, c.answer)
+			ada.Off, ada.Account, ada.Credential = true, &module.Known{ID: "u-1"}, &module.Credential{ID: "k-1"}
+			if c.keeps != once {
+				ada.Given["token"] = "the-token"
+			}
+			_, err := engine.Change("ada", c.change)
+			if (err == nil) != (c.err == "") || err != nil && err.Error() != c.err || (*asked == 0) != (c.err != "") {
+				t.Errorf("it ends with %v, the program asked %d times, want %s", err, *asked, c.err)
+			}
+			if left := slices.Sorted(maps.Keys(ada.Given)); !slices.Equal(left, c.stays) || (ada.Credential != nil) != c.signs {
+				t.Errorf("it keeps %q, and signs in with %+v, want %q", left, ada.Credential, c.stays)
+			}
+		})
+	}
+
+	engine, _, _ := playing(t, once+token, module.Account{}, module.ChangeAnswer{ID: "u-1"})
+	const short = "the program says that the change is done, and no request has kept agent.token, which the agent signs in with"
+	if _, err := engine.Change("ada", "create"); err == nil || err.Error() != short {
+		t.Errorf("an account with nothing but what is given out once: %v, want %s", err, short)
+	}
+}
+
 // WHAT BECAME OF A CHANGE that did not go through is on record as far as it went, for
 // the next one to go on from.
 func TestAChangeThatStops(t *testing.T) {

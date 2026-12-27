@@ -62,7 +62,8 @@ type Known struct {
 	Also []string `json:"also,omitempty"`
 }
 
-// Credential is what a change made for an agent to sign in with.
+// Credential is what a change made for an agent to sign in with: of several secrets the
+// first that the definition doesn't say is given out `once`, where there is one.
 type Credential struct {
 	// ID is the vendor's for it, as [ChangeAnswer.Made] said.
 	ID    string    `json:"id,omitempty"`

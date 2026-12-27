@@ -302,7 +302,7 @@ func (p *party) steps(change string) (int, error) {
 	a, brings := &p.Access, p.credential != ""
 	never := map[string]bool{
 		"level": !a.Levels.listed && len(a.Levels.all) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
-		"mint": !brings, "revoke": !brings, "retire": !brings, "rotate": !brings || !a.Rotates,
+		"mint": !brings, "revoke": !p.revokes(p.credential), "retire": !brings, "rotate": !brings || !a.Rotates,
 	}
 	switch {
 	case a.By != byProgram:
@@ -510,7 +510,7 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 	}
 	last := step == c.steps-1
 	for name := range c.def.Agent.Keeps {
-		dead := slices.Contains(did.Dead, name) || last && c.change == "revoke" && c.def.Agent.brings(name)
+		dead := slices.Contains(did.Dead, name) || last && c.change == "revoke" && c.def.Agent.revokes(name)
 		if dead && !slices.Contains(c.kept, name) { // else a new one stands where the dead one stood
 			if delete(c.a.Given, name); name == c.def.Agent.credential {
 				c.a.Credential = nil

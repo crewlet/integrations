@@ -408,7 +408,7 @@ One step of a change to an agent's account.
 | `level`, `scope`, `grants` | The account has another one than the company wants. Give it that one |
 | `mint` | It has nothing to sign in with, or that is gone or ends soon. Make it |
 | `disable` | The agent was turned off, or left the company. Turn its account off, and keep it |
-| `revoke` | After that. Delete what it signs in with |
+| `revoke` | After that. Delete what it signs in with, but for what the vendor [gives out once](#a-secret-given-out-once) |
 | `remove` | A person deletes the account of an agent that is off |
 | `rotate` | A person wants another credential (`rotates: true`). Make it, and delete the old one |
 | `retire` | `accounts` had something under `retired`. Delete that |
@@ -424,7 +424,7 @@ The answer `{}` says that the step is done. It can have more:
 | `id`, `name`, `also` | The account that was made. A `create` has to say its `id` |
 | `made` | The vendor's id for the credential that was made, by which you can delete it later |
 | `off`, `gone` | `true` where the account can't be used any more, and where there is none any more |
-| `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does all secrets after a `revoke` |
+| `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does after a `revoke` all secrets but one [given out once](#a-secret-given-out-once) |
 | `did` | What was done, where the step's sentence does not say it |
 | `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
 | `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. Where that is a [trip](#trip), its name stands under `trip` in place of the `url`, and the agent's row has its button. It never stands beside a `refused` |
@@ -432,6 +432,20 @@ The answer `{}` says that the step is done. It can have more:
 - **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. One that a [trip](#trip_back) has brought by then counts too, but for a `rotate`. Where a result has `unkept`, delete what was made, and answer `failed`.
 - **A change can end halfway**, by a `refused`, a `waits`, a `failed` or a run that broke off. The engine records what was kept, and what an answer says was made, beside a `refused` or a `waits` too. Then it asks for `accounts` again, and for the change that is needed by then, from its first step. So each step has to come out right where a part of it is done already.
 - **A step that deletes the old credential** finds it in `agent`. The new one is in `before`, as `made`, and a request as the agent is signed with it from the moment that it is kept. After a change that ended halfway, `agent` has the new one: the old one is then for `accounts` to name, under `retired`.
+
+#### A secret given out once
+
+A vendor may give a secret out a single time, such as the private key of an app that a person made. If the engine forgot that as it does others when an agent is turned off, the person would have to make another app to turn it on again. So the definition says `once`, and the secret stays:
+
+```yaml
+agent:
+  keeps:
+    private_key: {label: App private key, secret: true, by: program, once: true}
+```
+
+- **A `revoke` forgets the others alone.** Where every secret that the program brings is `once`, the engine never asks for one: a `disable` is then all that turns an agent off.
+- **It goes with the account**, as a change or `accounts` says that this is gone, or once its own name is under `dead`.
+- **`credential`, in what is said of an agent, is of the first secret that isn't `once`**, wherever the definition has it. Where each is, it is of the first.
 
 ### `trip`
 

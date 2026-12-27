@@ -68,7 +68,8 @@ type ChangeAnswer struct {
 	Made string `json:"made,omitempty"`
 
 	// Dead are the names of the agent's kept values that work no longer. The engine
-	// forgets them.
+	// forgets them, as it does after a revoke every secret but those that the definition
+	// says the vendor gives out `once`.
 	Dead []string `json:"dead,omitempty"`
 
 	// Did is what was done, where the step's sentence in the definition doesn't say it.
