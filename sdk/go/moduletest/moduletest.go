@@ -120,14 +120,23 @@ func (d *definition) fits(p module.Program) error {
 			one(asks, plan, "tools."+name, fmt.Sprintf("Plans[%q]", name))
 		}
 	}
+	hosts := d.Jobs.CodeHost != nil && d.Jobs.CodeHost.By == byProgram
 	for _, c := range []struct {
-		name string
-		has  bool
+		name       string
+		has, files bool
 	}{
-		{"Change", p.Code.Change != nil}, {"Checks", p.Code.Checks != nil}, {"Contains", p.Code.Contains != nil},
-		{"Merge", p.Code.Merge != nil}, {"Repositories", p.Code.Repositories != nil}, {"Branches", p.Code.Branches != nil},
+		{"Change", p.Code.Change != nil, false}, {"Checks", p.Code.Checks != nil, false}, {"Contains", p.Code.Contains != nil, false},
+		{"Merge", p.Code.Merge != nil, false}, {"Repositories", p.Code.Repositories != nil, false}, {"Branches", p.Code.Branches != nil, false},
+		{"Commit", p.Code.Commit != nil, true}, {"Files", p.Code.Files != nil, true}, {"File", p.Code.File != nil, true},
 	} {
-		one(d.Jobs.CodeHost != nil && d.Jobs.CodeHost.By == byProgram, c.has, "jobs.code_host", "Code."+c.name)
+		switch said := hosts && d.Jobs.CodeHost.Files; {
+		case !hosts || !c.files:
+			one(hosts, c.has, "jobs.code_host", "Code."+c.name)
+		case said && !c.has:
+			all = append(all, fmt.Errorf("jobs.code_host says files: true, and the program has no Code.%s", c.name))
+		case !said && c.has:
+			all = append(all, fmt.Errorf("the program has Code.%s, and jobs.code_host does not say files: true", c.name))
+		}
 	}
 	return errors.Join(all...)
 }

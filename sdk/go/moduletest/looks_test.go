@@ -554,8 +554,9 @@ func TestAnAnswerAboutTheWebhook(t *testing.T) {
 // A HANDLER THAT IS MISSING, OR THAT NOBODY ASKS, IS SEEN AT ONCE, for each question.
 func TestEachQuestionHasItsHandler(t *testing.T) {
 	bare := idle()
-	coded := idle()
+	coded, filed := idle(), idle()
 	coded.Code.Contains = has[module.CodeContainsQuestion](true)
+	filed.Code.Commit = has[module.CodeCommitQuestion]("")
 	bare.Checks, bare.Atlas = map[string]module.Check{"deploy": idle().Checks["build"]}, map[string]module.AtlasPart{"names": nothing, "rooms": nothing}
 	for name, c := range map[string]struct {
 		file    string
@@ -581,14 +582,24 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 			`atlas.parts.servers is by: program, and the program has no Atlas["servers"]`,
 		}},
 		"none about code": {shelf, module.Program{}, []string{
+			`atlas.parts.repositories is by: program, and the program has no Atlas["repositories"]`,
 			"jobs.code_host is by: program, and the program has no Code.Change",
 			"jobs.code_host is by: program, and the program has no Code.Checks",
 			"jobs.code_host is by: program, and the program has no Code.Contains",
 			"jobs.code_host is by: program, and the program has no Code.Merge",
 			"jobs.code_host is by: program, and the program has no Code.Repositories",
 			"jobs.code_host is by: program, and the program has no Code.Branches",
+			"jobs.code_host says files: true, and the program has no Code.Commit",
+			"jobs.code_host says files: true, and the program has no Code.Files",
+			"jobs.code_host says files: true, and the program has no Code.File",
 		}},
-		"one about code": {rack, coded, []string{"the program has Code.Contains, and jobs.code_host is not by: program"}},
+		"one about code":  {rack, coded, []string{"the program has Code.Contains, and jobs.code_host is not by: program"}},
+		"one about files": {rack, filed, []string{"the program has Code.Commit, and jobs.code_host is not by: program"}},
+		"files that nobody hands over": {definedFrom(t, shelf, "    files: true\n", ""), shelved(module.Code{}), []string{
+			"the program has Code.Commit, and jobs.code_host does not say files: true",
+			"the program has Code.Files, and jobs.code_host does not say files: true",
+			"the program has Code.File, and jobs.code_host does not say files: true",
+		}},
 	} {
 		failed := make(chan string, 1)
 		go func() {

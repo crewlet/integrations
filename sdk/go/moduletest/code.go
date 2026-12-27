@@ -1,6 +1,8 @@
 package moduletest
 
 import (
+	"crypto/sha1" //nolint:gosec // git's own id of a file, which is no signature
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,7 +20,8 @@ const (
 	maxReports      = 5000
 	maxRepositories = 10_000
 	maxPaths        = 10_000 // which is cut, and then not whole
-	maxCodeName     = 1000   // a label's, a check's and a branch's, in bytes
+	maxFiles        = 10_000
+	maxCodeName     = 1000 // a label's, a check's, a branch's and a stamp's, in bytes
 )
 
 // The words of an answer about code.
@@ -39,6 +42,7 @@ type jobs struct {
 type codeHost struct {
 	By           string
 	Repositories template
+	Files        bool
 }
 
 // inGroups is whether a repository's path may have more than two parts.
@@ -132,6 +136,9 @@ func (e *Engine) CodeRepositories(agent string) ([]module.CodeRepository, error)
 			if one.Branch != "" && !isCodeName(one.Branch) {
 				return fmt.Errorf("the default branch of %s is %.120q, which is no name", one.Path, one.Branch)
 			}
+			if len(one.Stamp) > maxCodeName {
+				return fmt.Errorf("the stamp of %s has %d bytes, and the most is %d", one.Path, len(one.Stamp), maxCodeName)
+			}
 		}
 		return nil
 	})
@@ -152,14 +159,114 @@ func (e *Engine) CodeBranches(agent string, q module.CodeBranchesQuestion) (modu
 	})
 }
 
+// CodeCommit asks which commit a branch is at, and has "" for a branch without any.
+func (e *Engine) CodeCommit(agent string, q module.CodeCommitQuestion) (string, error) {
+	e.t.Helper()
+	type commit struct {
+		Commit *string `json:"commit"`
+	}
+	answer, err := code(e, "code_commit", agent, q.Repository, map[string]any{"branch": q.Branch}, func(c *commit) error {
+		if c.Commit == nil || *c.Commit != "" && !isCommit(*c.Commit) {
+			return errors.New("it needs the whole id of the branch's newest commit, or an empty one for a branch without any")
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(*answer.Commit), nil
+}
+
+// CodeFiles asks for the files of a commit. The engine says in each question which names it
+// wants, and has more of them with every release, so the test says some.
+func (e *Engine) CodeFiles(agent string, q module.CodeFilesQuestion) (module.CodeFilesAnswer, error) {
+	e.t.Helper()
+	switch {
+	case !isCommit(q.Commit):
+		return module.CodeFilesAnswer{}, fmt.Errorf("the engine asks for the files of a whole commit, and %q is none", q.Commit)
+	case len(q.Names) == 0:
+		return module.CodeFilesAnswer{}, errors.New("the engine always says which names it wants, such as package.json and *.tf")
+	}
+	return code(e, "code_files", agent, q.Repository, map[string]any{"commit": q.Commit, "names": q.Names}, func(f *module.CodeFilesAnswer) error {
+		if len(f.Files) > maxFiles {
+			return fmt.Errorf("it lists %d files, and the most is %d: list the first, and say over", len(f.Files), maxFiles)
+		}
+		unasked := 0
+		for i := range f.Files {
+			one := &f.Files[i]
+			switch {
+			case one.Path == "":
+				return errors.New("it lists a file without a path")
+			case !isCommit(one.ID):
+				return fmt.Errorf("the id of %.120q is %.120q, which is no whole one", one.Path, one.ID)
+			case one.Size != nil && *one.Size < 0:
+				return fmt.Errorf("%.120q has fewer than no bytes", one.Path)
+			case !q.Wants(one.Path):
+				unasked++
+			}
+			one.ID = strings.ToLower(one.ID)
+		}
+		if unasked > 0 {
+			e.t.Logf("the engine passes over %d files of a name it did not ask for: leave them out, or a large repository does not fit in an answer", unasked)
+		}
+		return nil
+	})
+}
+
+// CodeFile reads the file with this id. THE ENGINE TAKES NO OTHER BYTES than those that git
+// gives the id to, so one that the host wrote anew is refused.
+func (e *Engine) CodeFile(agent string, q module.CodeFileQuestion) (module.CodeFileAnswer, error) {
+	e.t.Helper()
+	switch {
+	case !isCommit(q.ID):
+		return module.CodeFileAnswer{}, fmt.Errorf("the engine asks for a file by its whole id, and %q is none", q.ID)
+	case q.Most <= 0:
+		return module.CodeFileAnswer{}, errors.New("the engine always says how many bytes it reads at the most, such as 65536")
+	}
+	type file struct {
+		Bytes *[]byte `json:"bytes"`
+		Over  bool    `json:"over"`
+	}
+	answer, err := code(e, "code_file", agent, q.Repository, map[string]any{"id": q.ID, "most": q.Most}, func(f *file) error {
+		switch {
+		case (f.Bytes == nil) != f.Over:
+			return errors.New("it needs the file's bytes, or over for a file with more than were asked for, and one of them alone")
+		case f.Over:
+			return nil
+		case int64(len(*f.Bytes)) > q.Most:
+			e.t.Logf("the engine reads none of a file with more than the %d bytes it asked for: say over", q.Most)
+			f.Over = true
+		case !strings.EqualFold(q.ID, gitID(*f.Bytes, len(q.ID))):
+			return fmt.Errorf("it has other bytes than those that git gives the id %s", q.ID)
+		}
+		return nil
+	})
+	if err != nil || answer.Over {
+		return module.CodeFileAnswer{Over: answer.Over}, err
+	}
+	return module.CodeFileAnswer{Bytes: *answer.Bytes}, nil
+}
+
+// gitID is the id that git gives a file with these bytes, of so many digits.
+func gitID(raw []byte, digits int) string {
+	kept := fmt.Appendf(nil, "blob %d\x00%s", len(raw), raw)
+	if digits == 2*sha256.Size {
+		return fmt.Sprintf("%x", sha256.Sum256(kept))
+	}
+	return fmt.Sprintf("%x", sha1.Sum(kept)) //nolint:gosec // see the import
+}
+
 // code asks a question about the company's code as one agent. takes holds the answer to
 // what the engine takes, and leaves of its words what a person reads.
 func code[A any](e *Engine, do, agent, repository string, asks map[string]any, takes func(*A) error) (A, error) {
 	e.t.Helper()
 	var none A
 	h := e.def.Jobs.CodeHost
-	if h == nil {
+	switch {
+	case h == nil:
 		return none, errors.New("the definition has no jobs.code_host, so the engine asks nothing about code")
+	case !h.Files && slices.Contains([]string{"code_commit", "code_files", "code_file"}, do):
+		return none, errors.New("the definition's jobs.code_host does not say files: true, so the engine asks for none")
 	}
 	if _, err := e.turnedOn(agent); err != nil {
 		return none, err
@@ -272,7 +379,7 @@ func takesMerge(c *module.CodeMergeAnswer) error {
 	return nil
 }
 
-// isCommit is whether this is a whole commit's id, by SHA-1 or by SHA-256.
+// isCommit is whether this is the whole id of a commit, or of a file, by SHA-1 or by SHA-256.
 func isCommit(id string) bool {
 	raw, err := hex.DecodeString(id)
 	return err == nil && (len(raw) == 20 || len(raw) == 32)
