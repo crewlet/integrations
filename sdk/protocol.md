@@ -196,6 +196,8 @@ The definition decides what is asked:
 | [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` and `by: program` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
+| [`trip`](#trip) | `agent.access.trips` | No | 30 seconds away |
+| [`trip_back`](#trip_back) | `agent.access.trips` | Yes | 1 minute away |
 | [`check`](#check) | `by: program` in a check | No | 1 minute away |
 | [`check_holds`](#check_holds) | `holds: {by: program}` in a check | No | 1 minute away |
 | [`atlas`](#atlas) | `by: program` in a part of the atlas | No | 10 minutes away |
@@ -318,7 +320,7 @@ What does each of these agents have at the vendor? Where the program makes the a
 | `account` | The account that the engine knows, with other ids under `also` by which the vendor's events name it |
 | `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
 | `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
-| `tried` | When a `create` went out whose end nobody knows |
+| `tried` | When a `create` went out whose end nobody knows, or somebody came back from a [trip](#trip_back) |
 
 ```json
 {"agents": {
@@ -359,6 +361,7 @@ One step of a change to an agent's account.
 | `agent` | The agent, as [`accounts`](#accounts) has it, with the `account` that a step before this one made, and with the `credential` from before the change |
 | `have` | What `accounts` last answered for it. It is left out where there was no account |
 | `before` | What each step before this one answered: `id`, `name`, `also`, `off`, `gone` and `made` |
+| `back`, `webhook` | The engine's own addresses, as a [`trip`](#trip) has them, where the definition has trips |
 
 | `change` | When it is asked, and for what |
 |---|---|
@@ -386,11 +389,74 @@ The answer `{}` says that the step is done. It can have more:
 | `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does all secrets after a `revoke` |
 | `did` | What was done, where the step's sentence does not say it |
 | `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
-| `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. It never stands beside a `refused` |
+| `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. Where that is a [trip](#trip), its name stands under `trip` in place of the `url`, and the agent's row has its button. It never stands beside a `refused` |
 
-- **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. Where a result has `unkept`, delete what was made, and answer `failed`.
+- **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. One that a [trip](#trip_back) has brought by then counts too, but for a `rotate`. Where a result has `unkept`, delete what was made, and answer `failed`.
 - **A change can end halfway**, by a `refused`, a `waits`, a `failed` or a run that broke off. The engine records what was kept, and what an answer says was made, beside a `refused` or a `waits` too. Then it asks for `accounts` again, and for the change that is needed by then, from its first step. So each step has to come out right where a part of it is done already.
 - **A step that deletes the old credential** finds it in `agent`. The new one is in `before`, as `made`, and a request as the agent is signed with it from the moment that it is kept. After a change that ended halfway, `agent` has the new one: the old one is then for `accounts` to name, under `retired`.
+
+### `trip`
+
+Where does a person go who has just pressed a trip's button on the agent's row? A trip is for what the vendor lets only a person do, on its own pages, such as making the agent's app and letting it in:
+
+```yaml
+agent:
+  access:
+    by: program
+    trips:
+      create: {by: program, label: Create app in Tracker}
+      install: {by: program, label: Let the app in}
+```
+
+```json
+{"trip": "create", "state": "c3RhdGU", "agent": {"handle": "ada", "name": "Ada", "settings": {}, "on": true, "level": "read"},
+ "back": "https://crewlet.example.com/trips/tracker", "webhook": "https://crewlet.example.com/webhooks/tracker/ada"}
+```
+
+| Key | What it holds |
+|---|---|
+| `trip` | Which one, by its name in the definition |
+| `state` | What has to come back with the person, as `state` in the address's query. A vendor hands on the one it is sent |
+| `agent` | The agent, as [`accounts`](#accounts) has it |
+| `back` | Where the vendor sends the person back to: one address for every agent and every trip of the connection's |
+| `webhook` | Where it sends the agent's events: an address of the agent's own where the definition has `webhook.address: agent`, and else the company's. It is left out where the vendor can reach none |
+
+```json
+{"send": {"url": "https://example.com/apps/new?state=c3RhdGU", "form": {"manifest": "{\"name\":\"Ada\"}"}}}
+```
+
+The answer has one of two. The engine keeps neither, and asks again for whoever presses the button next.
+
+| Key | What it holds |
+|---|---|
+| `open` | An address for the person's browser to open |
+| `send` | A `form` for it to send to the `url`, as a `POST`: 32 fields and 64 KiB at the most |
+
+- **It leads to the vendor**: to one of the definition's `hosts`, or to where one of its `pages` is, with an address of 8 KiB at the most.
+- **The `state` is in the address or in the form.** Nobody comes back without it. It is good once, for ten minutes, for the person who pressed the button.
+- **Somebody can press the button twice**, and go twice. So where a trip makes something, answer `refused` once the agent has that.
+
+### `trip_back`
+
+The person who left is back. What came of the trip?
+
+```json
+{"trip": "create", "query": {"code": "c-81"}, "agent": {"handle": "ada", "name": "Ada", "settings": {}, "on": true, "level": "read"},
+ "back": "https://crewlet.example.com/trips/tracker", "webhook": "https://crewlet.example.com/webhooks/tracker/ada"}
+```
+
+`query` is what the vendor added to the address, by name and without the `state`. What was there twice is left out. The other keys are those of a [`trip`](#trip).
+
+```json
+{"then": "install"}
+```
+
+The answer `{}` says that it is done. With `then`, the person takes another trip at once, which stands further down in the definition.
+
+- **What the trip brings is kept by the request that brings it.** [`keeps`](#requests) names it, such as the app's credential for the code in `query`. Where the result has `unkept`, the app is there and nobody can use it: delete it at the vendor, or answer `refused` and say where a person does.
+- **`query` comes from a browser**, and proves only what the vendor makes of it. So ask the vendor which app the person approved. Where it is another agent's, give back what that brought, and answer `refused`.
+- **Beside a `refused` nothing is kept**: what stood there before stands there again.
+- **The engine asks for [`accounts`](#accounts) next**, whatever came of the trip. The agent has a `tried` there where the engine knows of no account. Where the trip brought a credential it has none under `credential`, since no change made that one, and `settings` says that it is there.
 
 ### `check`
 

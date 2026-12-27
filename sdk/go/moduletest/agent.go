@@ -202,6 +202,7 @@ type access struct {
 	Grants  yaml.Node
 	Rotates bool
 	Changes map[string]yaml.Node
+	Trips   trips
 }
 
 // levels are the definition's, or those that the program lists.
@@ -250,10 +251,12 @@ func (a *access) takes(is module.Access) error {
 	return nil
 }
 
-// changes are all that the engine asks for, and which of them take something away.
+// changes are all that the engine asks for, which of them take something away, and which
+// end with the agent having something to sign in with.
 var (
 	changes   = []string{"create", "enable", "level", "scope", "grants", "mint", "disable", "revoke", "remove", "rotate", "retire"}
 	takesAway = []string{"disable", "revoke", "remove"}
+	brings    = []string{"create", "enable", "mint", "rotate"}
 )
 
 // steps is how many steps a change has, and an error for one that the engine never asks
@@ -283,7 +286,8 @@ func (p *party) steps(change string) (int, error) {
 // what came of each step in the [Agent]. The changes are create, enable, level, scope,
 // grants, mint, disable, revoke, remove, rotate and retire.
 //
-// A step that waits for a person is the last one, and no error. With an error come the
+// A step that waits for a person is the last one, and no error. Where it waits for a trip,
+// [Engine.Trip] and [Engine.TripBack] are how somebody goes on it. With an error come the
 // answers that there are by then, and with a refusal that step's as well.
 func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	e.t.Helper()
@@ -297,6 +301,9 @@ func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	}
 	if err = e.def.Agent.unanswered(a.Given); err != nil && !slices.Contains(takesAway, change) {
 		return nil, fmt.Errorf("the engine waits for somebody to answer for %s: %w", agent, err)
+	}
+	if len(e.def.Agent.Access.Trips) > 0 && e.Addresses.Back == "" && slices.Contains(brings, change) {
+		return nil, errNoWayBack
 	}
 	seen, err := e.look([]string{agent})
 	if err != nil {
@@ -332,8 +339,9 @@ func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	return c.did, nil
 }
 
-// records takes over what a look found: an account that the engine did not know, and that
-// one it knew is gone, with what it kept of that.
+// records takes over what a look found: an account that the engine did not know, something
+// it signs in with that no change has made, and that one it knew is gone, with what it kept
+// of that.
 func (e *Engine) records(a *Agent, have *module.Account) {
 	switch {
 	case have.There && a.Account == nil:
@@ -341,7 +349,21 @@ func (e *Engine) records(a *Agent, have *module.Account) {
 	case !have.There && a.Account != nil:
 		e.forgets(a)
 	}
+	if have.There {
+		e.finds(a)
+	}
 	a.Tried = time.Time{} // whatever came of a create is known now
+}
+
+// finds puts on record what an agent signs in with that no change has made, which a person
+// brought back from a trip, and is whether there was such a thing.
+func (e *Engine) finds(a *Agent) bool {
+	name := e.def.Agent.credential
+	found := name != "" && a.Credential == nil && a.Given.Has(name)
+	if found {
+		a.Credential = &module.Credential{Since: time.Now().UTC()}
+	}
+	return found
 }
 
 // forgets is an account that is gone.
@@ -406,7 +428,8 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 	for _, d := range c.did {
 		before = append(before, module.ChangeAnswer{ID: d.ID, Name: d.Name, Also: d.Also, Off: d.Off, Gone: d.Gone, Made: d.Made})
 	}
-	question := map[string]any{"change": c.change, "step": step, "steps": c.steps, "agent": m, "before": before}
+	question := c.addresses(c.handle)
+	maps.Copy(question, map[string]any{"change": c.change, "step": step, "steps": c.steps, "agent": m, "before": before})
 	if c.have != nil {
 		question["have"] = c.have
 	}
@@ -471,18 +494,18 @@ func (c *changing) short() error {
 	if c.change == "create" && c.a.Account == nil {
 		return errors.New("the program says that it made the account, and no step said which one it is")
 	}
-	makes := slices.Contains([]string{"create", "mint", "rotate"}, c.change) || c.change == "enable" && !c.signsIn
-	if name := c.def.Agent.credential; makes && name != "" && !slices.Contains(c.kept, name) {
-		return fmt.Errorf("the program says that the change is done, and no request has kept agent.%s, which the agent signs in with", name)
+	name := c.def.Agent.credential
+	switch makes := slices.Contains(brings, c.change) && (c.change != "enable" || !c.signsIn); {
+	case !makes, name == "", slices.Contains(c.kept, name):
+		return nil
+	case len(c.def.Agent.Access.Trips) > 0 && c.finds(c.a): // somebody brought it while the change waited for them
+		return nil
 	}
-	return nil
+	return fmt.Errorf("the program says that the change is done, and no request has kept agent.%s, which the agent signs in with", name)
 }
 
 // takesStep holds a step's answer to what the engine takes.
 func (c *changing) takesStep(a *module.ChangeAnswer, settles string, refused bool) error {
-	untaken := func(format string, args ...any) error {
-		return fmt.Errorf("the engine does not take the answer: "+format, args...)
-	}
 	switch {
 	case a.ID != "" && !isName(a.ID), a.Made != "" && !isName(a.Made), len(a.Also) > maxAlso, !areNames(a.Also):
 		return untaken("it has an id that is none, or more than %d of them", maxAlso)
@@ -501,10 +524,16 @@ func (c *changing) takesStep(a *module.ChangeAnswer, settles string, refused boo
 		}
 		a.Settles = took
 	}
-	if a.Waits != nil {
-		if a.Waits.For, a.Waits.URL = c.shown(a.Waits.For, maxSaid), c.link(a.Waits.URL); a.Waits.For == "" {
+	if w := a.Waits; w != nil {
+		switch w.For = c.shown(w.For, maxSaid); {
+		case w.For == "":
 			return untaken("it waits for a person, and does not say what for")
+		case w.Trip != "" && !slices.Contains(c.def.Agent.Access.Trips, w.Trip):
+			return untaken("it waits for the trip %q, which the definition has not", w.Trip)
+		case w.Trip != "" && w.URL != "":
+			return untaken("it waits for a trip, and sends the person to an address of its own as well")
 		}
+		w.URL = c.link(w.URL)
 	}
 	a.Name, a.Did = c.shown(a.Name, maxFact), c.shown(a.Did, maxSaid)
 	return nil

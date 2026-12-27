@@ -37,7 +37,8 @@ type Member struct {
 	Access
 
 	// Account is the one the engine recorded, and Credential what was made for it last.
-	// Each is nil where the engine knows of none.
+	// Each is nil where the engine knows of none, as it does after a person's trip: what
+	// that brought is in Settings, and Credential has it once a look has found the account.
 	Account    *Known      `json:"account,omitempty"`
 	Credential *Credential `json:"credential,omitempty"`
 
@@ -45,9 +46,10 @@ type Member struct {
 	// changed at the vendor.
 	Applied *Access `json:"applied,omitempty"`
 
-	// Tried is when a create went out that nobody knows the end of, and else zero. The
-	// program then looks for an account with the mark it puts on its own. Without it no
-	// account is an agent's by its name alone: anybody can give one that name.
+	// Tried is when a create went out that nobody knows the end of, or somebody came back
+	// from a trip, and else zero. The program then looks for an account with the mark it
+	// puts on its own. Without it no account is an agent's by its name alone: anybody can
+	// give one that name.
 	Tried time.Time `json:"tried,omitzero"`
 }
 

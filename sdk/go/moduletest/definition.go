@@ -25,6 +25,7 @@ type definition struct {
 	Name    string
 	Version string
 	Hosts   []template
+	Pages   map[string]struct{ URL template }
 	Program *struct {
 		Protocol int
 		Reads    []reading
@@ -32,8 +33,10 @@ type definition struct {
 	Company party
 	Agent   party
 	Webhook struct {
+		Address  string // "agent" where each agent has one of its own
 		Register struct{ By string }
 		Proof    struct{ Secret template }
+		Events   []yaml.Node
 	}
 	Auth    map[string]*auth
 	Answers answers
@@ -436,6 +439,17 @@ func (d *definition) reaches(u *url.URL, from values) bool {
 		at, err := h.address(from)
 		return err == nil && origin(at) == origin(u)
 	})
+}
+
+// leads is whether a person may be sent to u: to one of the definition's hosts, or to where
+// one of its pages is.
+func (d *definition) leads(u *url.URL, from values) bool {
+	for _, p := range d.Pages {
+		if at, err := p.URL.host().address(from); err == nil && origin(at) == origin(u) {
+			return true
+		}
+	}
+	return d.reaches(u, from)
 }
 
 // methods are those a request may have.

@@ -567,6 +567,9 @@ func TestAChangeThatStops(t *testing.T) {
 		"waits for nothing": {"level", func(context.Context, *module.Run, int) (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{Waits: &module.Waits{}}, nil
 		}, 0, "the engine does not take the answer: it waits for a person, and does not say what for", "u-1", "an-old-token"},
+		"waits for no trip there is": {"level", func(context.Context, *module.Run, int) (module.ChangeAnswer, error) {
+			return module.ChangeAnswer{Waits: &module.Waits{For: "Approve it.", Trip: "approve"}}, nil
+		}, 0, `the engine does not take the answer: it waits for the trip "approve", which the definition has not`, "u-1", "an-old-token"},
 		"waits, and is refused": {"level", func(context.Context, *module.Run, int) (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{Waits: &module.Waits{For: "Approve it."}}, &module.Refused{Said: "No."}
 		}, 0, "the engine does not take the answer: it waits for a person, and is refused as well", "u-1", "an-old-token"},

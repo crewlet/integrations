@@ -38,6 +38,11 @@ type Program struct {
 	// Change makes one step of a change to an agent's account, for `agent.access`.
 	Change func(ctx context.Context, run *Run, q ChangeQuestion) (ChangeAnswer, error)
 
+	// Trip says where a person goes on one of `agent.access.trips`, and changes nothing.
+	// TripBack sees to what they come back with.
+	Trip     func(ctx context.Context, run *Run, q TripQuestion) (TripAnswer, error)
+	TripBack func(ctx context.Context, run *Run, q TripBackQuestion) (TripBackAnswer, error)
+
 	// Checks read one thing at the vendor each, by their names under `checks`.
 	Checks map[string]Check
 
@@ -127,6 +132,10 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 			answer, err := p.Change(ctx, run, q)
 			return answer.changed(), err
 		})
+	case "trip":
+		return ask(ctx, run, do, question, orRefuses(p.Trip))
+	case "trip_back":
+		return ask(ctx, run, do, question, orRefuses(p.TripBack))
 	case "check":
 		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q CheckQuestion) (CheckAnswer, error) {
 			read := p.Checks[q.Check].Read
@@ -199,6 +208,20 @@ func (p Program) part(ctx context.Context, run *Run, q AtlasQuestion) (part, err
 		entries = []Entry{} // an empty part, which an answer without any is not
 	}
 	return part{Entries: entries}, err
+}
+
+// orRefuses is handler with nothing of its answer beside a refusal: nobody goes anywhere then.
+func orRefuses[Q, A any](handler func(context.Context, *Run, Q) (A, error)) func(context.Context, *Run, Q) (A, error) {
+	if handler == nil {
+		return nil
+	}
+	return func(ctx context.Context, run *Run, q Q) (A, error) {
+		answer, err := handler(ctx, run, q)
+		if err != nil {
+			return *new(A), err
+		}
+		return answer, nil
+	}
 }
 
 // ask reads the question for its handler, and writes its answer down. A refusal stands
