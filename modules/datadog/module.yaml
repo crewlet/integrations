@@ -3,7 +3,7 @@
 # its own, which the program makes and keeps to the role chosen here.
 format: 1
 name: datadog
-version: 0.1.0
+version: 0.2.0
 title: Datadog
 summary: An alert wakes the agent its monitor is tagged with, and each agent reads Datadog as its own service account.
 category: alerts
@@ -91,6 +91,22 @@ agent:
     app_key: {label: Application key, secret: true, by: program}
   servers:
     datadog: {url: "https://{company.site.mcp}/v1/mcp"}
+
+pages:
+  home:
+    label: Overview
+    url: "https://{company.site.app}/"
+    paths: true
+    except: [account/login, oauth2]
+  monitors: {label: Monitors, url: "https://{company.site.app}/monitors/manage"}
+  new_monitor: {label: [Monitors, New Monitor], url: "https://{company.site.app}/monitors/create"}
+  api_keys: {label: [Organization Settings, API Keys], url: "https://{company.site.app}/organization-settings/api-keys"}
+  application_keys:
+    label: [Organization Settings, Application Keys]
+    url: "https://{company.site.app}/organization-settings/application-keys"
+  users: {label: [Organization Settings, Users], url: "https://{company.site.app}/organization-settings/users"}
+  roles: {label: [Organization Settings, Roles], url: "https://{company.site.app}/organization-settings/roles"}
+  webhooks: {label: [Integrations, Webhooks], url: "https://{company.site.app}/integrations/webhooks"}
 
 auth:
   # The two keys go together: Datadog answers a call with one of them alone only where
