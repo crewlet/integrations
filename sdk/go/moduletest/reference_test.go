@@ -1,0 +1,233 @@
+package moduletest
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/crewlet/integrations/sdk/go/module"
+)
+
+// A PROGRAM IN ANOTHER LANGUAGE IS WRITTEN BY sdk/protocol.md, so these tests hold that
+// page to the library and to this kit.
+
+// questions are the page's sections about them, by their `do`. The one before them all is
+// "".
+func questions(t *testing.T) map[string]string {
+	t.Helper()
+	page, err := os.ReadFile("../../protocol.md")
+	if dir, _ := os.Getwd(); err != nil && strings.Contains(dir, "@") {
+		t.Skip("the page is not in the library as others fetch it")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, all, _ := strings.Cut(string(page), "\n## Questions\n")
+	first, rest, _ := strings.Cut(all, "\n### `")
+	by := map[string]string{"": first}
+	for section := range strings.SplitSeq(rest, "\n### `") {
+		do, text, _ := strings.Cut(section, "`\n")
+		by[do] = text
+	}
+	return by
+}
+
+var (
+	codes    = regexp.MustCompile("`([^`]+)`")
+	links    = regexp.MustCompile(`\]\(#([a-z_]+)\)`)
+	examples = regexp.MustCompile("(?s)```json\n(.*?)\n```")
+)
+
+// all are what a pattern's group matches in a text.
+func all(pattern *regexp.Regexp, text string) (found []string) {
+	for _, m := range pattern.FindAllStringSubmatch(text, -1) {
+		found = append(found, m[1])
+	}
+	return found
+}
+
+// table is the rows of the section's table whose first column has this name.
+func table(section, first string) (rows [][]string) {
+	lines := strings.Split(section, "\n")
+	for i, line := range lines {
+		if !strings.HasPrefix(line, "| "+first+" |") || !strings.HasPrefix(lines[i+1], "|---") {
+			continue
+		}
+		for _, line := range lines[i+2:] {
+			if !strings.HasPrefix(line, "|") {
+				return rows
+			}
+			rows = append(rows, strings.Split(strings.Trim(line, "|"), "|"))
+		}
+	}
+	return rows
+}
+
+// EVERY KEY of a question and of its answer has a place in its section, or in one that
+// this links to, and each example is one that a program is asked or can answer.
+func TestTheReferenceHasEveryKey(t *testing.T) {
+	sections := questions(t)
+	type shapes struct{ question, answer any }
+	of := map[string]shapes{
+		"company":  {module.CompanyQuestion{}, module.CompanyAnswer{}},
+		"webhook":  {module.WebhookQuestion{}, module.WebhookAnswer{}},
+		"options":  {module.Question{}, module.OptionsAnswer{}},
+		"accounts": {module.AccountsQuestion{}, module.AccountsAnswer{}},
+		"change": {module.ChangeQuestion{}, struct {
+			module.ChangeAnswer
+			Settles string `json:"settles"`
+		}{}},
+		"check": {module.CheckQuestion{}, module.CheckAnswer{}},
+		"check_holds": {module.HoldsQuestion{}, struct {
+			Holds bool `json:"holds"`
+		}{}},
+		"atlas": {module.AtlasQuestion{}, struct {
+			Entries []module.Entry `json:"entries"`
+			Over    int            `json:"over"`
+		}{}},
+		"tool": {module.ToolQuestion{}, struct {
+			Output any `json:"output"`
+		}{}},
+	}
+	var listed []string
+	for _, row := range table(sections[""], "`do`") {
+		listed = append(listed, all(codes, row[0])...)
+	}
+	slices.Sort(listed)
+	if want := slices.Sorted(maps.Keys(of)); !slices.Equal(listed, want) || len(sections) != len(want)+1 {
+		t.Errorf("the page lists %v and has %v, want %v", listed, slices.Sorted(maps.Keys(sections)), want)
+	}
+	has := func(section, key string) bool {
+		return strings.Contains(section, "`"+key+"`") || strings.Contains(section, `"`+key+`"`)
+	}
+	for do, is := range of {
+		said := sections[""] + sections[do]
+		for _, linked := range all(links, said) {
+			said += sections[linked]
+		}
+		for _, one := range []any{is.question, is.answer} {
+			for _, key := range keys(reflect.TypeOf(one)) {
+				if !has(said, key) {
+					t.Errorf("%s: no word of the key %q", do, key)
+				}
+			}
+		}
+		for _, example := range all(examples, sections[do]) {
+			body := struct { // a part of a request
+				Body []any `json:"body"`
+			}{}
+			if err := reads(example, is.question); err != nil && reads(example, is.answer) != nil && reads(example, body) != nil {
+				t.Errorf("%s: %v: neither a question nor an answer: %s", do, err, example)
+			}
+		}
+	}
+}
+
+// keys are those of a type's JSON, and of all that is in it. What stands for itself, as a
+// refusal does, has none here.
+func keys(of reflect.Type) (all []string) {
+	switch of {
+	case reflect.TypeFor[time.Time](), reflect.TypeFor[module.Refused](), reflect.TypeFor[json.RawMessage]():
+		return nil
+	}
+	switch of.Kind() {
+	case reflect.Pointer, reflect.Slice, reflect.Map:
+		return keys(of.Elem())
+	case reflect.Struct:
+		for f := range of.Fields() {
+			if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
+				all = append(all, name)
+			}
+			all = append(all, keys(f.Type)...)
+		}
+	}
+	return all
+}
+
+// reads is whether an example is one of these, with no key that these do not have.
+func reads(example string, as any) error {
+	d := json.NewDecoder(strings.NewReader(example))
+	d.DisallowUnknownFields()
+	return d.Decode(reflect.New(reflect.TypeOf(as)).Interface())
+}
+
+// THE ATLAS'S WORDS are the same on the page as here: its kinds, their facts and what
+// those take, and its relations.
+func TestTheReferenceHasTheAtlassWords(t *testing.T) {
+	atlas := questions(t)["atlas"]
+	same := func(what string, page, kit []string) {
+		t.Helper()
+		slices.Sort(page)
+		if kit = slices.Sorted(slices.Values(kit)); !slices.Equal(page, kit) {
+			t.Errorf("%s: the page has %q, and the kit %q", what, page, kit)
+		}
+	}
+	tracker := &definition{Name: "tracker"}
+
+	facts := maps.Clone(everywhere())
+	var named []string
+	for _, row := range table(atlas, "`kind`") {
+		kind := all(codes, row[0])[0]
+		named = append(named, kind)
+		same("the facts of a "+kind, all(codes, row[3]), slices.Collect(maps.Keys(kinds()[kind].facts)))
+		maps.Copy(facts, kinds()[kind].facts)
+		keys := all(codes, row[2])
+		if strings.Contains(row[2], "Your own") {
+			keys = append(keys, "tracker/monitor/7")
+		}
+		if len(keys) == 0 {
+			t.Errorf("the page has no key of a %s", kind)
+		}
+		for _, key := range keys {
+			if err := tracker.takesKey(kind, key); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	same("the kinds", named, slices.Collect(maps.Keys(kinds())))
+
+	named = nil
+	for _, row := range table(atlas, "Fact") {
+		values := all(codes, row[1])
+		for _, fact := range all(codes, row[0]) {
+			named = append(named, fact)
+			takes := facts[fact]
+			if words, is := strings.CutPrefix(takes.says, "one of "); is {
+				same(fact, slices.Clone(values), strings.Split(words, ", "))
+			}
+			for _, value := range values {
+				if takes.fits == nil || !takes.fits(value) {
+					t.Errorf("%s can't be %q", fact, value)
+				}
+			}
+		}
+	}
+	same("the facts", named, slices.Collect(maps.Keys(facts)))
+
+	named = nil
+	for _, row := range table(atlas, "`as`") {
+		as := all(codes, row[0])[0]
+		named = append(named, as)
+		same("from what something "+as, all(codes, row[1]), relations()[as].from)
+		same("to what something "+as, all(codes, row[2]), relations()[as].to)
+	}
+	same("the relations", named, slices.Collect(maps.Keys(relations())))
+
+	part := &atlasPart{By: byProgram, Holds: holdings{{Kind: "monitor"}, {Relation: "monitored_by", From: texts{"service"}}}}
+	tracker.Atlas.Parts = map[string]*atlasPart{"monitors": part}
+	var example struct{ Entries []module.Entry }
+	if err := json.Unmarshal([]byte(all(examples, atlas)[1]), &example); err != nil || len(example.Entries) == 0 {
+		t.Fatalf("the page's part of an atlas has %d entries: %v", len(example.Entries), err)
+	}
+	for _, entry := range example.Entries {
+		for _, err := range tracker.leavesOut(part, &entry) {
+			t.Errorf("the atlas would not take the page's example: %v", err)
+		}
+	}
+}
