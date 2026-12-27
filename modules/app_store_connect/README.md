@@ -18,7 +18,7 @@ Apple lets only the Account Holder or an Admin make a key, on its website:
 
 1. Under **Team Keys**, press **Generate API Key**. Name it `crewlet-` and the agent's handle, and give it the role below. Never Admin.
 2. Press **Download API Key** on its row. Apple offers the file once.
-3. Paste all of the file for the agent, give the key ID, and press **Test**.
+3. Choose the file for the agent or paste all of it, give the key ID, and press **Test**.
 
 Until one agent is on, the list of your apps is empty: name the first app by its Apple ID, the digits in its address.
 
@@ -34,7 +34,7 @@ Until one agent is on, the list of your apps is empty: name the first app by its
 
 Later:
 
-- **Another role or a new key.** Apple can't change a key's role. Make a new key, paste it, and **revoke the old one** at Apple.
+- **Another role or a new key.** Apple can't change a key's role. Make a new key, hand it in, and **revoke the old one** at Apple.
 - **Turned off.** The key is deleted here at once. It stays good at Apple until you revoke it there.
 
 Nobody checks at Apple that an old key was revoked. Look under **Team Keys**.

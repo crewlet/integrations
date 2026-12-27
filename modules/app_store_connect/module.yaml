@@ -57,12 +57,12 @@ agent:
   steps:
     - "As the Account Holder or an Admin, open [Users and Access > Integrations > Team Keys](https://appstoreconnect.apple.com/access/integrations/api) and press **Generate API Key**, or **+**."
     - "Name it **crewlet-{agent.handle}**. Under **Access**, choose the role that {agent.level} names, and never **Admin**. Press **Generate**."
-    - "On its row, press **Download API Key**. Apple offers the file once. Open it as text, and paste all of it."
+    - "On its row, press **Download API Key**. Apple offers the file once."
   settings:
     key:
       kind: secret
       label: Key
-      hint: "All of the file **AuthKey_….p8**, from BEGIN PRIVATE KEY on."
+      hint: "Choose the file **AuthKey_….p8**, or paste all of it."
     key_id:
       kind: text
       label: Key ID
