@@ -214,6 +214,8 @@ The definition decides what is asked:
 |---|---|---|---|
 | [`company`](#company) | `company.check: {by: program}` | Yes, but not with `"test":true` | 2 minutes away, for a test 1 minute |
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
+| [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
+| [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
 | [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` and `by: program` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
@@ -292,11 +294,11 @@ See to it that the vendor sends its events to the engine, or that it sends them 
 | Key | What it holds |
 |---|---|
 | `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there |
-| `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
+| `address` | Where the engine takes them: the company's address, also where each agent has one of its own beside it. It is empty only with `gone`, where the engine has no public address any more |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
 | `fingerprint` | 12 letters and digits that change with the secret that proves the events. It is there with `kept`, and only where the engine made that secret |
 
-The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `approval_required`, `registration_orphaned` and `coverage_partial`.
+The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
 
 **The vendor has to know the secret that proves its events, and the program does not.** Where the engine made it (`make` under `company.keeps`), a request's body has its place between two texts:
 
@@ -307,6 +309,68 @@ The answer has `keep` and `found` as that of [`company`](#company) has them, and
 `in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` names.
 
 **Some vendors never show which secret a webhook has.** Keep the `fingerprint` with `keep` once the vendor was told the secret, or write it where the vendor shows it, such as the webhook's description. Where the one that you find is another, the vendor still signs with an older secret, so tell it again.
+
+### `missed`
+
+What did the vendor try to deliver, and what came of it? Some vendors keep a log of that, and send an event again only when they are asked to. The definition says so, and how far back they can:
+
+```yaml
+webhook:
+  missed: {by: program, horizon: 72h, pace: 1s}
+```
+
+The engine asks as a node of it begins to serve, for each of its addresses that the vendor sends events to. **It decides which are owed**, since it knows which it took, and has the program ask for each with [`resend`](#resend): three times at the most for one event, and no faster than `pace` says. So this only looks.
+
+```json
+{"address": "https://crewlet.example.com/webhooks/tracker/ada", "since": "2026-12-24T06:00:00Z",
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `address` | Where the engine takes the events. Leave out the tries of a webhook that leads elsewhere, as to where the engine was before: the vendor would send an event again to there |
+| `agent` | Whose address it is. It is left out for the company's |
+| `since` | How far back to look |
+
+The answer has each try since then, in any order:
+
+```json
+{"tries": [{"delivery": "e-1", "id": "1", "hook": "h-1", "at": "2026-12-24T07:00:00Z", "status": 503},
+           {"delivery": "e-1", "id": "2", "hook": "h-1", "at": "2026-12-24T08:00:00Z", "status": 0, "again": true}]}
+```
+
+| Key | What it holds |
+|---|---|
+| `tries` | 10,000 at the most, and an empty list where there are none. Where there are more, leave out the events that were taken in the end, each with all its tries, and after those the oldest |
+| `delivery` | The event's id, as the definition's `webhook.id` reads it when it arrives. It has to be the vendor's own for the event, the same in every try and at every address, since the engine wakes an agent once for an id |
+| `id` | What the vendor sends it again by: the try's own id, or for some vendors the event's |
+| `hook` | The webhook that sent it, by the vendor's id for that, where several lead to the address |
+| `at` | When that was |
+| `status` | What the engine answered, and `0` where it did not |
+| `again` | `true` where somebody asked for this try, and it is not the vendor's own |
+
+`delivery`, `id`, `at` and `status` have to be there.
+
+### `resend`
+
+Have the vendor send an event once more.
+
+```json
+{"address": "https://crewlet.example.com/webhooks/tracker/ada", "id": "2", "hook": "h-1",
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}}
+```
+
+`id` and `hook` are those of the event's last try, and the other keys are as in [`missed`](#missed).
+
+```json
+{"status": 200}
+```
+
+`status` is what the engine answered to the event, `0` where it did not, from a vendor that waits for that and says it. With one that sends it later, the answer is `{}`.
+
+- **A webhook that fails again is let be**, and the engine goes on with the others. Many vendors switch one off that fails too often.
+- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, so say that there with `deliveries_missed`.
+- **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
 ### `options`
 
@@ -401,7 +465,7 @@ One step of a change to an agent's account.
 | `agent` | The agent, as [`accounts`](#accounts) has it, with the `account` that a step before this one made, and with the `credential` from before the change |
 | `have` | What `accounts` last answered for it. It is left out where there was no account |
 | `before` | What each step before this one answered: `id`, `name`, `also`, `off`, `gone` and `made` |
-| `back`, `webhook` | The engine's own addresses, as a [`trip`](#trip) has them, where the definition has trips |
+| `back`, `webhook` | The engine's own addresses, as a [`trip`](#trip) has them, where the definition has trips. Without any there is `webhook` alone, and only where `webhook.address` has `agent` |
 
 | `change` | When it is asked, and for what |
 |---|---|
@@ -473,7 +537,7 @@ agent:
 | `state` | What has to come back with the person, as `state` in the address's query. A vendor hands on the one it is sent |
 | `agent` | The agent, as [`accounts`](#accounts) has it |
 | `back` | Where the vendor sends the person back to: one address for every agent and every trip of the connection's |
-| `webhook` | Where it sends the agent's events: an address of the agent's own where the definition has `webhook.address: agent`, and else the company's. It is left out where the vendor can reach none |
+| `webhook` | Where it sends the agent's events: an address of the agent's own where the definition's `webhook.address` has `agent`, and else the company's. It is left out where the vendor can reach none |
 
 ```json
 {"send": {"url": "https://example.com/apps/new?state=c3RhdGU", "form": {"manifest": "{\"name\":\"Ada\"}"}}}

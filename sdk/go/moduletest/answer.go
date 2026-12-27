@@ -30,7 +30,8 @@ var (
 		module.LevelUnavailable, module.RegistrationOrphaned, module.CoveragePartial,
 	}
 	webhookKinds = []module.Kind{
-		module.IngressBlocked, module.IngressPending, module.ApprovalRequired, module.RegistrationOrphaned, module.CoveragePartial,
+		module.IngressBlocked, module.IngressPending, module.DeliveriesMissed,
+		module.ApprovalRequired, module.RegistrationOrphaned, module.CoveragePartial,
 	}
 )
 

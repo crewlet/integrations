@@ -406,6 +406,61 @@ func TestTheWebhook(t *testing.T) {
 	}
 }
 
+// WHAT THE VENDOR TRIED IS SAID TRY BY TRY, one that came to no answer as well. A log with
+// nothing in it is said to have none, since an answer without a list is no answer.
+func TestWhatWasMissed(t *testing.T) {
+	const (
+		theCompanys = `"address":"https://crewlet.example.com/webhooks/tracker-eu"`
+		adas        = `"address":"https://crewlet.example.com/webhooks/tracker-eu/ada","agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}`
+	)
+	var (
+		got   []string
+		tries []module.Try
+		sent  module.ResendAnswer
+		err   error
+	)
+	about := func(q module.DeliveriesQuestion) string {
+		who := "the company"
+		if q.Agent != nil {
+			who = q.Agent.Name + " of " + q.Agent.Settings.Text("team")
+		}
+		return who + " at " + q.Address
+	}
+	p := module.Program{
+		Missed: func(_ context.Context, _ *module.Run, q module.MissedQuestion) ([]module.Try, error) {
+			got = append(got, about(q.DeliveriesQuestion)+" since "+q.Since.Format(time.DateOnly))
+			return tries, err
+		},
+		Resend: func(_ context.Context, _ *module.Run, q module.ResendQuestion) (module.ResendAnswer, error) {
+			got = append(got, about(q.DeliveriesQuestion)+" by "+q.ID+" of "+q.Hook)
+			return sent, err
+		},
+	}
+	missed, resend := `{"do":"missed",`+base+`,"since":"2026-12-24T06:00:00Z",`, `{"do":"resend",`+base+`,"id":"t-2",`
+	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[]}}`)
+	at := time.Date(2026, 12, 25, 3, 4, 5, 0, time.UTC)
+	tries = []module.Try{{Delivery: "e-1", ID: "t-1", At: at}, {Delivery: "e-1", ID: "t-2", Hook: "h-1", At: at, Status: 503, Again: true}}
+	asks(t, p, missed+adas+`}`).ends(`{"answer":{"tries":[{"delivery":"e-1","id":"t-1","at":"2026-12-25T03:04:05Z","status":0},` +
+		`{"delivery":"e-1","id":"t-2","hook":"h-1","at":"2026-12-25T03:04:05Z","status":503,"again":true}]}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{}}`)
+	sent.Status = new(0)
+	asks(t, p, resend+adas+`,"hook":"h-1"}`).ends(`{"answer":{"status":0}}`)
+	if want := []string{
+		"the company at https://crewlet.example.com/webhooks/tracker-eu since 2026-12-24",
+		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada since 2026-12-24",
+		"the company at https://crewlet.example.com/webhooks/tracker-eu by t-2 of ",
+		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada by t-2 of h-1",
+	}; !slices.Equal(got, want) {
+		t.Errorf("the handlers are asked about\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	err = &module.Refused{Said: "The key may not read this."}
+	sent, tries = module.ResendAnswer{}, nil
+	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[],"refused":{"said":"The key may not read this."}}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{"refused":{"said":"The key may not read this."}}}`)
+	asks(t, module.Program{}, missed+theCompanys+`}`).ends(`{"failed":"the program has no answer to \"missed\""}`)
+}
+
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {
