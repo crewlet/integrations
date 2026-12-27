@@ -125,7 +125,7 @@ A `*` is one part of the path. `when` looks into the request: `query.name`, `jso
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
-**A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts` and `change` it is a `failed` as long as an earlier change is still settling at the vendor, since the credential may be good in a moment.
+**A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts`, `change` and `trip_back` it is a `failed` as long as an earlier change is still settling at the vendor, or nobody has said yet which account is the agent's, since the credential may be good in a moment.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
@@ -485,7 +485,8 @@ The answer has one of two. The engine keeps neither, and asks again for whoever 
 | `send` | A `form` for it to send to the `url`, as a `POST`: 32 fields and 64 KiB at the most |
 
 - **It leads to the vendor**: to one of the definition's `hosts`, or to where one of its `pages` is, with an address of 8 KiB at the most.
-- **The `state` is in the address or in the form.** Nobody comes back without it. It is good once, for ten minutes, for the person who pressed the button.
+- **The `state` is in the address or in the form**, or your answer isn't taken. It is good once, for ten minutes, for the person who pressed the button.
+- **The vendor may still send them back without it**, as from a settings page that hands nothing on. Then there is no `trip_back`: a page of the engine's has them press **Done, check again** on the agent's row, and the engine asks for `accounts`. So let that find what they did, with what is kept for the agent.
 - **Somebody can press the button twice**, and go twice. So where a trip makes something, answer `refused` once the agent has that.
 
 ### `trip_back`

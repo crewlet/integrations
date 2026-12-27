@@ -26,8 +26,9 @@ type TripQuestion struct {
 	Agent Member `json:"agent"`
 
 	// State has to come back with the person, as `state` in the query of the address. A
-	// vendor hands on the one it is sent. Nobody comes back without it, so an answer that
-	// leaves it out is a fault.
+	// vendor hands on the one it is sent, so an answer that leaves it out is a fault. Whoever
+	// the vendor sends back without it all the same says on the agent's row that they are
+	// done, and the program is asked for the accounts alone.
 	State string `json:"state"`
 }
 
