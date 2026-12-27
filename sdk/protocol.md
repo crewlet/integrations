@@ -106,6 +106,8 @@ A `*` is one part of the path. `when` looks into the request: `query.name`, `jso
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
+**A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts` and `change` it is a `failed` as long as an earlier change is still settling at the vendor, since the credential may be good in a moment.
+
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
 A vendor's no keeps nothing. A yes keeps all of the request's values or none of them, and then the result has `"unkept":"…"`, which says why. The credential exists at the vendor by then, so take it back there.
@@ -204,6 +206,22 @@ The definition decides what is asked:
 | [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
 | [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
 | [`code_commit`](#code_commit), [`code_files`](#code_files), [`code_file`](#code_file) | `jobs.code_host: {by: program, files: true}` | No | 1 minute away |
+
+**Where the company has no account of its own at the vendor, the program looks as the agents.** The definition says so:
+
+```yaml
+program:
+  protocol: 1
+  looks_as: agents
+```
+
+`check`, `check_holds` and `atlas` then have `agents`: all that are on at the connection and can sign in, in the company's order, and never none.
+
+```json
+{"agents": [{"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}]}
+```
+
+Each request names the one whose credential signs it, in `agent`. What one agent's account does not reach, another's may. The vendor can turn one of them away while the others are fine, so go on without that one, and say in the answer what is missing for it.
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -411,7 +429,7 @@ The engine has held `args` to the definition: what isn't `optional` is there, an
 
 ### `check_holds`
 
-May the company's credential make a check? It is offered as long as it may.
+May the company's credential make a check, or any of the agents' where the program looks as them? It is offered as long as it may.
 
 ```json
 {"check": "build"}
@@ -447,6 +465,19 @@ One part of what the company has at the vendor, for its atlas, the map of what i
 | `relates` | Its lines to other entries |
 
 **Answer with all of the part, each time**, since the atlas forgets what is no longer among it. A listing that breaks off is a `failed`. A part that holds nothing is `{"entries":[]}`. For one with more than you can read, or than fits in a line of 4 MiB, answer `{"over":20000}` in place of the entries: the atlas keeps what it has, and says that there are more than that.
+
+**What this read could not look at stays as it was**, where the answer says so beside its entries:
+
+```json
+{"entries": [], "unread": [{"kind": "repository", "key": "github.com/acme/shop"}], "more": true}
+```
+
+| Key | What it holds |
+|---|---|
+| `unread` | Entries that the vendor did not show, or not all of. What the part said of one before stays, and so does what it said of all under that one's key, such as the pipelines of a repository |
+| `more` | `true` where there may be more than the entries and the program can't say what, as where one agent's credential was turned away. All that the part said before stays |
+
+A pipeline leaves in spite of `more` where the entries have the repository that it builds. So give each repository whose pipelines were read whole, as `named` where another part holds it. The engine adds `more` itself where the program looks as the agents and one that is on can't sign in.
 
 **A part says only what its `holds` names** in the definition. What else it says is left out, as are a key or a value that does not fit and one that looks like a credential. The rest counts. A kind, a fact or a relation that is not on this page is a fault, and then none of the answer counts.
 

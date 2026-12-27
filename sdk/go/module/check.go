@@ -7,9 +7,9 @@ type Check struct {
 	// Read makes the check, for `by: program`.
 	Read func(ctx context.Context, run *Run, q CheckQuestion) (CheckAnswer, error)
 
-	// Holds is whether the company's credential may make it, for `holds: {by: program}`.
-	// The check is offered while it may. A [*Refused] is a no, and any other error is one
-	// until the engine asks again.
+	// Holds is whether the company's credential may make it, or any of the agents' where the
+	// program looks as them, for `holds: {by: program}`. The check is offered while it may.
+	// A [*Refused] is a no, and any other error is one until the engine asks again.
 	Holds func(ctx context.Context, run *Run, q HoldsQuestion) (bool, error)
 }
 
@@ -23,6 +23,9 @@ type CheckQuestion struct {
 	// Args are held to the definition's list, and those that are bound to what the
 	// company has.
 	Args map[string]string `json:"args"`
+
+	// Agents are those to look as, as [AtlasQuestion.Agents] are.
+	Agents []Agent `json:"agents,omitempty"`
 }
 
 // CheckAnswer is one reading. The empty one says that there is nothing there, which is a
@@ -36,8 +39,11 @@ type CheckAnswer struct {
 	Pending bool `json:"pending,omitempty"`
 }
 
-// HoldsQuestion asks whether the company's credential may make a check.
+// HoldsQuestion asks whether a check may be made ([Check.Holds]).
 type HoldsQuestion struct {
 	Question
 	Check string `json:"check"`
+
+	// Agents are those to look as, as [AtlasQuestion.Agents] are.
+	Agents []Agent `json:"agents,omitempty"`
 }
