@@ -22,5 +22,14 @@ type ToolQuestion struct {
 	// text, a number, true or false, or a list of texts.
 	Args json.RawMessage `json:"args"`
 
-	Agent Agent `json:"agent"`
+	Agent Caller `json:"agent"`
+}
+
+// Caller is the agent that calls a tool, with what the company gives it.
+//
+// WHERE THE VENDOR DOES NOT HOLD THE AGENT TO THAT, THE PROGRAM HAS TO, as where its key
+// reaches a whole account and its Scope names two of the projects there.
+type Caller struct {
+	Agent
+	Access
 }

@@ -236,7 +236,7 @@ program:
   looks_as: agents
 ```
 
-`check`, `check_holds` and `atlas` then have `agents`: all that are on at the connection and can sign in, in the company's order, and never none.
+`check`, `check_holds`, `atlas` and `options` then have `agents`: all that are on at the connection and can sign in, in the company's order, and never none.
 
 ```json
 {"agents": [{"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}]}
@@ -310,7 +310,7 @@ The answer has `keep` and `found` as that of [`company`](#company) has them, and
 
 ### `options`
 
-What can an agent be given now? The question has no keys of its own.
+What can an agent be given now? The question has no keys of its own, but for the `agents` of a program that [looks as them](#questions). With nobody on yet it is not asked, and a person names the first agent's scope themselves. While one that is on can't sign in, the engine takes the `scope` as `open`.
 
 ```json
 {"levels": [{"value": "admin", "closed": {"why": "The company's token can't give it.", "fix": "Add members:write to the token.", "url": "https://example.com/tokens"}}],
@@ -657,8 +657,10 @@ An agent calls a tool.
 
 ```json
 {"tool": "find_person", "args": {"name": "ana"},
- "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}}
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}, "level": "read", "scope": ["p-7"]}}
 ```
+
+The `level`, `scope` and `grants` are what the company gives the agent, as in [`accounts`](#accounts). **Where the vendor does not hold it to them, your program has to**, as where a key reaches a whole account.
 
 The engine has held `args` to the definition: what isn't `optional` is there, and each is of its kind, a text, a number, true or false, or a list of texts.
 
@@ -685,7 +687,7 @@ tools:
 
 ```json
 {"tool": "publish", "args": {"version": "2.1"},
- "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}}}
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}, "level": "write", "scope": ["p-7"]}}
 ```
 
 This is the question of a [`tool`](#tool). The engine has the agent say why it calls, for the administrator to read, and that is not among the `args`.

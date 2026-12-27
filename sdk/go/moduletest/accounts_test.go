@@ -36,7 +36,7 @@ func idle() module.Program {
 				return module.Account{}, nil
 			}), nil
 		},
-		Options: func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+		Options: func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 			return module.OptionsAnswer{}, nil
 		},
 		Change: func(context.Context, *module.Run, module.ChangeQuestion) (module.ChangeAnswer, error) {

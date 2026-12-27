@@ -264,7 +264,7 @@ func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map
 	if err = def.amiss(plain); err != nil {
 		return nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
-	return map[string]any{"tool": tool, "args": plain, "agent": about}, nil
+	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, nil
 }
 
 // turnedOn is an agent that the connection is on for, with all it takes to be used.
