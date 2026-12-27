@@ -22,7 +22,9 @@ import (
 func TestWhatCanBeGiven(t *testing.T) {
 	var answer module.OptionsAnswer
 	p := idle()
-	p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) { return answer, nil }
+	p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
+		return answer, nil
+	}
 	engine := racks(t, p, http.HandlerFunc(nobody))
 	levels := func(all ...module.LevelOffer) module.OptionsAnswer { return module.OptionsAnswer{Levels: all} }
 	grants := func(all ...module.GrantOffer) module.OptionsAnswer { return module.OptionsAnswer{Grants: all} }
@@ -60,7 +62,7 @@ func TestWhatCanBeGiven(t *testing.T) {
 		t.Errorf("a person reads %+v, %v", got, err)
 	}
 
-	p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+	p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 		return module.OptionsAnswer{}, &module.Refused{Said: "The key may not list projects."}
 	}
 	if _, err := racks(t, p, http.HandlerFunc(nobody)).Options(); err == nil || err.Error() != "The key may not list projects." {
@@ -90,7 +92,7 @@ func TestOnlyWhatTheDefinitionHasIsOffered(t *testing.T) {
 			`the engine does not take the answer: it says that the level "read" has "dns" already, and there is no such level`},
 	} {
 		p := idle()
-		p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+		p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 			return c.answer, nil
 		}
 		engine := moduletest.New(t, definedFrom(t, rack, c.old, c.now), p, http.HandlerFunc(nobody))
@@ -715,6 +717,9 @@ func TestAProgramLooksAsTheAgents(t *testing.T) {
 	p.Atlas = map[string]module.AtlasPart{"names": nothing, "servers": func(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 		return module.AtlasAnswer{}, look(ctx, run, q.Agents)
 	}}
+	p.Options = func(ctx context.Context, run *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
+		return module.OptionsAnswer{Scope: &module.ScopeOffer{}}, look(ctx, run, q.Agents)
+	}
 	engine := moduletest.New(t, definedFrom(t, rack, "  protocol: 1\n", "  protocol: 1\n  looks_as: agents\n"), p, vendor)
 	engine.Given["key"] = "company-key"
 	ask := map[string]func() (more, ok bool, err error){
@@ -724,6 +729,10 @@ func TestAProgramLooksAsTheAgents(t *testing.T) {
 		},
 		"whether it may":  func() (bool, bool, error) { ok, err := engine.Holds("build"); return false, ok, err },
 		"a part of there": func() (bool, bool, error) { got, err := engine.Atlas("servers"); return got.More, true, err },
+		"what to choose": func() (bool, bool, error) {
+			got, err := engine.Options()
+			return got.Scope != nil && got.Scope.Open, true, err
+		},
 	}
 	sees := func(name string) string {
 		return strings.ToLower(name) + " (" + name + ", true): Bearer [withheld] of [withheld], [withheld]"
@@ -742,7 +751,7 @@ func TestAProgramLooksAsTheAgents(t *testing.T) {
 	engine.Agents["bo"].Given = nil
 	for what, asks := range ask {
 		told = nil
-		if more, _, err := asks(); err != nil || more != (what == "a part of there") || len(told) != 1 {
+		if more, _, err := asks(); err != nil || more != (what == "a part of there" || what == "what to choose") || len(told) != 1 {
 			t.Errorf("without one of them, %s has more: %v, and it saw %q, %v", what, more, told, err)
 		}
 	}
