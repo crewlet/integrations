@@ -228,7 +228,9 @@ func TestWhatNobodyGave(t *testing.T) {
 	}{
 		"what may be left out is there": {"company", module.Values{"partner": "p-1"}, "GET " + people + " Authorization: Bearer company-key X-Partner: p-1"},
 		"what is not asked is left out": {"company", module.Values{"app_id": "17"}, "GET " + people + " Authorization: Bearer company-key"},
-		"what is not asked is needed":   {"app", module.Values{"app_id": "17", "app_key": "a"}, `{company.app_key} has no value yet, and "app" can't sign without it`},
+		"an address's host alone": {"company", module.Values{"own": "https://Tracker.Example.com:8443/api/"},
+			"GET " + people + " Authorization: Bearer company-key X-Server: tracker.example.com:8443"},
+		"what is not asked is needed": {"app", module.Values{"app_id": "17", "app_key": "a"}, `{company.app_key} has no value yet, and "app" can't sign without it`},
 	} {
 		var got []string
 		engine := plays(t, asks(&got, `"send":{"method":"GET","url":"`+people+`","as":"`+c.as+`"}`), echo)

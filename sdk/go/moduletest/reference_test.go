@@ -89,7 +89,9 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			module.ChangeAnswer
 			Settles string `json:"settles"`
 		}{}},
-		"check": {module.CheckQuestion{}, module.CheckAnswer{}},
+		"trip":      {module.TripQuestion{}, module.TripAnswer{}},
+		"trip_back": {module.TripBackQuestion{}, module.TripBackAnswer{}},
+		"check":     {module.CheckQuestion{}, module.CheckAnswer{}},
 		"check_holds": {module.HoldsQuestion{}, struct {
 			Holds bool `json:"holds"`
 		}{}},

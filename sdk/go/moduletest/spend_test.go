@@ -264,7 +264,7 @@ func TestSpendingWithoutAccountsToLimit(t *testing.T) {
 func TestTheAccountsThatACompanyCanLimit(t *testing.T) {
 	lists := func(all ...module.SpendAccount) (module.OptionsAnswer, error) {
 		p := always(raise(0, 0))
-		p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+		p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 			return module.OptionsAnswer{Spend: all}, nil
 		}
 		return opens(t, p, nobody).Options()
@@ -286,7 +286,7 @@ func TestTheAccountsThatACompanyCanLimit(t *testing.T) {
 	}
 	// THE ACCESS LOG HAS TO HOLD IT TOO, whatever the definition's shape lets through.
 	p := always(raise(0, 0))
-	p.Options = func(context.Context, *module.Run, module.Question) (module.OptionsAnswer, error) {
+	p.Options = func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
 		return module.OptionsAnswer{Spend: []module.SpendAccount{{ID: "act 7"}}}, nil
 	}
 	engine := moduletest.New(t, definedFrom(t, shop, `{pattern: "act_[0-9]{1,18}", says: act_ and digits}`, `{pattern: ".+", says: anything}`), p, nil)

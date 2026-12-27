@@ -5,6 +5,7 @@ import "time"
 // ChangeQuestion has one step of a change made to an agent's account.
 type ChangeQuestion struct {
 	Question
+	Addresses
 
 	// Change is which: create, enable, level, scope, grants, mint, disable, revoke,
 	// remove, rotate or retire. Step is which of its sentences in the definition this
@@ -67,7 +68,8 @@ type ChangeAnswer struct {
 	Made string `json:"made,omitempty"`
 
 	// Dead are the names of the agent's kept values that work no longer. The engine
-	// forgets them.
+	// forgets them, as it does after a revoke every secret but those that the definition
+	// says the vendor gives out `once`.
 	Dead []string `json:"dead,omitempty"`
 
 	// Did is what was done, where the step's sentence in the definition doesn't say it.
@@ -80,10 +82,12 @@ type ChangeAnswer struct {
 	Waits *Waits `json:"waits,omitempty"`
 }
 
-// Waits is one thing that a person does at the vendor, and URL where, an https address.
+// Waits is one thing that a person does at the vendor, and where: at URL, an https address,
+// or on Trip, one of the definition's. The agent's row has the button of that.
 type Waits struct {
-	For string `json:"for"`
-	URL string `json:"url,omitempty"`
+	For  string `json:"for"`
+	URL  string `json:"url,omitempty"`
+	Trip string `json:"trip,omitempty"`
 }
 
 // changed is an answer as the engine reads it.
