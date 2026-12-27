@@ -31,7 +31,7 @@ The engine starts the program for one question and ends it after its answer. The
 
 A program has its standard input and output, a clock and random numbers. It has no file, no socket, no argument and no environment variable, and nobody hands it a secret. What it writes to standard error is for people: the node's log shows it where a run fails.
 
-It may hold 64 MiB of memory, and compute for ten seconds. The time it waits for the engine is not counted.
+It may hold 64 MiB of memory, and compute for ten seconds, or for a tenth of the time until the question's [`until`](#questions) where that is more. The time it waits for the engine is not counted.
 
 ## The conversation
 
@@ -154,7 +154,7 @@ A run also ends without an answer when the program
 |---|---|
 | `module.wasm` | 64 MiB |
 | Memory | 64 MiB |
-| Time of its own | 10 seconds |
+| Time of its own | 10 seconds, or a tenth of the time until `until` where that is more |
 | Calls open at once, `more` aside | 32 |
 | One line, and the lines of all calls without a result together | 4 MiB |
 | Calls in one run | 10,000 |
