@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -375,8 +376,8 @@ func connected(t *testing.T, d *datadog) *moduletest.Engine {
 // refusal is err as what a person reads, and a failure where it is none.
 func refusal(t *testing.T, err error) *module.Refused {
 	t.Helper()
-	refused, ok := err.(*module.Refused)
-	if !ok {
+	var refused *module.Refused
+	if !errors.As(err, &refused) {
 		t.Fatalf("came to %v, and not to a refusal", err)
 	}
 	return refused

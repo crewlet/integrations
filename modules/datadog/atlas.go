@@ -131,13 +131,13 @@ func monitors(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]m
 				Says:    says(map[string]string{"name": m.Name, "monitor_state": m.state(), "state_since": m.since()}),
 				Relates: []module.Relation{{As: "belongs_to", To: account(q.Question)}}})
 			for i, tag := range m.Tags {
-				at := at + ".tags[" + strconv.Itoa(i) + "]"
+				tagged := at + ".tags[" + strconv.Itoa(i) + "]"
 				switch key, value, _ := strings.Cut(tag, ":"); {
 				case value == "":
 				case key == "service":
-					out = append(out, watched(at, module.Target{Kind: "service", Key: value}, entry))
+					out = append(out, watched(tagged, module.Target{Kind: "service", Key: value}, entry))
 				case key == "host":
-					out = append(out, watched(at, hostEntry(value), entry))
+					out = append(out, watched(tagged, hostEntry(value), entry))
 				}
 			}
 		}

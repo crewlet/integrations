@@ -3,7 +3,7 @@
 # its own, which the program makes and keeps to the role chosen here.
 format: 1
 name: datadog
-version: 1.0.0
+version: 0.1.0
 title: Datadog
 summary: An alert wakes the agent its monitor is tagged with, and each agent reads Datadog as its own service account.
 category: alerts

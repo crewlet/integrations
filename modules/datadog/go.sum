@@ -1,0 +1,4 @@
+github.com/crewlet/integrations/sdk/go v0.1.0 h1:DO0aSmsUx8JRBk5Lt9ll9Y3DHk38lGLpHCINTFfzSBI=
+github.com/crewlet/integrations/sdk/go v0.1.0/go.mod h1:J72RQOIZll8qvKmKk6AzV/0UA5DvQ7NO67TGPYH5+yI=
+go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=

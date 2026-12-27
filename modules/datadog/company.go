@@ -109,7 +109,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 	}
 	for i, l := range listings {
 		// ANYTHING BUT A PLAIN NO IS LEFT: the atlas says it when it reads.
-		if faultOf(said[len(needed)+i], module.OutcomeForbidden) != nil {
+		if forbidden(said[len(needed)+i]) {
 			answer.Found = append(answer.Found, module.Found{
 				Kind: module.CoveragePartial, Title: "Atlas without " + l.name,
 				Said:   "The atlas can't show the organization's " + l.name + ".",

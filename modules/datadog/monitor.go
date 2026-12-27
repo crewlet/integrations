@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -30,10 +31,10 @@ func monitorState(ctx context.Context, run *module.Run, q module.CheckQuestion) 
 // GOOD ARE NO ANSWER to it, and so a fault: a refusal would read as a no.
 func readsMonitors(ctx context.Context, run *module.Run, q module.HoldsQuestion) (bool, error) {
 	if _, err := proven(ctx, run, q.Question); err != nil {
-		return false, fmt.Errorf("asking whose keys these are: %v", err)
+		return false, errors.New("asking whose keys these are: " + err.Error())
 	}
 	err := asCompany(run, q.Question).get(ctx, monitorList.one, nil)
-	if faultOf(err, module.OutcomeForbidden) != nil {
+	if forbidden(err) {
 		return false, nil
 	}
 	return err == nil, err

@@ -67,8 +67,10 @@ func faultOf(err error, outcomes ...module.Outcome) *fault {
 
 func gone(err error) bool { return faultOf(err, module.OutcomeGone) != nil }
 
+func forbidden(err error) bool { return faultOf(err, module.OutcomeForbidden) != nil }
+
 // call sends one request and decodes its answer into out, which may be nil.
-func (a api) call(ctx context.Context, method, path string, body, out any) error {
+func (dd api) call(ctx context.Context, method, path string, body, out any) error {
 	var sent []byte
 	if body != nil {
 		var err error
@@ -76,7 +78,7 @@ func (a api) call(ctx context.Context, method, path string, body, out any) error
 			return err
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://api."+a.site+path, bytes.NewReader(sent))
+	req, err := http.NewRequestWithContext(ctx, method, "https://api."+dd.site+path, bytes.NewReader(sent))
 	if err != nil {
 		return err
 	}
@@ -84,7 +86,7 @@ func (a api) call(ctx context.Context, method, path string, body, out any) error
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := a.http.Do(req)
+	resp, err := dd.http.Do(req)
 	if err != nil {
 		return err
 	}
@@ -111,8 +113,8 @@ func (a api) call(ctx context.Context, method, path string, body, out any) error
 	return nil
 }
 
-func (a api) get(ctx context.Context, path string, out any) error {
-	return a.call(ctx, http.MethodGet, path, nil, out)
+func (dd api) get(ctx context.Context, path string, out any) error {
+	return dd.call(ctx, http.MethodGet, path, nil, out)
 }
 
 // reasons are an answer's errors as one text. Most of Datadog's routes give texts, and
