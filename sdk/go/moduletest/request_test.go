@@ -19,6 +19,8 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -414,6 +416,7 @@ func TestWhatAnAnswerMeans(t *testing.T) {
 // cookie. Everything else of the answer does, a long body in pieces.
 func TestAnAnswerAsAProgramReadsIt(t *testing.T) {
 	long := strings.Repeat("é", 100<<10) + "\xff" + strings.Repeat("a", 64<<10)
+	var signer string
 	var header http.Header
 	var body []byte
 	p := does(func(ctx context.Context, run *module.Run) (string, error) {
@@ -421,7 +424,7 @@ func TestAnAnswerAsAProgramReadsIt(t *testing.T) {
 		if err != nil {
 			return "", err
 		}
-		resp, err := run.HTTP("basic").Do(req)
+		resp, err := run.HTTP(signer).Do(req)
 		if err != nil {
 			return "", err
 		}
@@ -438,15 +441,18 @@ func TestAnAnswerAsAProgramReadsIt(t *testing.T) {
 		fmt.Fprint(w, `, others have company-key and "line one\n\"two\"\/three", "line one\n\"two\"/three", and short is no secret`)
 	})
 	engine.Given["app_key"], engine.Given["session"] = "line one\n\"two\"/three", "short"
-	if _, err := engine.Tool("ada", "look", nil); err != nil {
-		t.Fatal(err)
-	}
-	want := "you sent [withheld] as Basic [withheld] " + long + `, others have [withheld] and "[withheld]", "[withheld]", and short is no secret`
-	if string(body) != want {
-		t.Errorf("the program reads %d bytes, %.60q and at the end %q, want %d", len(body), body, body[max(0, len(body)-120):], len(want))
-	}
-	if header.Get("X-Several") != "a, b" || header.Get("X-Echo") != "Basic [withheld]" || header.Values("Set-Cookie") != nil {
-		t.Errorf("the program reads the headers %v", header)
+	for as, sent := range map[string]string{"basic": "Basic [withheld]", module.Nobody: ""} {
+		signer = as
+		if _, err := engine.Tool("ada", "look", nil); err != nil {
+			t.Fatal(err)
+		}
+		want := "you sent [withheld] as " + sent + " " + long + `, others have [withheld] and "[withheld]", "[withheld]", and short is no secret`
+		if string(body) != want {
+			t.Errorf("signed by %s, the program reads %d bytes, %.60q and at the end %q, want %d", as, len(body), body, body[max(0, len(body)-120):], len(want))
+		}
+		if header.Get("X-Several") != "a, b" || header.Get("X-Echo") != sent || header.Values("Set-Cookie") != nil {
+			t.Errorf("signed by %s, the program reads the headers %v", as, header)
+		}
 	}
 }
 
@@ -554,5 +560,24 @@ func TestAVendorThatBreaksOff(t *testing.T) {
 		func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, 8<<20+1)) })
 	if _, err := engine.Tool("ada", "look", nil); err != nil || got[0] != `{"result":1,"failed":"the vendor's answer is longer than the 8 MiB the engine reads"}` {
 		t.Errorf("of an endless answer the program reads %.200v, %v", got, err)
+	}
+}
+
+// A MISTAKE IN THE VENDOR'S OWN HANDLER stops the test with where it is, and is no answer
+// that a program would hear.
+func TestAVendorWithAMistake(t *testing.T) {
+	const itself = "MODULETEST_WITH_A_MISTAKE"
+	if os.Getenv(itself) != "" {
+		var got []string
+		engine := plays(t, asks(&got, `"send":{"method":"GET","url":"https://api.tracker.example.com/","as":"nobody"}`),
+			func(http.ResponseWriter, *http.Request) { panic("a mistake in the handler") })
+		_, _ = engine.Tool("ada", "look", nil)
+		return
+	}
+	test := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAVendorWithAMistake$")
+	test.Env = append(os.Environ(), itself+"=1")
+	said, err := test.CombinedOutput()
+	if err == nil || !strings.Contains(string(said), "panic: a mistake in the handler") || !strings.Contains(string(said), "request_test.go") {
+		t.Errorf("the test ends with %v and says\n%.2000s", err, said)
 	}
 }

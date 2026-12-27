@@ -39,12 +39,13 @@ func TestWhatARequestBringsIsKept(t *testing.T) {
 	for name, c := range map[string]struct {
 		status  int
 		body    string
-		want    string // what the program reads, or why not all is kept
+		reads   string // what the program has of the answer
+		why     string // why not all is kept
 		session any    // what is kept
 	}{
-		"all of it":     {201, answer, `{"id":7,"secret":"[withheld]"}`, "a-new-session"},
-		"one is absent": {201, `{"secret":"a-new-session"}`, "the answer has nothing at id, where company.org should be", nil},
-		"the vendor says no": {403, answer, `company.session is not kept: the vendor's answer is 403, which is "forbidden"` + "\n" +
+		"all of it":     {201, answer, `{"id":7,"secret":"[withheld]"}`, "", "a-new-session"},
+		"one is absent": {201, `{"secret":"a-new-session"}`, `{"secret":"[withheld]"}`, "the answer has nothing at id, where company.org should be", nil},
+		"the vendor says no": {403, answer, answer, `company.session is not kept: the vendor's answer is 403, which is "forbidden"` + "\n" +
 			`company.org is not kept: the vendor's answer is 403, which is "forbidden"`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -77,12 +78,12 @@ func TestWhatARequestBringsIsKept(t *testing.T) {
 				t.Errorf("the engine keeps %v, want %v", engine.Given["session"], c.session)
 			}
 			if c.session == nil {
-				if err == nil || !strings.HasSuffix(err.Error(), c.want) || signed != "" {
-					t.Errorf("it says %v, want %s; and the next is signed with %q", err, c.want, signed)
+				if err == nil || !strings.HasSuffix(err.Error(), c.why) || signed != "" || read != c.reads {
+					t.Errorf("it says %v, want %s; the program reads %s, and the next is signed with %q", err, c.why, read, signed)
 				}
 				return
 			}
-			if want := c.want + " and later [withheld]"; err != nil || read != want || signed != "a-new-session" || engine.Given["org"] != "7" {
+			if want := c.reads + " and later [withheld]"; err != nil || read != want || signed != "a-new-session" || engine.Given["org"] != "7" {
 				t.Errorf("the program reads %s, %v; the next is signed with %q, and the engine keeps org %v", read, err, signed, engine.Given["org"])
 			}
 		})

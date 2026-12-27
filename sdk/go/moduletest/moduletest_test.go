@@ -304,8 +304,13 @@ func TestHowARunEnds(t *testing.T) {
 		"it stops well":             {stops(nil), "the program ended without an answer: it wrote nothing more"},
 		"it answers something else": {script(`{"answer":{"ouptut":"x"}}`), `: unknown object member name "ouptut"`},
 	} {
-		if _, err := plays(t, c.program, nobody).Tool("ada", "look", nil); err == nil || !strings.HasSuffix(err.Error(), c.want) {
-			t.Errorf("%s: %v, want %s", name, err, c.want)
+		engine := plays(t, c.program, nobody)
+		_, asTool := engine.Tool("ada", "look", nil)
+		_, asCompany := engine.Company(false)
+		for question, err := range map[string]error{"tool": asTool, "company": asCompany} {
+			if err == nil || !strings.HasSuffix(err.Error(), c.want) {
+				t.Errorf("%s, asked for %s: %v, want %s", name, question, err, c.want)
+			}
 		}
 	}
 	synctest.Test(t, func(t *testing.T) {
