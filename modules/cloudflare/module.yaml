@@ -1,0 +1,161 @@
+# Cloudflare, for what stands in front of a company's sites. The program gives each agent
+# an account API token of its own at the level chosen here, renews it before it ends and
+# deletes it when the agent is turned off. One token a person makes lets it do so.
+format: 1
+name: cloudflare
+version: 0.1.0
+title: Cloudflare
+summary: Each agent works on your zones with an API token of its own, made, renewed and deleted by Crewlet.
+category: cloud
+hosts: [api.cloudflare.com, mcp.cloudflare.com]
+
+program: {protocol: 1}
+
+company:
+  steps:
+    - "Create an account API token on your [account API tokens page](https://dash.cloudflare.com/?to=/:account/api-tokens)."
+    - "Give it these account permissions: **Account API Tokens: Edit**, **Account Settings: Read**, **Account Analytics: Read**, **Account Filter Lists: Read** and **Account Filter Lists: Edit**."
+    - "To read, give it these zone permissions, on all zones: **Zone: Read**, **Zone Settings: Read**, **Analytics: Read**, **DNS: Read**, **Cache Rules: Read**, **Transform Rules: Read**, **Firewall Services: Read**, **Zone WAF: Read** and **SSL and Certificates: Read**."
+    - "To change, give it these as well, on all zones: **Cache Purge: Purge**, **Cache Rules: Edit**, **Zone Settings: Edit**, **Response Compression: Edit**, **Transform Rules: Edit** and **Zone WAF: Edit**."
+    - "To see more in the atlas, you can add these account permissions: **Workers Scripts: Read**, **Cloudflare Pages: Read**, **Workers R2 Storage: Read** and **Cloudflare Tunnel: Read**. No agent is ever given one."
+    - "Paste the token here and test it."
+  settings:
+    account_id:
+      kind: text
+      label: Account ID
+      hint: "Shown on your account's [overview page](https://dash.cloudflare.com)."
+      shape: {pattern: "[0-9a-f]{32}", says: 32 hexadecimal characters}
+    api_token:
+      kind: secret
+      label: Provisioner token
+      hint: "An account API token that can create tokens, from your [account API tokens page](https://dash.cloudflare.com/?to=/:account/api-tokens)."
+      more: "It holds every permission an agent can be given, since Crewlet gives an agent nothing this token does not hold itself."
+    zones:
+      kind: list
+      label: Zones
+      hint: The zones the agents reach, such as example.com. Leave it empty for every zone of the account.
+      example: example.com
+      optional: true
+      shape: {pattern: "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+", says: a zone's name}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Reads zones and their settings, DNS, cache, transform, firewall and WAF rules, IP lists, SSL and analytics."
+      - value: operate
+        label: Operate
+        note: "All Read does, and purges the cache and edits cache rules."
+      - value: configure
+        label: Configure
+        note: "All Operate does, and edits transform and compression rules and every zone setting, the SSL mode and security level included."
+      - value: secure
+        label: Secure
+        note: "All Configure does, and edits WAF rules and the account's IP lists. What it lets through there outlives its token."
+        administers: true
+    grants:
+      whole: every zone the company's agents reach
+      account: the account
+      permission: "a permission group, such as `Origin Write`"
+      refusal: '403 "request is not authorized"'
+    rotates: true
+    changes:
+      create: ["Create its Cloudflare account API token at {level}"]
+      enable: ["Turn its token back on at {level}"]
+      level: ["Change its token to {level}"]
+      mint:
+        - "Give its token a new value"
+        - {say: "Let it end 90 days from now", verb: grant}
+      rotate:
+        - {say: "Give its token a new value", verb: mint}
+        - {say: "Let it end 90 days from now", verb: grant}
+      disable:
+        - "Disable its token"
+        - {say: "Delete its token", verb: revoke, note: "Cloudflare keeps no history of a token, so turning the agent back on makes a new one."}
+      remove: ["Delete its token and stop managing it"]
+  keeps:
+    token: {label: API token, secret: true, by: program}
+  servers:
+    cloudflare: {url: "https://mcp.cloudflare.com/mcp"}
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.api_token}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+answers:
+  # A refusal may come with the status 200, and a refused token with a 400.
+  ok: {success: "true"}
+  refused:
+    - {status: 401}
+    # An invalid token, an invalid request header, and an invalid Authorization header.
+    - {when: {"errors[].code": ["1000", "6003", "6111"]}}
+    - {when: {"errors[].error_chain[].code": ["1000", "6003", "6111"]}}
+  says: ["errors[0].error_chain[0].message", "errors[0].message"]
+
+atlas:
+  account: "{company.account_id}"
+  does: [dns, cdn]
+  owns: [domain, hostname]
+  parts:
+    zones:
+      by: program
+      label: "Zones, their records and certificates"
+      needs: "Zone: Read, DNS: Read and SSL and Certificates: Read"
+      holds:
+        - {kind: vendor_account}
+        - {kind: domain}
+        - {kind: hostname}
+        # What an A or AAAA record points at.
+        - {kind: host}
+        - {kind: certificate}
+    workers:
+      by: program
+      label: Workers
+      needs: "Workers Scripts: Read"
+      optional: true
+      holds: {kind: workload, under: workers}
+    pages:
+      by: program
+      label: Pages projects
+      needs: "Cloudflare Pages: Read"
+      optional: true
+      holds: {kind: workload, under: pages}
+    tunnels:
+      by: program
+      label: Tunnels
+      needs: "Cloudflare Tunnel: Read"
+      optional: true
+      holds: {kind: workload, under: tunnels}
+    buckets:
+      by: program
+      label: R2 buckets
+      needs: "Workers R2 Storage: Read"
+      optional: true
+      holds: {kind: bucket}
+
+checks:
+  zone_status:
+    about: "A zone's status at Cloudflare: initializing, pending, active or moved."
+    needs: "Zone: Read"
+    args:
+      zone: {from: {setting: zones, atlas: domain}}
+    by: program
+    fields: [status]
+    said: "The zone {args.zone} is {status}."
+    holds: {by: program}
+  dns_record:
+    about: "Whether a zone holds a DNS record of one name and type, what an A, AAAA or CNAME record points at, and whether Cloudflare proxies it."
+    needs: "Zone: Read and DNS: Read"
+    args:
+      zone: {from: {setting: zones, atlas: domain}}
+      name: {shape: {pattern: "(\\*\\.)?([a-z0-9_]([a-z0-9_-]*[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?", says: a record's name in small letters}}
+      type: {shape: {pattern: "A|AAAA|CNAME|TXT|MX|NS|CAA|SRV", says: "A, AAAA, CNAME, TXT, MX, NS, CAA or SRV"}}
+    by: program
+    fields: [exists, content, proxied]
+    said: "The {args.type} record {args.name} points at {content}."
+    holds: {by: program}
