@@ -35,7 +35,7 @@ type Engine struct {
 	// it is, since requests are signed with it. The program is told that there is one.
 	//
 	// What the definition has `issued:` by a request stands here too: this kit sends no
-	// request but the program's.
+	// request but the program's. One with `parts:` has a name for each, such as `session.key`.
 	Given module.Values
 
 	// Agents are the company's, by their handles.
