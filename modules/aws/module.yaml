@@ -1,0 +1,324 @@
+# AWS, for what a company runs there. The program gives each agent an IAM role of its own, with
+# the policies of the level chosen here and inside a boundary that no level passes. NO ACCESS
+# KEY IS STORED: the account trusts a certificate authority that the engine made, each agent
+# signs in under a certificate with its name in it, and a session lasts 15 minutes. A person
+# runs one script in CloudShell, which makes the stack that says so.
+format: 1
+name: aws
+version: 0.1.0
+title: AWS
+summary: Each agent has an IAM role of its own in your account and signs in for 15 minutes at a time. No access key is stored.
+category: cloud
+hosts:
+  - "rolesanywhere.{company.home_region}.amazonaws.com"
+  - "sts.{company.home_region}.amazonaws.com"
+  - iam.amazonaws.com
+  - iam.us-gov.amazonaws.com
+  - "aws-mcp.{company.home_region.mcp}.api.aws"
+  # The rest is for the atlas alone.
+  - route53.amazonaws.com
+  - route53.us-gov.amazonaws.com
+  - "s3.{company.home_region.global}.amazonaws.com"
+  - {host: "{service}.{region}.amazonaws.com", where: {service: [ec2, rds, elasticloadbalancing, sqs], region: "[a-z]{2}(-gov)?-[a-z]+-[0-9]"}}
+
+program:
+  protocol: 1
+  reads:
+    # The test asks for a session that each certificate must be refused.
+    - {post: "https://rolesanywhere.{company.home_region}.amazonaws.com/sessions"}
+
+company:
+  steps:
+    - "Type a **Short name** and choose the **Home Region**. The setup script is then written below."
+    - "Sign in to the AWS account that the agents will work in, as an administrator, and open [CloudShell](https://{company.home_region.console}/cloudshell/home?region={company.home_region}) in the home Region."
+    - "Copy the script whole with its **Copy** button, paste it there and press Enter. It makes the stack **crewlet-** and the short name, and is safe to run again."
+    - "Paste the last line it prints here, and test it. Where it says **Failed to create/update the stack**, the stack's **Events** under [CloudFormation](https://{company.home_region.console}/cloudformation/home) say why. Delete a stack that is left in ROLLBACK_COMPLETE before you run the script again."
+  settings:
+    slug:
+      kind: text
+      label: Short name
+      hint: "Names the stack and every role in it. A new name is a new stack, and new roles for the agents."
+      example: acme
+      shape: {pattern: "[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?", says: "small letters, digits and dashes, 20 at most"}
+    home_region:
+      kind: choice
+      label: Home Region
+      hint: Where the stack and the agents' sign-in are.
+      options:
+        - {value: us-east-1, label: "US East (N. Virginia), us-east-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: us-east-2, label: "US East (Ohio), us-east-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: us-west-1, label: "US West (N. California), us-west-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: us-west-2, label: "US West (Oregon), us-west-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-west-2}}
+        - {value: af-south-1, label: "Africa (Cape Town), af-south-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-east-1, label: "Asia Pacific (Hong Kong), ap-east-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-east-2, label: "Asia Pacific (Taipei), ap-east-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-south-1, label: "Asia Pacific (Mumbai), ap-south-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-south-2, label: "Asia Pacific (Hyderabad), ap-south-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-southeast-1, label: "Asia Pacific (Singapore), ap-southeast-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: ap-southeast-1}}
+        - {value: ap-southeast-2, label: "Asia Pacific (Sydney), ap-southeast-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: ap-southeast-2}}
+        - {value: ap-southeast-3, label: "Asia Pacific (Jakarta), ap-southeast-3", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-southeast-4, label: "Asia Pacific (Melbourne), ap-southeast-4", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-southeast-5, label: "Asia Pacific (Malaysia), ap-southeast-5", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-southeast-6, label: "Asia Pacific (New Zealand), ap-southeast-6", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-southeast-7, label: "Asia Pacific (Thailand), ap-southeast-7", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-northeast-1, label: "Asia Pacific (Tokyo), ap-northeast-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: ap-northeast-1}}
+        - {value: ap-northeast-2, label: "Asia Pacific (Seoul), ap-northeast-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ap-northeast-3, label: "Asia Pacific (Osaka), ap-northeast-3", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ca-central-1, label: "Canada (Central), ca-central-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: ca-west-1, label: "Canada West (Calgary), ca-west-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: eu-central-1, label: "Europe (Frankfurt), eu-central-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: eu-central-1}}
+        - {value: eu-central-2, label: "Europe (Zurich), eu-central-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: eu-west-1, label: "Europe (Ireland), eu-west-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: eu-west-1}}
+        - {value: eu-west-2, label: "Europe (London), eu-west-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: eu-west-2}}
+        - {value: eu-west-3, label: "Europe (Paris), eu-west-3", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: eu-south-1, label: "Europe (Milan), eu-south-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: eu-south-2, label: "Europe (Spain), eu-south-2", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: eu-north-1, label: "Europe (Stockholm), eu-north-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: il-central-1, label: "Israel (Tel Aviv), il-central-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: me-central-1, label: "Middle East (UAE), me-central-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: me-south-1, label: "Middle East (Bahrain), me-south-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: mx-central-1, label: "Mexico (Central), mx-central-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: sa-east-1, label: "South America (São Paulo), sa-east-1", with: {global: us-east-1, console: console.aws.amazon.com, mcp: us-east-1}}
+        - {value: us-gov-east-1, label: "AWS GovCloud (US-East), us-gov-east-1", with: {global: us-gov-west-1, console: console.amazonaws-us-gov.com}}
+        - {value: us-gov-west-1, label: "AWS GovCloud (US-West), us-gov-west-1", with: {global: us-gov-west-1, console: console.amazonaws-us-gov.com}}
+    regions:
+      kind: list
+      label: Regions
+      hint: "Where agents may work. Left empty, that is the home Region and us-east-1."
+      more: "AWS answers its global services from us-east-1. Another list changes the script, so run it again."
+      optional: true
+      shape: {pattern: "[a-z]{2}(-gov)?-[a-z]+-[0-9]", says: "a Region's code, such as eu-west-1"}
+    iam_read:
+      kind: toggle
+      label: Let agents read IAM
+      hint: "Agents then read the account's users, groups, roles and policies."
+      more: It shows the people in your account, so it is off unless you turn it on.
+      default: "false"
+    atlas_read:
+      kind: toggle
+      label: See more in the atlas
+      hint: "Adds a role to the stack that only lists what the account runs."
+      more: "The atlas then shows instances, databases, load balancers, queues, DNS zones and the names of buckets. It reads no user data, no function, no parameter and no object, and never as an agent. Run the script again and paste its last line. To undo it, turn this off and run the script once more, which deletes the role."
+      default: "false"
+    stack:
+      kind: text
+      label: Stack output
+      hint: The last line that the script prints.
+      more: "It is also the value **CrewletConnection** among the stack's outputs in CloudFormation. It has the ARNs of the trust anchor and of a profile for each role, and none of a role's, which Crewlet knows by the short name. Paste it again whenever the script changes what the stack holds."
+      shape:
+        pattern: '(?P<anchor>arn:(?P<partition>aws[a-z-]*):rolesanywhere:(?P<region>[a-z0-9-]+):(?P<account>\d{12}):trust-anchor/[\w-]+),(?P<provisioner>arn:[\w:/-]+),(?P<seats>arn:[\w:/-]+)(,(?P<atlas>arn:[\w:/-]+))?'
+        says: "the whole last line: three ARNs or four, joined by commas"
+      run:
+        by: program
+        label: Setup script
+        hint: Run it in CloudShell, in the home Region.
+        more: "It makes one CloudFormation stack: the trust in the certificate authority that Crewlet made for you, two roles that Crewlet signs in as, the boundary no agent passes and a policy for each level. Only the certificate is in it. The key never leaves Crewlet."
+        language: sh
+        from: [company.slug, company.home_region, company.regions, company.atlas_read, company.authority]
+  keeps:
+    authority: {secret: true, make: authority}
+    # What makes and changes the agents' roles, and can become none of them.
+    provisioner:
+      secret: true
+      issued:
+        post: "https://rolesanywhere.{company.home_region}.amazonaws.com/sessions"
+        as: certified_provisioner
+        json:
+          durationSeconds: 3600
+          trustAnchorArn: "{company.stack.anchor}"
+          profileArn: "{company.stack.provisioner}"
+          roleArn: "arn:{company.stack.partition}:iam::{company.stack.account}:role/crewlet/{company.slug}/crewlet-{company.slug}-provisioner"
+        parts: {id: "credentialSet[0].credentials.accessKeyId", key: "credentialSet[0].credentials.secretAccessKey", token: "credentialSet[0].credentials.sessionToken"}
+        expires: "credentialSet[0].credentials.expiration"
+    # What lists the account for the atlas, and can do nothing else.
+    lister:
+      secret: true
+      issued:
+        post: "https://rolesanywhere.{company.home_region}.amazonaws.com/sessions"
+        as: certified_atlas
+        json:
+          durationSeconds: 3600
+          trustAnchorArn: "{company.stack.anchor}"
+          profileArn: "{company.stack.atlas}"
+          roleArn: "arn:{company.stack.partition}:iam::{company.stack.account}:role/crewlet/{company.slug}/crewlet-{company.slug}-atlas"
+        parts: {id: "credentialSet[0].credentials.accessKeyId", key: "credentialSet[0].credentials.secretAccessKey", token: "credentialSet[0].credentials.sessionToken"}
+        expires: "credentialSet[0].credentials.expiration"
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Reads settings, metrics and CloudWatch Logs, which hold what your workloads print. No stored object, item, parameter value or secret."
+      - value: operate
+        label: Operate
+        note: "All Read does, and starts, stops and scales what exists, invokes functions, clears the CDN, edits alarms, and reads and writes S3 objects."
+      - value: administer
+        label: Administer
+        note: "All Operate does, and manages those services whole. What it leaves in them, such as key pairs, can outlive its session."
+        administers: true
+    grants:
+      whole: "the account, within the boundary"
+      account: "the account, within the boundary"
+      permission: "a managed policy's ARN, such as `arn:aws:iam::aws:policy/AmazonSQSFullAccess`"
+      refusal: "`AccessDenied`, `AccessDeniedException` or `UnauthorizedOperation`, naming the action"
+    changes:
+      create:
+        - "Create its own IAM role, within the boundary, which only Crewlet's sign-in under its name can become"
+        - {say: "Attach the policies of {level}", verb: grant}
+      enable: ["Attach the policies of {level}, then detach AWS's deny-all policy"]
+      level:
+        - say: "Attach and detach policies so that its role holds {level}"
+          note: "Where it had Administer, look for what that left: instance key pairs, user data, database users, and bucket and key policies."
+      grants: ["Attach and detach AWS's managed policies beside its level"]
+      disable:
+        - say: "Attach AWS's deny-all policy, so that it stops within about 2 minutes"
+          note: "Where it had Administer, look for what that left: instance key pairs, user data, database users, and bucket and key policies."
+        - {say: "Detach the policies of its level", verb: revoke, note: "The role stays, with its history in CloudTrail."}
+      remove: ["Delete its IAM role, which ends its sessions at once. CloudTrail keeps their entries"]
+  keeps:
+    # An agent signs in under its own name, which opens one role: the one that can become an
+    # agent's, and only in a session that says whose it is.
+    broker:
+      secret: true
+      issued:
+        post: "https://rolesanywhere.{company.home_region}.amazonaws.com/sessions"
+        as: certified_agent
+        json:
+          durationSeconds: 3600
+          trustAnchorArn: "{company.stack.anchor}"
+          profileArn: "{company.stack.seats}"
+          roleArn: "arn:{company.stack.partition}:iam::{company.stack.account}:role/crewlet/{company.slug}/crewlet-{company.slug}-broker"
+        parts: {id: "credentialSet[0].credentials.accessKeyId", key: "credentialSet[0].credentials.secretAccessKey", token: "credentialSet[0].credentials.sessionToken"}
+        expires: "credentialSet[0].credentials.expiration"
+    session:
+      label: Session
+      secret: true
+      issued:
+        post: "https://sts.{company.home_region}.amazonaws.com/"
+        as: broker
+        form:
+          Action: AssumeRole
+          Version: "2011-06-15"
+          RoleArn: "arn:{company.stack.partition}:iam::{company.stack.account}:role/crewlet/{company.slug}/seat/crewlet-{company.slug}-{agent.short}"
+          RoleSessionName: "crewlet-{company.slug}-seat-{agent.short}"
+          DurationSeconds: "900"
+        parts:
+          id: AssumeRoleResponse.AssumeRoleResult.Credentials.AccessKeyId
+          key: AssumeRoleResponse.AssumeRoleResult.Credentials.SecretAccessKey
+          token: AssumeRoleResponse.AssumeRoleResult.Credentials.SessionToken
+          ends: AssumeRoleResponse.AssumeRoleResult.Credentials.Expiration
+        expires: AssumeRoleResponse.AssumeRoleResult.Credentials.Expiration
+  box:
+    env:
+      AWS_CONFIG_FILE: "{box.folder}/config"
+      AWS_PROFILE: crewlet
+    files:
+      # The tool runs the command again before the session ends, and so has the next one.
+      config: |
+        [profile crewlet]
+        region = {company.home_region}
+        credential_process = sh -c 'cat "$(dirname "$AWS_CONFIG_FILE")/session.json"'
+      session.json: '{{"Version": 1, "AccessKeyId": "{agent.session.id}", "SecretAccessKey": "{agent.session.key}", "SessionToken": "{agent.session.token}", "Expiration": "{agent.session.ends}"}}'
+  servers:
+    # AWS runs it in eight Regions. An agent elsewhere asks the one in us-east-1, and says in
+    # each message which Region it works in.
+    aws: {url: "https://aws-mcp.{company.home_region.mcp}.api.aws/mcp", as: agent, meta: {AWS_REGION: "{company.home_region}"}}
+
+# Who signs in is the name in the certificate, which is written here and never by the program.
+auth:
+  certified_provisioner:
+    sigv4: {service: rolesanywhere, region: "{company.home_region}", certificate: {by: "{company.authority}", name: "crewlet-{company.slug}-provisioner", lasts: 15m}}
+  certified_agent:
+    sigv4: {service: rolesanywhere, region: "{company.home_region}", certificate: {by: "{company.authority}", name: "crewlet-{company.slug}-seat-{agent.short}", lasts: 15m}}
+  certified_atlas:
+    sigv4: {service: rolesanywhere, region: "{company.home_region}", certificate: {by: "{company.authority}", name: "crewlet-{company.slug}-atlas", lasts: 15m}}
+  # An agent that nobody has, to test what an agent's certificate opens.
+  certified_nobody:
+    sigv4: {service: rolesanywhere, region: "{company.home_region}", certificate: {by: "{company.authority}", name: "crewlet-{company.slug}-seat-test-split", lasts: 15m}}
+  provisioner:
+    sigv4: {service: iam, region: "{company.home_region.global}", key_id: "{company.provisioner.id}", secret: "{company.provisioner.key}", token: "{company.provisioner.token}"}
+  broker:
+    sigv4: {service: sts, region: "{company.home_region}", key_id: "{agent.broker.id}", secret: "{agent.broker.key}", token: "{agent.broker.token}"}
+  agent:
+    sigv4: {service: aws-mcp, region: "{company.home_region.mcp}", key_id: "{agent.session.id}", secret: "{agent.session.key}", token: "{agent.session.token}"}
+  lister:
+    sigv4: {service: "{host.service}", region: "{host.region}", key_id: "{company.lister.id}", secret: "{company.lister.key}", token: "{company.lister.token}"}
+  lister_iam:
+    sigv4: {service: iam, region: "{company.home_region.global}", key_id: "{company.lister.id}", secret: "{company.lister.key}", token: "{company.lister.token}"}
+  lister_dns:
+    sigv4: {service: route53, region: "{company.home_region.global}", key_id: "{company.lister.id}", secret: "{company.lister.key}", token: "{company.lister.token}"}
+  lister_s3:
+    sigv4: {service: s3, region: "{company.home_region.global}", key_id: "{company.lister.id}", secret: "{company.lister.key}", token: "{company.lister.token}"}
+
+answers:
+  # AWS says that it was asked too often with a 400 as well.
+  busy:
+    - {status: 429}
+    - {status: [400, 503], when: {ErrorResponse.Error.Code: [Throttling, ThrottlingException, RequestThrottled, TooManyRequestsException, RequestLimitExceeded]}}
+    - {status: [400, 503], when: {Response.Errors.Error.Code: [Throttling, RequestThrottled, RequestLimitExceeded]}}
+    - {status: 503, when: {Error.Code: [SlowDown]}}
+  refused:
+    - {status: 403, when: {ErrorResponse.Error.Code: [InvalidClientTokenId, SignatureDoesNotMatch, ExpiredToken]}}
+  says: [ErrorResponse.Error.Message, message]
+
+atlas:
+  account: "{company.stack.account}"
+  owns: [domain, hostname]
+  parts:
+    account:
+      by: program
+      label: The account's alias
+      needs: "the role crewlet-<short name>-atlas, which the script makes once See more in the atlas is on"
+      optional: true
+      holds: {kind: vendor_account}
+    instances:
+      by: program
+      label: EC2 instances
+      needs: "ec2:DescribeInstances, of the role crewlet-<short name>-atlas"
+      optional: true
+      does: compute
+      holds: {kind: host, under: instances}
+    databases:
+      by: program
+      label: RDS databases
+      needs: "rds:DescribeDBInstances, of the role crewlet-<short name>-atlas"
+      optional: true
+      does: database
+      holds: {kind: datastore, under: databases}
+    load_balancers:
+      by: program
+      label: Load balancers
+      needs: "elasticloadbalancing:DescribeLoadBalancers, of the role crewlet-<short name>-atlas"
+      optional: true
+      does: compute
+      holds: {kind: host, under: load_balancers}
+    queues:
+      by: program
+      label: SQS queues
+      needs: "sqs:ListQueues, of the role crewlet-<short name>-atlas"
+      optional: true
+      holds: {kind: queue, under: queues}
+    buckets:
+      by: program
+      label: S3 buckets
+      needs: "s3:ListAllMyBuckets, of the role crewlet-<short name>-atlas"
+      optional: true
+      does: object_storage
+      holds: {kind: bucket}
+    dns:
+      by: program
+      label: DNS zones and their records
+      needs: "route53:ListHostedZones and route53:ListResourceRecordSets, of the role crewlet-<short name>-atlas"
+      optional: true
+      does: dns
+      holds: [{kind: domain}, {kind: hostname}, {kind: host, under: addr}]
+
+pages:
+  home: {label: Console, url: "https://{company.home_region.console}/", paths: true, except: [login, register, logout, oauth, signin]}
+  roles: {label: IAM, url: "https://{company.home_region.console}/iam/home"}
+  stacks: {label: [CloudFormation, Stacks], url: "https://{company.home_region.console}/cloudformation/home"}
+  cloudshell: {label: CloudShell, url: "https://{company.home_region.console}/cloudshell/home"}
+  quotas: {label: [Service Quotas, IAM], url: "https://{company.home_region.console}/servicequotas/home/services/iam/quotas"}
