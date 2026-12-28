@@ -12,6 +12,7 @@ import (
 	"github.com/crewlet/integrations/sdk/go/module"
 
 	"github.com/crewlet/integrations/modules/google_cloud/growth"
+	"github.com/crewlet/integrations/modules/google_cloud/growth/publisher"
 )
 
 // change makes any change of the tool's kind.
@@ -132,7 +133,7 @@ func createApp(ctx context.Context, run *module.Run, q module.PlanQuestion) (mod
 		if a.Platform != "android" {
 			return module.PlanAnswer{}, growth.Refuse("stores is for an app on android.")
 		}
-		stores, err := within("stores", a.Stores, stores)
+		stores, err := publisher.Within("stores", a.Stores, stores)
 		if err != nil {
 			return module.PlanAnswer{}, err
 		}
@@ -162,7 +163,7 @@ func createAdUnit(ctx context.Context, run *module.Run, q module.PlanQuestion) (
 	}
 	body := map[string]any{"appId": a.App, "displayName": a.Name, "adFormat": a.Format}
 	if len(a.Types) > 0 {
-		types, err := within("types", a.Types, []string{"RICH_MEDIA", "VIDEO"})
+		types, err := publisher.Within("types", a.Types, []string{"RICH_MEDIA", "VIDEO"})
 		if err != nil {
 			return module.PlanAnswer{}, err
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/crewlet/integrations/modules/google_cloud/admob"
 	"github.com/crewlet/integrations/modules/google_cloud/ads"
+	"github.com/crewlet/integrations/modules/google_cloud/adsense"
 	"github.com/crewlet/integrations/modules/google_cloud/analytics"
 	"github.com/crewlet/integrations/modules/google_cloud/cloud"
 	"github.com/crewlet/integrations/modules/google_cloud/searchconsole"
@@ -17,6 +18,7 @@ func main() {
 	program := cloud.Program()
 	program.Products = map[string]module.Program{
 		"admob":            admob.Program(),
+		"adsense":          adsense.Program(),
 		"google_ads":       ads.Program(),
 		"google_analytics": analytics.Program(),
 		"search_console":   searchconsole.Program(),

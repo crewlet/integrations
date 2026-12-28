@@ -6,7 +6,7 @@ Each agent has a **service account of its own**, at the level you choose, on the
 
 **Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
 
-Your agents can work in Google's [other products](#googles-other-products) too: AdMob, Google Ads, Google Analytics or Search Console. They rest on the same setup.
+Your agents can work in Google's [other products](#googles-other-products) too: AdMob, AdSense, Google Ads, Google Analytics or Search Console. They rest on the same setup.
 
 ## Connect
 
@@ -199,7 +199,7 @@ An agent can have Crewlet wait until an API is on, or off, in one of the project
 
 Each is a product of its own on the same page: connect Google Cloud first, then the product. Its agents don't need anything on your Google Cloud projects.
 
-**In AdMob one person signs in for the company**, since Google lets no service account in there: [its section](#admob) says how. What follows is about the others.
+**In AdMob and AdSense one person signs in for the company**, since Google lets no service account in there: [AdMob's section](#admob) says how. What follows is about the others.
 
 An agent signs in to all of these as one Google account, `cg-` and its short name, which is in the identity project and says `Made by Crewlet for its agent` and its handle. It is not the account that it has for Google Cloud. The first of the products that you turn the agent on for makes it. It is turned off once the agent is on at none of them, and deleted once none has it. No key is made here either: the engine signs in as it for an hour at a time, with the least that each call needs.
 
@@ -229,6 +229,22 @@ Name your publisher accounts on the form, and agents can be given no others.
 - **Google opens ten of the nineteen methods to some companies alone**: all that change something, and those that list mediation groups and mappings. Ask your account manager at Google for them. An agent that is refused one is told so.
 - **Keys of other networks**: what an ad unit is mapped with is taken out of every answer. An administrator reads only the names of the values, and the request itself has them.
 - **Reports** count days in the account's time zone, and say the currency and what Google warns about. Earnings are estimates.
+
+### AdSense
+
+It works as AdMob does: Google Cloud first, one person who signs in for the company, and the same OAuth client with the same redirect URI. Each of the two has its own sign-in, though. That person is an **Administrator** or a **Standard user** of your AdSense account. Crewlet turns on the AdSense Management API in the identity project.
+
+| Level | What the agent can do |
+|---|---|
+| Read | Read sites, ad clients, ad units, channels, alerts, policy issues, payments, ad code, and every report |
+| Operate | All that, and create, rename and archive ad units, and look after custom channels. It asks you before visitors see an ad unit's new size or type, and before Google reviews a platform's site |
+| Administer | All that, and ask you to delete a custom channel. At a platform also to open and close its accounts, to add and remove their sites, and to move a site to another group |
+
+- **Google opens every change to some companies alone**, mostly platforms, and all of its Platform API too. Ask your account manager at Google for it. An agent that is refused one is told so.
+- **At a platform** an agent that has the platform's own account reaches the accounts under it. A site's move shows what both groups are paid.
+- **One method isn't offered**: the one that tells Google who signed up at your platform. It takes a person's email and address, which your own server has.
+- **An archived ad unit still shows ads** wherever a page carries its code. AdSense only hides it from its lists.
+- **Reports** count days in the account's time zone, and reach back three years. Earnings are estimates.
 
 ### Google Ads
 

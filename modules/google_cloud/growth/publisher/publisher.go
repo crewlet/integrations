@@ -34,15 +34,16 @@ func IsID(v string) bool { return shape().MatchString(v) }
 // Hold refuses a call that is not in the account that its address names, or whose account is not
 // one of the agent's. IDs of Google's have the account in them, such as
 // ca-app-pub-1234567890123456/5, so a stranger's shows wherever it stands: in the address, in the
-// query, and in the body, as a value or as a name.
-func Hold(mine []string, call *growth.Call, account string) error {
+// query, and in the body, as a value or as a name. Below are the accounts under that one which the
+// address names too, as a platform's are.
+func Hold(mine []string, call *growth.Call, account string, below ...string) error {
 	if !slices.Contains(mine, account) {
 		return growth.Refuse("%s is none of your accounts, which are %s.", growth.Line(cmp.Or(account, "That"), 40), strings.Join(mine, ", "))
 	}
 	stranger := ""
 	look := func(text string) {
 		for _, id := range named().FindAllString(text, -1) {
-			if id != account && stranger == "" {
+			if id != account && stranger == "" && !slices.Contains(below, id) {
 				stranger = id
 			}
 		}
@@ -102,6 +103,9 @@ type Account struct {
 	// Currency is empty where the product does not say it.
 	Currency string
 	TimeZone string
+
+	// Says is what an agent reads of it, beside its ID.
+	Says string
 }
 
 var (
@@ -215,6 +219,40 @@ func (p Product) Offered(ctx context.Context, run *module.Run, q module.OptionsQ
 	return answer, nil
 }
 
+// Accounts is the tool that lists the agent's accounts. Each is read by its ID, now: one that the
+// sign-in does not reach is said to be so, and Google's own list may leave out others.
+func (p Product) Accounts(op growth.Operation) module.Tool {
+	return func(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
+		if len(q.Agent.Scope) == 0 {
+			return nil, growth.Refuse("You have no account. An administrator gives you one on the Agents tab.")
+		}
+		var out strings.Builder
+		for _, id := range q.Agent.Scope {
+			a, err := p.Read(ctx, run.HTTP(Auth), id)
+			switch {
+			case growth.Came(err, module.OutcomeForbidden) || growth.Came(err, module.OutcomeGone):
+				a.Says = "the person who signed in for the company does not reach it"
+			case err != nil:
+				return nil, p.Told(err, op, false)
+			}
+			out.WriteString(id + " | " + a.Says + "\n")
+		}
+		return out.String(), nil
+	}
+}
+
+// Within is all of these as Google takes a list, and refuses one that is not among them.
+func Within(what string, all, of []string) ([]any, error) {
+	out := []any{}
+	for _, one := range all {
+		if !slices.Contains(of, one) {
+			return nil, growth.Refuse("%s takes %s, and %q is none.", what, strings.Join(of, ", "), growth.Line(one, 60))
+		}
+		out = append(out, one)
+	}
+	return out, nil
+}
+
 // Told is an answer of Google's as an agent reads it, which signs in as nobody itself. Limited
 // says that Google opens the method to some alone, and Needs is the role that it takes.
 func (p Product) Told(err error, op growth.Operation, limited bool) error {
@@ -226,10 +264,16 @@ func (p Product) Told(err error, op growth.Operation, limited bool) error {
 	case module.OutcomeRefused:
 		return growth.Refuse("%s does not take the company's sign-in any more%s An administrator signs in again on its page in Crewlet.", p.At, stop(said(f)))
 	case module.OutcomeForbidden:
+		if strings.Contains(f.Said, "insufficient authentication scopes") {
+			return growth.Refuse("The company's sign-in at %s allows less than %s needs. An administrator signs in again on its page in Crewlet.", p.At, op.ID)
+		}
 		if limited {
 			return growth.Refuse("%s refused this%s It lets only some companies call %s: one asks its account manager at Google for it.", p.At, stop(said(f)), op.ID)
 		}
-		return growth.Refuse("%s refused this%s The person who signed in for the company needs there: %s.", p.At, stop(said(f)), cmp.Or(op.Role, "any role"))
+		if op.Role == "" {
+			return growth.Refuse("%s refused this%s The person who signed in for the company has to be %s of that account.", p.At, stop(said(f)), p.Who)
+		}
+		return growth.Refuse("%s refused this%s The person who signed in for the company needs there: %s.", p.At, stop(said(f)), op.Role)
 	}
 	return growth.Told(err, p.At)
 }
