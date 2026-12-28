@@ -87,7 +87,8 @@ func findPages(ctx context.Context, run *module.Run, q module.KnowledgeSearchQue
 	if len(q.Within) > 0 {
 		cql = `space IN ("` + strings.Join(q.Within, `","`) + `") AND ` + cql
 	}
-	a, said := api{}, answered
+	var a api
+	said := answered
 	if q.Agent != nil {
 		a = atGateway(run, q.Question)
 	} else {
@@ -200,11 +201,11 @@ const nowThere = "&status=current"
 func (c *confluence) all(ctx context.Context, space string) (found []page, over bool, err error) {
 	read := 0
 	found, err = pages(func(cursor string) ([]page, string, error) {
-		some, next, err := rowsAt[page](ctx, c.api, ofSpace(space), nowThere, cursor)
+		some, next, failed := rowsAt[page](ctx, c.api, ofSpace(space), nowThere, cursor)
 		if read += len(some); read > mostListed {
 			over, next = true, ""
 		}
-		return some, next, err
+		return some, next, failed
 	})
 	return found, over, err
 }

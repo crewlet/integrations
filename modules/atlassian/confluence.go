@@ -61,7 +61,7 @@ func rowsAt[T any](ctx context.Context, a api, path, query, cursor string) (some
 			Next string `json:"next"`
 		} `json:"_links"`
 	}
-	if err := a.get(ctx, at, &page); err != nil {
+	if err = a.get(ctx, at, &page); err != nil {
 		return nil, "", err
 	}
 	next, err = cursorIn(page.Links.Next)
