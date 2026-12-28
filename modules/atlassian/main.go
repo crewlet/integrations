@@ -12,8 +12,8 @@ var program = module.Program{
 	Company: company,
 	Atlas:   map[string]module.AtlasPart{"products": products},
 	Products: map[string]module.Program{
-		"atlassian_jira":       {Company: productCheck, Webhook: jiraWebhook, Accounts: accounts, Options: options, Change: change, Tools: issueTools},
-		"atlassian_confluence": {Company: productCheck, Webhook: confluenceWebhooks, Accounts: accounts, Options: options, Change: change, Tools: pageTools},
+		"atlassian_jira":       {Company: productCheck, Webhook: jiraWebhook, Accounts: accounts, Options: options, Change: change, Tools: issueTools, Fetch: issueEvent},
+		"atlassian_confluence": {Company: productCheck, Webhook: confluenceWebhooks, Accounts: accounts, Options: options, Change: change, Tools: pageTools, Fetch: pageEvent},
 	},
 }
 

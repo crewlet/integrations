@@ -12,12 +12,12 @@ program:
 
 company:
   steps:
-    - "Name the spaces that your agents may work in, and test them."
+    - "Name the spaces that your agents may work in, or leave them to your units, and test them."
   settings:
     spaces:
       kind: list
       label: Spaces
-      hint: "The key of each space that the agents can be given, as in **/wiki/spaces/DOCS**."
+      units: space
       example: DOCS
       shape: {pattern: "~?[A-Za-z0-9_]+", says: "a space's key, such as DOCS"}
   keeps:
@@ -151,29 +151,37 @@ webhook:
   # gives it has both the secret and the event.
   proof: {kind: token, query: token, secret: "{company.hook_token}"}
   id: ["{query.event}:{comment.id}:{timestamp}", "{query.event}:{page.id}:{timestamp}", "{query.event}:{blog.id}:{timestamp}"]
+  # It has no words either, so the program looks them up, and leaves out whom the version before
+  # named already.
   events:
     - when: {query.event: page_created}
+      fetch: {by: program}
       did: A Confluence page was created
       do: >-
-        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way. If it belongs to a teammate, mention them in a comment on it, so that the next change reaches them.
+        If it mentions you, somebody asks something of you: do it, or answer in a comment. Otherwise it is no request, and silence is the ordinary answer. Read it if it bears on work that is under way. If it belongs to a teammate, mention them in a comment on it, so that the next change reaches them.
       for:
-        - {space: page.spaceKey, because: "You lead the unit of this space"}
+        - {account: "fetched.mentions[]", because: The page mentions you, waits: true}
+        - {space: page.spaceKey, because: "You lead the unit of this space, and nobody here is mentioned", otherwise: true}
       by: userAccountId
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      text: fetched.text
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_updated}
+      fetch: {by: program}
       did: A Confluence page was changed
       do: >-
-        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way. If it belongs to a teammate, mention them in a comment on it, so that the next change reaches them.
+        If it mentions you, somebody asks something of you: do it, or answer in a comment. Otherwise it is no request, and silence is the ordinary answer. You see what is new on it. Read all of it if it bears on work that is under way. If it belongs to a teammate, mention them in a comment on it, so that the next change reaches them.
       for:
+        - {account: "fetched.mentions[]", because: The page mentions you, waits: true}
         - {followers: true, because: You take part in the page}
         - {space: page.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      text: fetched.text
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_trashed}
       did: A Confluence page was put in the trash
@@ -198,73 +206,91 @@ webhook:
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: blog_created}
+      fetch: {by: program}
       did: A Confluence blog post was written
       do: >-
-        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way.
+        If it mentions you, somebody asks something of you: do it, or answer in a comment. Otherwise it is no request, and silence is the ordinary answer. Read it if it bears on work that is under way.
       for:
-        - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space"}
+        - {account: "fetched.mentions[]", because: The post mentions you, waits: true}
+        - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space, and nobody here is mentioned", otherwise: true}
       by: userAccountId
       about: [blog.id, page.id]
       title: [blog.title, page.title]
       link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
+      text: fetched.text
       facts: {Space: [blog.spaceKey, page.spaceKey], Page: [blog.id, page.id], Version: [blog.version, page.version]}
     - when: {query.event: blog_updated}
+      fetch: {by: program}
       did: A Confluence blog post was changed
       do: >-
-        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way.
+        If it mentions you, somebody asks something of you: do it, or answer in a comment. Otherwise it is no request, and silence is the ordinary answer. You see what is new on it. Read all of it if it bears on work that is under way.
       for:
+        - {account: "fetched.mentions[]", because: The post mentions you, waits: true}
         - {followers: true, because: You take part in the post}
         - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space, and nobody here follows the post", otherwise: true}
       by: userAccountId
       about: [blog.id, page.id]
       title: [blog.title, page.title]
       link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
+      text: fetched.text
       facts: {Space: [blog.spaceKey, page.spaceKey], Page: [blog.id, page.id], Version: [blog.version, page.version]}
     - when: {query.event: comment_created, comment.parent.contentType: {not: comment}}
+      fetch: {by: program}
       did: Somebody commented on a Confluence page
       do: >-
-        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+        If the comment asks you something, answer it in a reply. read_comments shows the whole conversation. If you only take part, silence is the ordinary answer.
       for:
+        - {account: "fetched.mentions[]", because: The comment mentions you, waits: true}
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       about: comment.parent.id
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
-      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
-    - when: {query.event: comment_created, comment.parent.contentType: comment, comment.parent.parent.id: {present: true}}
+      text: fetched.text
+      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id, On the words: fetched.on}
+    - when: {query.event: comment_created, comment.parent.contentType: comment}
+      fetch: {by: program}
       did: Somebody replied to a comment on a Confluence page
       do: >-
-        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+        If the comment asks you something, answer it in a reply. read_comments shows the whole conversation. If you only take part, silence is the ordinary answer.
       for:
+        - {account: "fetched.mentions[]", because: The comment mentions you, waits: true}
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
-      about: comment.parent.parent.id
+      about: [comment.parent.parent.id, fetched.page]
       title: [comment.parent.parent.title, comment.title]
-      link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"
-      facts: {Space: comment.spaceKey, Page: comment.parent.parent.id, Comment: comment.id, Replies to: comment.parent.id}
+      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
+      text: fetched.text
+      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}
     - when: {query.event: comment_updated, comment.parent.contentType: {not: comment}}
+      fetch: {by: program}
       did: A comment on a Confluence page was changed
       do: >-
-        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+        If the comment asks you something, answer it in a reply. read_comments shows the whole conversation. If you only take part, silence is the ordinary answer.
       for:
+        - {account: "fetched.mentions[]", because: The comment mentions you, waits: true}
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       about: comment.parent.id
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
-      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
-    - when: {query.event: comment_updated, comment.parent.contentType: comment, comment.parent.parent.id: {present: true}}
+      text: fetched.text
+      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id, On the words: fetched.on}
+    - when: {query.event: comment_updated, comment.parent.contentType: comment}
+      fetch: {by: program}
       did: A reply to a comment on a Confluence page was changed
       do: >-
-        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+        If the comment asks you something, answer it in a reply. read_comments shows the whole conversation. If you only take part, silence is the ordinary answer.
       for:
+        - {account: "fetched.mentions[]", because: The comment mentions you, waits: true}
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
-      about: comment.parent.parent.id
+      about: [comment.parent.parent.id, fetched.page]
       title: [comment.parent.parent.title, comment.title]
-      link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"
-      facts: {Space: comment.spaceKey, Page: comment.parent.parent.id, Comment: comment.id, Replies to: comment.parent.id}
+      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
+      text: fetched.text
+      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}

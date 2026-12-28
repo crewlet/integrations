@@ -60,6 +60,8 @@ type atlassian struct {
 	hooks    map[string][]row                          // of Jira and of Confluence
 	pages    map[string]row
 	comments map[string][]row // of a kind
+	versions map[string]row   // of pages and comments, such as pages/7@2
+	watchers map[string][]string
 	admin    bool
 
 	deny   map[string]int // a status, by the beginning of "METHOD path"
@@ -79,7 +81,7 @@ func newAtlassian(t *testing.T) *atlassian {
 		actors: map[string]map[string][]string{"ENG": {"10002": {"ana"}, "10101": {}}, "OPS": {"10002": {}, "10101": {}}},
 		spaces: map[string]string{"DOCS": "1", "TEAM": "2"}, mode: "ROLES",
 		assigned: map[string]map[string]string{"1": {}, "2": {}}, granted: map[string]map[string]map[string]struct{}{"1": {}, "2": {}},
-		hooks: map[string][]row{}, pages: map[string]row{}, comments: map[string][]row{}, deny: map[string]int{}, bodies: map[string]string{}, made: 100,
+		hooks: map[string][]row{}, pages: map[string]row{}, comments: map[string][]row{}, versions: map[string]row{}, watchers: map[string][]string{}, deny: map[string]int{}, bodies: map[string]string{}, made: 100,
 	}
 }
 
@@ -319,6 +321,14 @@ func (a *atlassian) jira(w http.ResponseWriter, r *http.Request, path []string, 
 			say(w, row{"id": "1", "key": "ENG-7"})
 			return
 		}
+		if len(path) == 3 && path[2] == "watchers" {
+			rows := []row{}
+			for _, id := range a.watchers[path[1]] {
+				rows = append(rows, row{"accountId": id, "displayName": "Somebody"})
+			}
+			say(w, row{"watchCount": len(rows), "watchers": rows})
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	case "project":
 		roles, there := a.actors[path[1]]
@@ -487,6 +497,14 @@ func (a *atlassian) content(w http.ResponseWriter, r *http.Request, path []strin
 	sent := row{}
 	_ = json.Unmarshal(body, &sent)
 	kind := path[0]
+	if number := r.URL.Query().Get("version"); number != "" {
+		if was, there := a.versions[kind+"/"+path[1]+"@"+number]; there {
+			say(w, was)
+			return
+		}
+		no(http.StatusNotFound, "no such version")
+		return
+	}
 	switch {
 	case strings.HasSuffix(kind, "-comments") && len(path) == 1:
 		id := "c-" + a.next()

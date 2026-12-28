@@ -12,12 +12,12 @@ program:
 
 company:
   steps:
-    - "Name the projects that your agents may work in, and test them."
+    - "Name the projects that your agents may work in, or leave them to your units, and test them."
   settings:
     projects:
       kind: list
       label: Projects
-      hint: "The key of each project that the agents can be given, as in **ENG**-12."
+      units: project
       example: ENG
       shape: {pattern: "[A-Za-z][A-Za-z0-9_]+", says: "a project's key, such as ENG"}
   keeps:
@@ -178,6 +178,7 @@ webhook:
   id: header.X-Atlassian-Webhook-Identifier
   # Jira sends a text as wiki markup or as a tree of nodes, and its documentation shows both.
   # So a mention is looked for in each. In a tree it stands in a paragraph, or in one of a list.
+  # Who watches the issue it never says, so the program asks.
   events:
     - when: {webhookEvent: "jira:issue_created"}
       did: A Jira issue was created
@@ -199,6 +200,7 @@ webhook:
       writer: issue.fields.creator.accountId
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
     - when: {webhookEvent: "jira:issue_updated", "changelog.items[].field": assignee}
+      fetch: {by: program}
       did: A Jira issue was given to somebody
       do: >-
         If it is assigned to you now, the work is yours. If it is not, reassign it to whoever it belongs to. If you take the issue on, assign it to yourself and move it to a status that says so. Write one summary when you are done, and no running commentary. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
@@ -206,7 +208,8 @@ webhook:
         - {account: issue.fields.assignee.accountId, because: The issue was assigned to you, waits: true}
         - {account: "changelog.items[].from", because: The issue is no longer yours}
         - {followers: true, because: You take part in the issue}
-        - {project: issue.fields.project.key, because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
       by: user.accountId
       about: issue.id
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
@@ -216,20 +219,21 @@ webhook:
       whole: true
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
     - when: {webhookEvent: "jira:issue_updated"}
+      fetch: {by: program}
       did: A Jira issue was changed
       do: >-
         Read the issue before you decide anything. If it is neither yours nor your team's, stay out of it unless you know something that blocks it. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
       for:
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
         - {followers: true, because: You take part in the issue}
-        - {project: issue.fields.project.key, because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
       by: user.accountId
       about: issue.id
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: issue.fields.description
-      whole: true
+      text: [fetched.changed, issue.fields.description]
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
     - when: {webhookEvent: "jira:issue_deleted"}
       did: A Jira issue was deleted
@@ -244,6 +248,7 @@ webhook:
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
     - when: {webhookEvent: comment_created}
+      fetch: {by: program}
       did: Somebody commented on a Jira issue
       do: >-
         If the comment asks you something, answer it in a comment on the issue. If you only take part, stay out of it unless you know something that blocks the work. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
@@ -253,7 +258,8 @@ webhook:
         - {account: "comment.body.content[].content[].content[].content[].attrs.id", because: The comment mentions you, waits: true}
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
         - {followers: true, because: You take part in the issue}
-        - {project: issue.fields.project.key, because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
       by: comment.updateAuthor.accountId
       about: issue.id
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
@@ -263,6 +269,7 @@ webhook:
       writer: comment.author.accountId
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
     - when: {webhookEvent: comment_updated}
+      fetch: {by: program}
       did: A comment on a Jira issue was changed
       do: >-
         If the comment asks you something, answer it in a comment on the issue. If you only take part, stay out of it unless you know something that blocks the work.
@@ -272,6 +279,7 @@ webhook:
         - {account: "comment.body.content[].content[].content[].content[].attrs.id", because: The comment mentions you, waits: true}
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
         - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
       by: comment.updateAuthor.accountId
       about: issue.id
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
@@ -280,12 +288,14 @@ webhook:
       text: comment.body
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
     - when: {webhookEvent: comment_deleted}
+      fetch: {by: program}
       did: A comment on a Jira issue was deleted
       do: >-
         This is news and needs no answer.
       for:
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
         - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
       by: comment.updateAuthor.accountId # Jira does not say who deleted it
       about: issue.id
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}

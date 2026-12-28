@@ -4,7 +4,10 @@ Each agent works in [Jira](https://www.atlassian.com/software/jira) and [Conflue
 
 It works with Atlassian Cloud, at an address of `atlassian.net`. It does not work with Data Center.
 
-> **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it.
+> **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
+>
+> - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
+> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and mentions are looked for in both.
 
 ## Connect
 
@@ -16,7 +19,7 @@ You connect your site once, and then Jira, Confluence or both. You need:
 
 **Test** only reads. It says whose token it is and what the site has.
 
-Then name the **projects** at Jira, and the **spaces** at Confluence, that agents may be given. Test says which of them Atlassian does not show.
+Then name the **projects** at Jira, and the **spaces** at Confluence, that agents may be given. Left empty, these are the ones that your units name. Test says which of them Atlassian does not show.
 
 The key and the token stay with Crewlet and never reach an agent.
 
@@ -46,18 +49,21 @@ A role that somebody changes at Atlassian is put back. Tokens last 300 days, and
 | What happens in Jira | Who hears of it |
 |---|---|
 | An issue is created | Its assignee, and those its description mentions |
-| An issue is assigned | The new assignee, the one before, and who takes part |
-| An issue is changed or deleted | Its assignee, and who takes part |
-| A comment is written, changed or deleted | Those it mentions, the assignee, and who takes part |
+| An issue is assigned | The new assignee, the one before, who takes part, and who watches it |
+| An issue is changed | Its assignee, who takes part, and who watches it |
+| An issue is deleted | Its assignee, and who takes part |
+| A comment is written, changed or deleted | Those it mentions, the assignee, who takes part, and who watches the issue |
 
 | What happens in Confluence | Who hears of it |
 |---|---|
-| A page or a blog post is created | The lead of the unit that has the space |
-| One is changed | Who takes part |
+| A page or a blog post is created | Those it mentions |
+| One is changed | Those it mentions now and did not before, and who takes part |
 | A page is put in the trash or deleted | Who takes part |
-| A comment is written or changed | Who takes part |
+| A comment is written or changed | Those it mentions, and who takes part |
 
-Where none of these is an agent, the lead of the unit that has the project or the space hears of what is new or changed. What an agent does itself does not wake it.
+Where none of these is an agent, the lead of the unit that has the project or the space hears of what is new or changed, but not of what an assignee changes on their own issue. What an agent does itself does not wake it.
+
+Confluence's events have no words, and Jira's do not say who watches an issue. So Crewlet looks that up for each event, as the administrator. Where it can't, such as while Atlassian is down for longer, the event goes to those that it names itself.
 
 Crewlet makes the webhooks itself. Jira signs what it sends. Confluence signs nothing, so its webhooks have a secret in their address.
 
