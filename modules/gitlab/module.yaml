@@ -312,6 +312,9 @@ answers:
 webhook:
   register: {by: program}
   proof: {kind: standard, secret: "{company.signing_key}"}
+  # GitLab keeps its log for a week, and takes five asks to send again a minute for all
+  # webhooks of a group.
+  missed: {by: program, horizon: 168h, pace: 13s}
   id: header.webhook-id
   # What an event is about goes by the project's number, which outlives another name and a
   # move. People read its path among the facts.

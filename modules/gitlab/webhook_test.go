@@ -80,10 +80,10 @@ func TestTheWebhookIsMadeOnceAndPutRight(t *testing.T) {
 	// GitLab stopped sending, and one more of ours is there.
 	made["alert_status"], g.wrote = "disabled", nil
 	g.hooks[""] = append(g.hooks[""], row{"id": 900, "url": hooksAddress})
-	kept(t, e)
-	same(t, "a stopped one, and one too many, ask for", g.wrote, `["DELETE /groups/1/hooks/900","POST /groups/1/hooks/101/test/push_events"]`)
-	if made["alert_status"] != "executable" {
-		t.Error("the webhook is still stopped")
+	found := kept(t, e).Found
+	same(t, "a stopped one, and one too many, ask for", g.wrote, `["DELETE /groups/1/hooks/900","PUT /groups/1/hooks/101","POST /groups/1/hooks/101/test/push_events"]`)
+	if made["alert_status"] != "executable" || len(found) != 1 || found[0].Kind != module.DeliveriesMissed {
+		t.Errorf("it is %v, and told as %+v", made["alert_status"], found)
 	}
 }
 

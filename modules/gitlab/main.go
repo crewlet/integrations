@@ -8,6 +8,8 @@ import "github.com/crewlet/integrations/sdk/go/module"
 var program = module.Program{
 	Company:  company,
 	Webhook:  webhook,
+	Missed:   missed,
+	Resend:   resend,
 	Accounts: accounts,
 	Options:  options,
 	Change:   change,

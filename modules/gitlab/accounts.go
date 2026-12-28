@@ -104,8 +104,8 @@ func (o *owner) role(ctx context.Context, value string) (role, error) {
 
 // options are the roles there are, and the projects an agent can be narrowed to: those
 // the company names, or else all of the group's.
-func options(ctx context.Context, run *module.Run, q module.Question) (module.OptionsAnswer, error) {
-	o, err := opened(ctx, run, q)
+func options(ctx context.Context, run *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
+	o, err := opened(ctx, run, q.Question)
 	if err != nil {
 		return module.OptionsAnswer{}, err
 	}
@@ -121,7 +121,7 @@ func options(ctx context.Context, run *module.Run, q module.Question) (module.Op
 		}
 		answer.Levels = append(answer.Levels, offer)
 	}
-	for _, path := range listed(q) {
+	for _, path := range listed(q.Question) {
 		answer.Scope.Entries = append(answer.Scope.Entries, module.ScopeEntry{Value: path})
 	}
 	if len(answer.Scope.Entries) > 0 {

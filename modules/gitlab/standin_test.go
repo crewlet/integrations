@@ -51,6 +51,9 @@ type gitlab struct {
 	projects []row
 	roles    []row // those that the group made
 	hooks    map[string][]row
+	logs     map[string][]row // what a webhook could not deliver, by its id, the newest first
+	engine   int              // what the engine answers to an event that is sent again, and 0 for nothing
+	resent   []string         // the events sent again
 	unsigned bool             // a GitLab before 19.1, which takes a key and signs nothing
 	dead     bool             // new tokens don't work
 	noValue  bool             // a new token comes without its value
@@ -71,7 +74,7 @@ func newGitLab(t *testing.T) *gitlab {
 			{"id": 11, "name": "Shop", "path_with_namespace": "acme/shop", "default_branch": "main", "visibility": "private"},
 			{"id": 12, "name": "Site", "path_with_namespace": "acme/web/site", "default_branch": "main", "visibility": "public"},
 		},
-		hooks: map[string][]row{}, deny: map[string]int{}, lists: map[string][]row{}, bodies: map[string]string{}, made: 100,
+		hooks: map[string][]row{}, logs: map[string][]row{}, engine: http.StatusOK, deny: map[string]int{}, lists: map[string][]row{}, bodies: map[string]string{}, made: 100,
 	}
 }
 
@@ -407,6 +410,11 @@ func (g *gitlab) hook(w http.ResponseWriter, r *http.Request, place string, path
 	}
 	if len(path) == 0 {
 		h := row{"id": g.next(), "alert_status": "executable"}
+		for _, p := range g.projects {
+			if p["path_with_namespace"] == place {
+				h["project_id"] = p["id"]
+			}
+		}
 		write(h)
 		g.hooks[place] = append(g.hooks[place], h)
 		w.WriteHeader(http.StatusCreated)
@@ -417,18 +425,31 @@ func (g *gitlab) hook(w http.ResponseWriter, r *http.Request, place string, path
 	switch {
 	case i < 0:
 		no(http.StatusNotFound, "404 Not Found")
-	case len(path) > 1: // a test
+	case len(path) == 1 && r.Method == http.MethodPut:
+		write(g.hooks[place][i])
+		say(w, g.hooks[place][i])
+	case len(path) == 1 && r.Method == http.MethodDelete:
+		g.hooks[place] = slices.Delete(g.hooks[place], i, i+1)
+		w.WriteHeader(http.StatusNoContent)
+	case len(path) == 1:
+		say(w, g.hooks[place][i])
+	case len(path) == 2: // the log
+		if q := r.URL.Query(); q.Get("status") != "server_failure" || q.Get("per_page") != "20" {
+			g.t.Errorf("it reads the log with %s, and GitLab gives 20 rows at the most", r.URL.RawQuery)
+		}
+		g.page(w, r, g.logs[path[0]])
+	case path[1] == "events": // POST events/<id>/resend
+		if g.hooks[place][i]["alert_status"] != "executable" || !slices.ContainsFunc(g.logs[path[0]], func(e row) bool { return fmt.Sprint(e["id"]) == path[2] }) {
+			no(http.StatusUnprocessableEntity, "Unable to resend webhook event")
+			return
+		}
+		g.resent = append(g.resent, path[2])
+		w.WriteHeader(http.StatusCreated)
+		say(w, row{"response_status": g.engine})
+	default: // a test
 		g.hooks[place][i]["alert_status"] = "executable"
 		w.WriteHeader(http.StatusCreated)
 		say(w, row{"message": "201 Created"})
-	case r.Method == http.MethodPut:
-		write(g.hooks[place][i])
-		say(w, g.hooks[place][i])
-	case r.Method == http.MethodDelete:
-		g.hooks[place] = slices.Delete(g.hooks[place], i, i+1)
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		say(w, g.hooks[place][i])
 	}
 }
 

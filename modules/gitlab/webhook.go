@@ -35,6 +35,9 @@ type hook struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 
+	// Project is the number of the project it is on, and 0 for the group's.
+	Project int64 `json:"project_id"`
+
 	// Signs is whether GitLab has a key to sign with. It never says which.
 	Signs bool `json:"signing_token_present"`
 
@@ -101,7 +104,8 @@ func (w *hooking) described() string {
 
 // right is whether the webhook is what [hooking.body] makes one.
 func (w *hooking) right(h hook) bool {
-	if h.URL != w.q.Address || h.Name != hookName || h.Description != w.described() || !h.Signs || !h.Checks {
+	description, _ := h.note()
+	if h.URL != w.q.Address || h.Name != hookName || description != w.described() || !h.Signs || !h.Checks {
 		return false
 	}
 	for name, on := range events {
@@ -112,13 +116,13 @@ func (w *hooking) right(h hook) bool {
 	return true
 }
 
-// body is all of a webhook.
+// body is all of a webhook, with the note that it has.
 //
 // THE KEY IS THE signing_token, WITH WHICH GITLAB SIGNS. What it calls `token` it sends
 // along with each delivery as it is.
-func (w *hooking) body() map[string]any {
+func (w *hooking) body(stopped time.Time) map[string]any {
 	body := map[string]any{
-		"url": w.q.Address, "name": hookName, "description": w.described(),
+		"url": w.q.Address, "name": hookName, "description": withNote(w.described(), stopped),
 		"signing_token": module.Secret("company.signing_key"), "enable_ssl_verification": true,
 	}
 	for name, on := range events {
@@ -292,7 +296,7 @@ func (w *hooking) one(ctx context.Context, place string) error {
 	}
 	if len(held) == 0 {
 		var made hook
-		if err := w.call(ctx, http.MethodPost, w.hooksPath(place), w.body(), &made); err != nil {
+		if err := w.call(ctx, http.MethodPost, w.hooksPath(place), w.body(time.Time{}), &made); err != nil {
 			return w.refusedHook(place, err)
 		}
 		if err := w.confirm(ctx, place, made.ID); err != nil {
@@ -303,16 +307,20 @@ func (w *hooking) one(ctx context.Context, place string) error {
 		return nil
 	}
 	h := held[0]
-	if !w.right(h) {
-		if err := w.call(ctx, http.MethodPut, w.hooksPath(place)+"/"+number(h.ID), w.body(), nil); err != nil {
+	description, stopped := h.note()
+	if !w.right(h) || h.Description != withNote(description, stopped) { // a note that is over goes
+		if err := w.call(ctx, http.MethodPut, w.hooksPath(place)+"/"+number(h.ID), w.body(stopped), nil); err != nil {
 			return w.refusedHook(place, err)
 		}
 		if err := w.confirm(ctx, place, h.ID); err != nil {
 			return err
 		}
 	}
-	if h.stopped() {
-		w.wake(ctx, place, h)
+	switch {
+	case h.stopped():
+		w.wakes(ctx, place, h)
+	case !stopped.IsZero():
+		w.tellsMissed(place, stopped)
 	}
 	return nil
 }
@@ -324,7 +332,7 @@ func (w *hooking) confirm(ctx context.Context, place string, id int64) error {
 	if err := w.get(ctx, w.hooksPath(place)+"/"+number(id), &h); err != nil {
 		return w.refusedHook(place, err)
 	}
-	if h.Signs && h.Description == w.described() {
+	if description, _ := h.note(); h.Signs && description == w.described() {
 		return nil
 	}
 	return &module.Refused{
@@ -344,6 +352,9 @@ func (w *hooking) look(place string, held []hook) {
 	case held[0].stopped():
 		f.Kind, f.Title, f.Said = module.IngressBlocked, "GitLab stopped its webhook", "After failures GitLab sends no more to the webhook on "+w.at(place)+". Crewlet wakes it at the next sync."
 	default:
+		if _, stopped := held[0].note(); !stopped.IsZero() {
+			w.tellsMissed(place, stopped)
+		}
 		return
 	}
 	w.finds(f)
@@ -372,11 +383,13 @@ func (w *hooking) settingsOf(place string) string {
 	return "/" + place + "/-/hooks"
 }
 
-// wake sends the webhook a test, after which GitLab goes on sending where the engine
-// answers. What happened in the meantime GitLab sends to nobody.
-func (w *hooking) wake(ctx context.Context, place string, h hook) {
-	err := w.call(ctx, http.MethodPost, w.hooksPath(place)+"/"+number(h.ID)+"/test/push_events", nil, nil)
+// wakes has GitLab send to the webhook again, and says what is lost, or that it stays
+// stopped.
+func (w *hooking) wakes(ctx context.Context, place string, h hook) {
+	// The address and the description are by now what they have to be, and no more what h has.
+	err := w.wake(ctx, w.hooksPath(place)+"/"+number(h.ID), hook{URL: w.q.Address, Description: w.described()})
 	if err == nil {
+		w.tellsMissed(place, time.Now())
 		return
 	}
 	span := "for good"
@@ -385,7 +398,7 @@ func (w *hooking) wake(ctx context.Context, place string, h hook) {
 	}
 	w.finds(module.Found{
 		Kind: module.IngressBlocked, Title: "GitLab stopped its webhook",
-		Said:   "After failures GitLab sends no more to the webhook on " + w.at(place) + " " + span + ", and a test did not wake it: " + err.Error(),
+		Said:   "After failures GitLab sends no more to the webhook on " + w.at(place) + " " + span + ", and could not be woken: " + err.Error(),
 		Remedy: "Once this deployment can be reached, open the webhook at GitLab and send it a test",
 		URL:    w.link(w.settingsOf(place)),
 	})

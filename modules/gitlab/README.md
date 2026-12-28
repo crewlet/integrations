@@ -48,7 +48,7 @@ An account that somebody else has under an agent's name is never taken. Choose a
 
 What an agent does itself does not wake it, but for its own failed pipeline. Confidential issues are not sent.
 
-Crewlet makes the webhook itself, with a key of its own that GitLab signs with. It stands on the group where your plan has webhooks of groups (Premium), and otherwise on each project, 100 at the most. A new project gets its own with the next sync. If GitLab stops sending after failures, Crewlet wakes the webhook again.
+Crewlet makes the webhook itself, with a key of its own that GitLab signs with. It stands on the group where your plan has webhooks of groups (Premium), and otherwise on each project, 100 at the most. A new project gets its own with the next sync. If GitLab stops sending after failures, Crewlet wakes the webhook again, and tells you, since GitLab keeps nothing of what happened in that time. What GitLab could not deliver while Crewlet was down, it sends again once Crewlet is back, up to a week later.
 
 ## What an agent can do
 
