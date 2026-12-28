@@ -1,0 +1,59 @@
+# A made-up board that keeps what it could not deliver. The company's webhooks bring the
+# events of its cards, and each agent's own app those that are meant for the agent. The
+# kit's tests hold what was missed to this.
+format: 1
+name: board
+version: 0.1.0
+title: Acme Board
+summary: Cards, and whose they are.
+category: work
+hosts: [api.board.example.com]
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    key: {kind: secret, label: Key}
+  keeps:
+    hook_secret: {label: Webhook secret, secret: true, make: token}
+    switched_on: {label: Webhook switched on, by: program}
+
+agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
+    app_secret: {label: Webhook secret of its app, secret: true, by: program}
+    switched_on: {label: Webhook switched on, by: program}
+  access:
+    by: program
+
+webhook:
+  address: [agent, company]
+  register: {by: program}
+  proof:
+    kind: token
+    header: X-Board-Token
+    secret: {agent: "{agent.app_secret}", company: "{company.hook_secret}"}
+  missed: {by: program, horizon: 72h, pace: 2s}
+  id: header.X-Board-Delivery
+  events:
+    - when: {type: card.given}
+      did: A card is yours now
+      do: Do what it asks for, and say so on the card.
+      for:
+        - {account: card.owner, because: The card is yours}
+      by: by
+      about: card.id
+    - when: {type: card.late}
+      did: A card is late
+      do: Say on the card when it will be done.
+      for:
+        - {account: card.owner, because: The card is yours}
+      by: nobody
+      about: card.id
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}

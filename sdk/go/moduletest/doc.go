@@ -56,6 +56,18 @@
 // The engine asks for a change when what a look finds is not what the company wants. Here
 // the test does.
 //
+// Where the definition has trips, the test is the person who goes: [Engine.Trip] is a press
+// of the button, and [Engine.TripBack] their way back with what the vendor added to the
+// address:
+//
+//	to, err := engine.Trip("ada", "create")
+//	if err != nil || !strings.HasPrefix(to.Send.URL, "https://tracker.example.com/apps/new?") {
+//		t.Fatalf("the button leads to %+v, %v", to, err)
+//	}
+//	if _, err := engine.TripBack("ada", "create", url.Values{"code": {"c-81"}}); err != nil {
+//		t.Fatal(err)
+//	}
+//
 // # A call that an administrator allows
 //
 // [Engine.Plan] is what an agent's call of a tool with `asks` would change. The program is
@@ -69,6 +81,14 @@
 //	}
 //
 // Nobody is asked here, so what an administrator would read is in the plan alone.
+//
+// Where the definition has `spend`, a plan that spends is held to what the test's company
+// lets its agents spend:
+//
+//	engine.Spend["act_7"] = moduletest.Limits{Currency: "EUR", PerChange: 50_000_000, Daily: 500_000_000}
+//
+// The program is asked anew for each call. So of two that fit when they are planned, the
+// second is refused where the first has left no room for it in the day.
 //
 // # The company's code
 //

@@ -1,0 +1,61 @@
+# A made-up chat where an agent is an app that a person makes, and then lets in. The kit's
+# tests hold a trip there and back to this.
+format: 1
+name: plaza
+version: 0.1.0
+title: Acme Plaza
+summary: A chat, and the apps that are in it.
+category: chat
+hosts: [api.plaza.example.com]
+
+pages:
+  apps: {label: Apps, url: "https://{company.square.host}.plaza.example.com/settings/apps"}
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    square:
+      kind: choice
+      label: Square
+      options:
+        - {value: north, label: North, with: {host: north}}
+        - {value: south, label: South, with: {host: south}}
+  keeps:
+    owner: {label: Owner, by: program}
+  check: {by: program}
+
+agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
+    app: {label: App ID, by: program}
+    proof: {label: What proves the app's events, secret: true, by: program}
+  access:
+    by: program
+    levels:
+      - {value: read, label: Read, note: Reads the chat.}
+      - {value: write, label: Write, note: Writes there too.}
+    rotates: true
+    trips:
+      create: {by: program, label: Create app in Plaza}
+      install: {by: program, label: Let the app in}
+
+webhook:
+  address: agent
+  proof: {kind: token, header: X-Plaza-Token, secret: "{agent.proof}"}
+  id: id
+  events:
+    - when: {type: mention}
+      did: Somebody asks for you
+      do: Answer them.
+      for:
+        - {account: mentioned, because: They named you}
+      by: who.id
+      about: room
+      title: room
+      text: words
+
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}

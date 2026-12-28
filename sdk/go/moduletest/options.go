@@ -9,18 +9,24 @@ import (
 )
 
 // Options asks what an agent can be given now, as the engine does before it gives an
-// agent anything and when a person opens the form.
+// agent anything and when a person opens the form. Which accounts the company can limit
+// (`spend`) is asked with it. Where the program looks as the agents and one that is on can't
+// sign in, others than those it lists can be named too.
 func (e *Engine) Options() (module.OptionsAnswer, error) {
 	e.t.Helper()
 	if !e.def.offers() {
-		return module.OptionsAnswer{}, errors.New("agent.access leaves the program nothing to offer, so the engine does not ask")
+		return module.OptionsAnswer{}, errors.New("agent.access leaves the program nothing to offer, and there is no spend, so the engine does not ask")
 	}
-	r := &run{Engine: e, do: "options", within: time.Minute, memory: &e.memory}
+	asks := map[string]any{}
+	r, every, err := e.looksAs("options", time.Minute, asks)
+	if err != nil {
+		return module.OptionsAnswer{}, err
+	}
 	var answer struct {
 		module.OptionsAnswer
 		Refused *module.Refused `json:"refused"`
 	}
-	if err := r.ask(map[string]any{}, &answer); err != nil {
+	if err := r.ask(asks, &answer); err != nil {
 		return module.OptionsAnswer{}, err
 	}
 	if answer.Refused != nil {
@@ -29,6 +35,9 @@ func (e *Engine) Options() (module.OptionsAnswer, error) {
 	if err := e.takesOptions(&answer.OptionsAnswer); err != nil {
 		return module.OptionsAnswer{}, fmt.Errorf("the engine does not take the answer: %w", err)
 	}
+	if answer.Scope != nil && !every {
+		answer.Scope.Open = true
+	}
 	return answer.OptionsAnswer, nil
 }
 
@@ -36,7 +45,7 @@ func (e *Engine) Options() (module.OptionsAnswer, error) {
 // person reads.
 func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 	a := &e.def.Agent.Access
-	if most := max(len(o.Levels), len(o.Grants), len(o.GrantScope)); most > maxOf {
+	if most := max(len(o.Levels), len(o.Permissions), len(o.Grants), len(o.GrantScope), len(o.Spend)); most > maxOf {
 		return fmt.Errorf("it offers %d of one thing, and the most is %d", most, maxOf)
 	}
 	levels := map[string]bool{}
@@ -50,6 +59,21 @@ func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 		}
 		l.Label, l.Note = e.shown(l.Label, maxFact), e.shown(l.Note, maxSaid)
 		if err := e.takesClosed(l.Closed); err != nil {
+			return err
+		}
+	}
+	permissions := map[string]bool{}
+	for _, p := range o.Permissions {
+		if err := offers(permissions, "permission", p.Value); err != nil {
+			return err
+		}
+		if _, there := a.Permissions[p.Value]; !there {
+			return fmt.Errorf("it has the permission %q, and the definition has no such one", p.Value)
+		}
+		if p.Closed == nil {
+			return fmt.Errorf("it lists the permission %q, and does not say why it can't be given", p.Value)
+		}
+		if err := e.takesClosed(p.Closed); err != nil {
 			return err
 		}
 	}
@@ -96,7 +120,7 @@ func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 		}
 	}
 	o.Where, o.VendorAccount = e.link(o.Where), e.shown(o.VendorAccount, maxFact)
-	return nil
+	return e.takesAccounts(o.Spend)
 }
 
 // offers holds what is offered to being there once, by a name.

@@ -23,7 +23,14 @@ const (
 		`"grants":[{"permission":"dns","scope":["p1"]},{"permission":"logs"}],"account":{"id":"u-1","name":"crewlet-ada","also":["a-1"]},` +
 		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z"}`
 	bob = `{"handle":"bob","name":"Bob","settings":{},"on":false}`
+
+	addresses = `"back":"https://crewlet.example.com/trips/tracker-eu","webhook":"https://crewlet.example.com/webhooks/tracker-eu/ada"`
 )
+
+// reaches is addresses as a handler has them.
+var reaches = module.Addresses{
+	Back: "https://crewlet.example.com/trips/tracker-eu", Webhook: "https://crewlet.example.com/webhooks/tracker-eu/ada",
+}
 
 // WHAT THE ENGINE KNOWS OF AN AGENT REACHES THE HANDLER WHOLE, and what the handler says
 // of each reaches the engine, an agent without an account as well.
@@ -124,13 +131,13 @@ func TestManyAgents(t *testing.T) {
 func TestAStepOfAChange(t *testing.T) {
 	p := module.Program{Change: func(_ context.Context, _ *module.Run, q module.ChangeQuestion) (module.ChangeAnswer, error) {
 		if got, err := json.Marshal(q.Agent); err != nil || string(got) != ada || q.Change != "rotate" || q.Step != 1 || q.Steps != 2 ||
-			!q.Have.There || q.Have.Credential != module.Good || len(q.Before) != 1 || q.Before[0].Made != "t-2" {
+			!q.Have.There || q.Have.Credential != module.Good || len(q.Before) != 1 || q.Before[0].Made != "t-2" || q.Addresses != reaches {
 			t.Errorf("the handler has %+v, %v", q, err)
 		}
 		return module.ChangeAnswer{ID: "u-1", Name: "crewlet-ada", Also: []string{"a-1"}, Off: true, Gone: true, Made: "t-3", Dead: []string{"token"},
 			Did: "Made another one.", Settles: 90 * time.Second}, nil
 	}}
-	asks(t, p, `{"do":"change",`+base+`,"change":"rotate","step":1,"steps":2,"agent":`+ada+`,"have":{"there":true,"id":"u-1","credential":"good"},`+
+	asks(t, p, `{"do":"change",`+base+`,`+addresses+`,"change":"rotate","step":1,"steps":2,"agent":`+ada+`,"have":{"there":true,"id":"u-1","credential":"good"},`+
 		`"before":[{"made":"t-2"}]}`).ends(`{"answer":{"id":"u-1","name":"crewlet-ada","also":["a-1"],"off":true,"gone":true,"made":"t-3",` +
 		`"dead":["token"],"did":"Made another one.","settles":"1m30s"}}`)
 
@@ -138,6 +145,9 @@ func TestAStepOfAChange(t *testing.T) {
 		`{"answer":{}}`: func() (module.ChangeAnswer, error) { return module.ChangeAnswer{}, nil },
 		`{"answer":{"waits":{"for":"Approve it.","url":"https://example.com/a"}}}`: func() (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{Waits: &module.Waits{For: "Approve it.", URL: "https://example.com/a"}}, nil
+		},
+		`{"answer":{"waits":{"for":"Its app has to be made.","trip":"create"}}}`: func() (module.ChangeAnswer, error) {
+			return module.ChangeAnswer{Waits: &module.Waits{For: "Its app has to be made.", Trip: "create"}}, nil
 		},
 		`{"answer":{"id":"u-1","refused":{"said":"It may have no token."}}}`: func() (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{ID: "u-1"}, &module.Refused{Said: "It may have no token."}
@@ -150,6 +160,53 @@ func TestAStepOfAChange(t *testing.T) {
 			return says()
 		}}
 		asks(t, p, `{"do":"change","change":"create","step":0,"steps":1,"agent":`+bob+`}`).ends(want)
+	}
+}
+
+// A TRIP'S TWO HANDLERS HAVE ALL OF THEIR QUESTIONS, and nothing stands beside a refusal,
+// whatever else a handler returns with it: nobody goes anywhere then.
+func TestATripThereAndBack(t *testing.T) {
+	has := func(q module.Question, at module.Addresses, trip string, m module.Member) {
+		t.Helper()
+		if got, err := json.Marshal(m); err != nil || string(got) != ada || q.Connection != "tracker-eu" || at != reaches || trip != "create" {
+			t.Errorf("the handler has %+v, %+v, the trip %q and %+v, %v", q, at, trip, m, err)
+		}
+	}
+	const asked = base + `,` + addresses + `,"trip":"create","agent":` + ada
+	refused := fmt.Errorf("looking at it: %w", &module.Refused{Said: "Ada has an app already."})
+	const said = `{"answer":{"refused":{"said":"Ada has an app already."}}}`
+	for want, says := range map[string]func() (module.TripAnswer, error){
+		`{"answer":{"open":"https://example.com/install?state=s"}}`: func() (module.TripAnswer, error) {
+			return module.TripAnswer{Open: "https://example.com/install?state=s"}, nil
+		},
+		`{"answer":{"send":{"url":"https://example.com/new?state=s","form":{"manifest":"{\"name\":\"Ada\"}"}}}}`: func() (module.TripAnswer, error) {
+			return module.TripAnswer{Send: &module.Form{URL: "https://example.com/new?state=s", Fields: map[string]string{"manifest": `{"name":"Ada"}`}}}, nil
+		},
+		said: func() (module.TripAnswer, error) { return module.TripAnswer{Open: "https://example.com"}, refused },
+		`{"failed":"the vendor is down"}`: func() (module.TripAnswer, error) {
+			return module.TripAnswer{Open: "https://example.com"}, errors.New("the vendor is down")
+		},
+	} {
+		p := module.Program{Trip: func(_ context.Context, _ *module.Run, q module.TripQuestion) (module.TripAnswer, error) {
+			if has(q.Question, q.Addresses, q.Trip, q.Agent); q.State != "s" {
+				t.Errorf("the state is %q", q.State)
+			}
+			return says()
+		}}
+		asks(t, p, `{"do":"trip",`+asked+`,"state":"s"}`).ends(want)
+	}
+	for want, says := range map[string]func() (module.TripBackAnswer, error){
+		`{"answer":{}}`:                 func() (module.TripBackAnswer, error) { return module.TripBackAnswer{}, nil },
+		`{"answer":{"then":"install"}}`: func() (module.TripBackAnswer, error) { return module.TripBackAnswer{Then: "install"}, nil },
+		said:                            func() (module.TripBackAnswer, error) { return module.TripBackAnswer{Then: "install"}, refused },
+	} {
+		p := module.Program{TripBack: func(_ context.Context, _ *module.Run, q module.TripBackQuestion) (module.TripBackAnswer, error) {
+			if has(q.Question, q.Addresses, q.Trip, q.Agent); len(q.Query) != 1 || q.Query["code"] != "c-1" {
+				t.Errorf("the query is %v", q.Query)
+			}
+			return says()
+		}}
+		asks(t, p, `{"do":"trip_back",`+asked+`,"query":{"code":"c-1"}}`).ends(want)
 	}
 }
 
@@ -170,7 +227,7 @@ func TestTheAccountOfAStep(t *testing.T) {
 }
 
 func TestWhatCanBeGiven(t *testing.T) {
-	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.Question) (module.OptionsAnswer, error) {
+	p := module.Program{Options: func(_ context.Context, _ *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
 		if q.Connection == "" {
 			return module.OptionsAnswer{}, nil
 		}
@@ -249,7 +306,7 @@ func TestChecksAndTheAtlas(t *testing.T) {
 	} {
 		asks(t, p, question).ends(want)
 	}
-	for _, do := range []string{"webhook", "accounts", "options", "change"} {
+	for _, do := range []string{"webhook", "accounts", "options", "change", "trip", "trip_back"} {
 		asks(t, p, `{"do":"`+do+`"}`).ends(`{"failed":"the program has no answer to \"` + do + `\""}`)
 	}
 }
@@ -347,6 +404,61 @@ func TestTheWebhook(t *testing.T) {
 	if want := []string{"kept https://example.com/w true", "gone  false"}; !slices.Equal(got, want) {
 		t.Errorf("the handler is asked for %q, want %q", got, want)
 	}
+}
+
+// WHAT THE VENDOR TRIED IS SAID TRY BY TRY, one that came to no answer as well. A log with
+// nothing in it is said to have none, since an answer without a list is no answer.
+func TestWhatWasMissed(t *testing.T) {
+	const (
+		theCompanys = `"address":"https://crewlet.example.com/webhooks/tracker-eu"`
+		adas        = `"address":"https://crewlet.example.com/webhooks/tracker-eu/ada","agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}`
+	)
+	var (
+		got   []string
+		tries []module.Try
+		sent  module.ResendAnswer
+		err   error
+	)
+	about := func(q module.DeliveriesQuestion) string {
+		who := "the company"
+		if q.Agent != nil {
+			who = q.Agent.Name + " of " + q.Agent.Settings.Text("team")
+		}
+		return who + " at " + q.Address
+	}
+	p := module.Program{
+		Missed: func(_ context.Context, _ *module.Run, q module.MissedQuestion) ([]module.Try, error) {
+			got = append(got, about(q.DeliveriesQuestion)+" since "+q.Since.Format(time.DateOnly))
+			return tries, err
+		},
+		Resend: func(_ context.Context, _ *module.Run, q module.ResendQuestion) (module.ResendAnswer, error) {
+			got = append(got, about(q.DeliveriesQuestion)+" by "+q.ID+" of "+q.Hook)
+			return sent, err
+		},
+	}
+	missed, resend := `{"do":"missed",`+base+`,"since":"2026-12-24T06:00:00Z",`, `{"do":"resend",`+base+`,"id":"t-2",`
+	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[]}}`)
+	at := time.Date(2026, 12, 25, 3, 4, 5, 0, time.UTC)
+	tries = []module.Try{{Delivery: "e-1", ID: "t-1", At: at}, {Delivery: "e-1", ID: "t-2", Hook: "h-1", At: at, Status: 503, Again: true}}
+	asks(t, p, missed+adas+`}`).ends(`{"answer":{"tries":[{"delivery":"e-1","id":"t-1","at":"2026-12-25T03:04:05Z","status":0},` +
+		`{"delivery":"e-1","id":"t-2","hook":"h-1","at":"2026-12-25T03:04:05Z","status":503,"again":true}]}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{}}`)
+	sent.Status, sent.Keep = new(0), map[string]string{"switched_on": "2026-12-25T03:04:05Z"}
+	asks(t, p, resend+adas+`,"hook":"h-1"}`).ends(`{"answer":{"status":0,"keep":{"switched_on":"2026-12-25T03:04:05Z"}}}`)
+	if want := []string{
+		"the company at https://crewlet.example.com/webhooks/tracker-eu since 2026-12-24",
+		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada since 2026-12-24",
+		"the company at https://crewlet.example.com/webhooks/tracker-eu by t-2 of ",
+		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada by t-2 of h-1",
+	}; !slices.Equal(got, want) {
+		t.Errorf("the handlers are asked about\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	err = &module.Refused{Said: "The key may not read this."}
+	sent.Status, tries = nil, nil
+	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[],"refused":{"said":"The key may not read this."}}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{"keep":{"switched_on":"2026-12-25T03:04:05Z"},"refused":{"said":"The key may not read this."}}}`)
+	asks(t, module.Program{}, missed+theCompanys+`}`).ends(`{"failed":"the program has no answer to \"missed\""}`)
 }
 
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of

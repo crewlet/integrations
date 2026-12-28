@@ -25,6 +25,7 @@ type definition struct {
 	Name    string
 	Version string
 	Hosts   []template
+	Pages   map[string]struct{ URL template }
 	Program *struct {
 		Protocol int
 		Reads    []reading
@@ -32,10 +33,7 @@ type definition struct {
 	}
 	Company party
 	Agent   party
-	Webhook struct {
-		Register struct{ By string }
-		Proof    struct{ Secret template }
-	}
+	Webhook webhook
 	Auth    map[string]*auth
 	Answers answers
 	Checks  map[string]*check
@@ -45,7 +43,38 @@ type definition struct {
 		Parts   map[string]*atlasPart
 	}
 	Tools map[string]*tool
+	Spend *spends
 	Jobs  jobs
+}
+
+// webhook is how the vendor sends its events.
+type webhook struct {
+	Address  texts // "company", "agent" where each has one of its own, or both
+	Register struct{ By string }
+	Proof    struct{ Secret byAddress }
+	Missed   struct{ By string }
+	Events   []yaml.Node
+}
+
+// byAddress is what proves an event, by whose address it comes to. One for all is under "".
+type byAddress map[string]template
+
+func (b *byAddress) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		return n.Decode((*map[string]template)(b))
+	}
+	var all template
+	err := n.Decode(&all)
+	*b = byAddress{"": all}
+	return err
+}
+
+// at is the place of the secret for the address of the company, or of an agent.
+func (b byAddress) at(whose string) string {
+	if one, is := b[whose]; is {
+		return one.alone()
+	}
+	return b[""].alone()
 }
 
 // byProgram is what a part of a definition says that the program does.
@@ -68,6 +97,10 @@ func readDefinition(file []byte) (*definition, error) {
 			return nil, fmt.Errorf("tools.%s says nothing", name)
 		case t.Asks != nil && slices.Index(classes, t.Asks.For) < 1: // nobody is asked for the first of them
 			return nil, fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
+		case t.Asks != nil && t.Asks.For == module.ClassSpend && t.By != byProgram:
+			return nil, fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
+		case t.Asks != nil && t.Asks.For == module.ClassSpend && d.Spend == nil:
+			return nil, fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
 		case t.From != "" && !slices.Contains(d.Agent.Access.Levels.all, t.From):
 			return nil, fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
 		}
@@ -98,10 +131,11 @@ func (d *definition) looks() bool {
 	return d.Agent.Access.By == byProgram || d.Agent.Check.By == byProgram
 }
 
-// offers is whether the program says what an agent can be given.
+// offers is whether the program says what an agent can be given, or which accounts the
+// company can limit.
 func (d *definition) offers() bool {
 	a := &d.Agent.Access
-	return a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
+	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all)+len(a.Permissions) > 0
 }
 
 // party is what a definition asks and keeps of the company, or of an agent.
@@ -111,8 +145,8 @@ type party struct {
 	Check    struct{ By string }
 	Access   access // an agent's alone
 
-	// credential is the first secret that the program brings: what an agent signs in
-	// with, where the program makes that.
+	// credential is what an agent signs in with, where the program makes that: the first
+	// secret that it can bring again, or else the first that it brings.
 	credential string
 }
 
@@ -120,6 +154,7 @@ type keep struct {
 	Secret bool
 	By     string
 	Make   string
+	Once   bool    // the vendor gives it out a single time
 	Issued *issued // nil for one that no request fetches
 }
 
@@ -155,8 +190,9 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 			continue
 		}
 		for names := n.Content[i+1].Content; len(names) > 1; names = names[2:] {
-			if p.credential == "" && p.brings(names[0].Value) {
-				p.credential = names[0].Value
+			name := names[0].Value
+			if p.brings(name) && (p.credential == "" || p.revokes(name) && !p.revokes(p.credential)) {
+				p.credential = name
 			}
 		}
 	}
@@ -167,6 +203,9 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 func (p *party) brings(name string) bool {
 	return p.Keeps[name].Secret && p.Keeps[name].By == byProgram
 }
+
+// revokes is whether a revoke deletes it, as it does each that the program can bring again.
+func (p *party) revokes(name string) bool { return p.brings(name) && !p.Keeps[name].Once }
 
 // makes makes the secrets that the engine makes itself, where a test gave none.
 func (p *party) makes(given module.Values) {
@@ -267,7 +306,8 @@ func (p *party) asked(name string, given module.Values) bool {
 }
 
 // value is what a name of the party's holds, by what was answered and kept. It is nil
-// where that is nothing.
+// where that is nothing. A choice's answer may stand for more, which is named after it, and
+// an address has its host there (`url.host`), with the port where it has one.
 func (p *party) value(named string, given module.Values) (any, error) {
 	name, further, isFurther := strings.Cut(named, ".")
 	s, is := p.Settings[name]
@@ -286,6 +326,12 @@ func (p *party) value(named string, given module.Values) (any, error) {
 		return v == true || v == "true", nil
 	case v == "", s.Kind == "list" && len(module.Values{"": v}.List("")) == 0:
 		return nil, nil
+	case s.Kind == "url" && further == "host":
+		u, err := url.Parse(fmt.Sprint(v))
+		if err != nil {
+			return nil, fmt.Errorf("%s is %v, which is no address", name, v)
+		}
+		return strings.ToLower(u.Host), nil
 	case s.Kind != "choice":
 		return v, nil
 	}
@@ -437,6 +483,17 @@ func (d *definition) reaches(u *url.URL, from values) bool {
 		at, err := h.address(from)
 		return err == nil && origin(at) == origin(u)
 	})
+}
+
+// leads is whether a person may be sent to u: to one of the definition's hosts, or to where
+// one of its pages is.
+func (d *definition) leads(u *url.URL, from values) bool {
+	for _, p := range d.Pages {
+		if at, err := p.URL.host().address(from); err == nil && origin(at) == origin(u) {
+			return true
+		}
+	}
+	return d.reaches(u, from)
 }
 
 // methods are those a request may have.

@@ -41,6 +41,15 @@ type Engine struct {
 	// Agents are the company's, by their handles.
 	Agents map[string]*Agent
 
+	// Spend is what the company lets them spend, by the id of each ad account. The engine
+	// makes no call of [module.ClassSpend] in one that is not here.
+	Spend map[string]Limits
+
+	// Addresses are the company's Crewlet's own, as [module.Addresses] has them. [New] makes
+	// them up. One that is empty is one that Crewlet can't be reached at. Where
+	// `webhook.address` has agent, each agent's stands under Webhook, by its handle.
+	Addresses module.Addresses
+
 	t       testing.TB
 	def     *definition
 	program Program
@@ -67,7 +76,11 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 			t.Fatalf("%s: %v", file, err)
 		}
 	}
-	return &Engine{Given: module.Values{}, Agents: map[string]*Agent{}, t: t, def: def, program: program, vendor: vendor}
+	const at = "https://crewlet.example.com"
+	return &Engine{
+		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor,
+		Addresses: module.Addresses{Back: at + "/trips/" + def.Name, Webhook: at + "/webhooks/" + def.Name},
+	}
 }
 
 // fits is whether a program has a handler for each thing that the definition says it
@@ -89,9 +102,13 @@ func (d *definition) fits(p module.Program) error {
 	}
 	one(d.Company.Check.By == byProgram, p.Company != nil, "company.check", "Company")
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
+	one(d.Webhook.Missed.By == byProgram, p.Missed != nil, "webhook.missed", "Missed")
+	one(d.Webhook.Missed.By == byProgram, p.Resend != nil, "webhook.missed", "Resend")
 	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
-	one(d.offers(), p.Options != nil, "what agent.access has to choose from", "Options")
+	one(d.offers(), p.Options != nil, "what agent.access or spend has to choose from", "Options")
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
+	one(len(d.Agent.Access.Trips) > 0, p.Trip != nil, "agent.access.trips", "Trip")
+	one(len(d.Agent.Access.Trips) > 0, p.TripBack != nil, "agent.access.trips", "TripBack")
 	var reads, holds []string
 	for name, c := range p.Checks {
 		if c.Read != nil {
@@ -252,7 +269,7 @@ func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map
 	if err = def.amiss(plain); err != nil {
 		return nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
-	return map[string]any{"tool": tool, "args": plain, "agent": about}, nil
+	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, nil
 }
 
 // turnedOn is an agent that the connection is on for, with all it takes to be used.

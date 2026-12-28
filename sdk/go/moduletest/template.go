@@ -137,6 +137,21 @@ func (t template) address(from values) (*url.URL, error) {
 	return url.Parse(s)
 }
 
+// host is the template of an address up to where its path begins.
+func (t template) host() (host template) {
+	for i, p := range t {
+		words, scheme := p.words, ""
+		if after, is := strings.CutPrefix(words, "https://"); is && i == 0 {
+			words, scheme = after, "https://"
+		}
+		if end := strings.IndexAny(words, "/?#"); end >= 0 {
+			return append(host, part{words: scheme + words[:end]})
+		}
+		host = append(host, p)
+	}
+	return host
+}
+
 // origin is what of an address says where it goes.
 func origin(u *url.URL) string {
 	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), usualPort(u))

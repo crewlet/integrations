@@ -1,11 +1,22 @@
 package module
 
+// OptionsQuestion asks what an agent can be given now.
+type OptionsQuestion struct {
+	Question
+
+	// Agents are those to look as, as [AtlasQuestion.Agents] are.
+	Agents []Agent `json:"agents,omitempty"`
+}
+
 // OptionsAnswer is what an agent can be given now. The engine asks for it before it gives
 // any, and whenever a person opens the form. It has 500 of each at the most.
 type OptionsAnswer struct {
 	// Levels are the ones that can't be given now, where the definition has the levels.
 	// Where it says `levels: program` they are all there are, least first.
 	Levels []LevelOffer `json:"levels,omitempty"`
+
+	// Permissions are the ones that can't be given now.
+	Permissions []PermissionOffer `json:"permissions,omitempty"`
 
 	// Scope is what an agent can be narrowed to.
 	Scope *ScopeOffer `json:"scope,omitempty"`
@@ -14,6 +25,10 @@ type OptionsAnswer struct {
 	// of them may name. None is what the scope has.
 	Grants     []GrantOffer `json:"grants,omitempty"`
 	GrantScope []string     `json:"grant_scope,omitempty"`
+
+	// Spend are the ad accounts that the company can set limits for ([Money]), where the
+	// definition has `spend`. A person types one that is not among them.
+	Spend []SpendAccount `json:"spend,omitempty"`
 
 	// Where is the page at the vendor on which a person acts, and VendorAccount what the
 	// company is called there.
@@ -32,6 +47,12 @@ type LevelOffer struct {
 	Administers bool   `json:"administers,omitempty"`
 
 	Closed *Closed `json:"closed,omitempty"`
+}
+
+// PermissionOffer is one permission of the definition's that can't be given now.
+type PermissionOffer struct {
+	Value  string  `json:"value"`
+	Closed *Closed `json:"closed"`
 }
 
 // Closed is why something can't be given yet, and Fix what opens it. URL is where.
@@ -81,4 +102,15 @@ type GrantOffer struct {
 
 	// AtMostHours is the longest it may be given for, and 0 for as long as is wanted.
 	AtMostHours int `json:"at_most_hours,omitempty"`
+}
+
+// SpendAccount is one ad account.
+type SpendAccount struct {
+	// ID is the vendor's, as a plan has it ([PlanAccount.ID]).
+	ID string `json:"id"`
+
+	// Name is what people call it, and Currency its own, as three capital letters. Without
+	// one a person says which it is.
+	Name     string `json:"name,omitempty"`
+	Currency string `json:"currency,omitempty"`
 }

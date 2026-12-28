@@ -28,7 +28,7 @@ type PlanQuestion struct {
 	// administrator is not among them.
 	Args json.RawMessage `json:"args"`
 
-	Agent Agent `json:"agent"`
+	Agent Caller `json:"agent"`
 }
 
 // PlanAnswer is what a call would change. Class, To and Writes have to be there, and
@@ -43,7 +43,7 @@ type PlanQuestion struct {
 //   - what moves by itself, such as a counter of views.
 //
 // AN ADMINISTRATOR ALLOWS ALL OF IT BUT THE NOTES. What they should know, and what may
-// have moved by the time they answer, is a note.
+// have moved by the time they answer, is a note. The amounts of [Money] may move as well.
 type PlanAnswer struct {
 	// Class is what kind of call it is, up to the one under the tool's `asks`. One that is
 	// of several kinds has the highest.
@@ -59,6 +59,10 @@ type PlanAnswer struct {
 	// Account is what the call is made in, such as an app or an ad account. The engine
 	// makes one allowed call at a time in it. Left out, it is the whole connection.
 	Account PlanAccount `json:"account,omitzero"`
+
+	// Money is what a call of [ClassSpend] adds to what its account can spend in a day. Such
+	// a plan has to have it, and the Account too. No other plan has it.
+	Money *Money `json:"money,omitempty"`
 
 	// Target is the vendor's id for the one thing that changes, for the access log. It is
 	// written as [PlanAccount.ID] is, and left out where there are several.
@@ -97,10 +101,12 @@ const (
 	// ClassPublic is what customers or anybody else outside can see.
 	ClassPublic Class = "public"
 
-	// ClassSpend spends money.
+	// ClassSpend has to do with what an ad account can spend in a day, such as its budgets and
+	// its bids. The company limits that ([Money]).
 	ClassSpend Class = "spend"
 
-	// ClassAdmin manages the account itself, such as its members and its keys.
+	// ClassAdmin manages the account itself, such as its members and its keys, or costs money
+	// that is no part of a day's, such as a refund.
 	ClassAdmin Class = "admin"
 )
 
@@ -112,6 +118,38 @@ type PlanAccount struct {
 
 	// Name is what people call it.
 	Name string `json:"name,omitempty"`
+}
+
+// Money is what a call adds to what its ad account can spend in a day. For each account the
+// company limits what one call may add, and what a day may come to. The engine holds a plan to
+// both: before it asks anybody, and again before it sends anything. It takes the amounts from
+// here, and the program is not told the limits.
+//
+// AMOUNTS ARE MILLIONTHS OF THE CURRENCY: 5 EUR are 5_000_000. Work them out in whole numbers
+// from the vendor's own text on, since a float64 loses some of them.
+//
+// WHAT AN ACCOUNT CAN SPEND IN A DAY is the budgets of all its campaigns that are switched on
+// and have not ended, also of those that show no ads right now: a daily budget as it is, one
+// that several of them share once, and one for a whole campaign as what is left of it over the
+// days that are left, rounded up.
+//
+// Others work in the account too, so by the time the call is made Daily may be another, and
+// Adds less than the administrator allowed. It may not be more, and Currency has to be the same.
+type Money struct {
+	// Currency is the account's own as the vendor has it now: three capital letters.
+	Currency string `json:"currency"`
+
+	// Adds is what the call adds to a day. It is 0 for one that adds nothing, such as a bid,
+	// and below 0 for one that takes something off.
+	Adds int64 `json:"adds,string"`
+
+	// Daily is what the account can spend in a day without the call.
+	Daily int64 `json:"daily,string"`
+
+	// Serves says that the vendor shows the account's ads. Where it does not, State is the
+	// vendor's word for why, and the engine refuses the call.
+	Serves bool   `json:"serves"`
+	State  string `json:"state"`
 }
 
 // PlanChange is one thing that a call changes.

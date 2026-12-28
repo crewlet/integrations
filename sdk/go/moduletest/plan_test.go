@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -27,6 +28,9 @@ const (
 func plans(plan module.Plan) module.Program {
 	tool := func(context.Context, *module.Run, module.ToolQuestion) (any, error) { return "done", nil }
 	return module.Program{
+		Options: func(context.Context, *module.Run, module.OptionsQuestion) (module.OptionsAnswer, error) {
+			return module.OptionsAnswer{}, nil
+		},
 		Tools: map[string]module.Tool{"look": tool, "archive": tool},
 		Plans: map[string]module.Plan{"publish": plan, "buy": plan, "access": plan},
 	}
@@ -62,6 +66,35 @@ func release() module.PlanAnswer {
 		Account: module.PlanAccount{ID: "1234567890", Name: "Acme Mail"}, Target: "versions/8a2f",
 		Changes: []module.PlanChange{{About: "Version 2.1", Fields: []module.PlanField{{Name: "state", Before: "Pending release", After: "On sale"}}}},
 		Writes:  []module.PlanWrite{write("", "POST", "releases", `{"version":"8a2f"}`)},
+	}
+}
+
+// A PROGRAM HEARS WHAT THE COMPANY GIVES THE AGENT THAT CALLS, for a tool and for a plan,
+// with the definition's first level for an agent that has none. A plan is asked for twice.
+func TestACallSaysWhatItsAgentMay(t *testing.T) {
+	var heard []module.Caller
+	p := plans(func(_ context.Context, _ *module.Run, q module.PlanQuestion) (module.PlanAnswer, error) {
+		heard = append(heard, q.Agent)
+		return release(), nil
+	})
+	p.Tools["look"] = func(_ context.Context, _ *module.Run, q module.ToolQuestion) (any, error) {
+		heard = append(heard, q.Agent)
+		return "", nil
+	}
+	engine := opens(t, p, nobody)
+	given := module.Access{Level: "manage", Scope: []string{"app-1"}, Grants: []module.Grant{{Permission: "reviews", Scope: []string{"app-2"}}}}
+	engine.Agents["ada"].Access = given
+	engine.Agents["bo"] = &moduletest.Agent{Given: module.Values{"token": "bos-token"}}
+	_, looked := engine.Tool("ada", "look", nil)
+	_, planned := engine.Plan("ada", "publish", nil)
+	_, first := engine.Tool("bo", "look", nil)
+	if err := errors.Join(looked, planned, first); err != nil {
+		t.Fatal(err)
+	}
+	ada := module.Caller{Agent: module.Agent{Handle: "ada", Name: "Ada", Settings: module.Values{"token": true}}, Access: given}
+	bo := module.Caller{Agent: module.Agent{Handle: "bo", Name: "Bo", Settings: module.Values{"token": true}}, Access: module.Access{Level: "read"}}
+	if want := []module.Caller{ada, ada, ada, bo}; !reflect.DeepEqual(heard, want) {
+		t.Errorf("the program hears of\n%+v\nwant\n%+v", heard, want)
 	}
 }
 
@@ -291,7 +324,7 @@ func TestWhatNoPlanHolds(t *testing.T) {
 		"another agent":    {write: `,"agent":"bob"`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "agent" within "/0"`},
 		"a secret's place": {write: `,"body":[{"secret":"company.key","in":"json"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no secret to write into a body`},
 		"a file":           {write: `,"body":[{"file":"image"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no file for a body`},
-		"another key":      {beside: `,"money":{}`, begins: untaken + "answer: ", ends: `: unknown object member name "money"`},
+		"another key":      {beside: `,"costs":1`, begins: untaken + "answer: ", ends: `: unknown object member name "costs"`},
 		"64 KiB of spaces": {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-2) + `]`},
 		"one space more":   {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-1) + `]`, begins: untaken + "plan: ", ends: "judged is 65537 bytes long, and the most is 65536"},
 	} {
@@ -481,8 +514,11 @@ func TestACallAboveItsTool(t *testing.T) {
 		{"manage", "access", module.ClassAdmin, ""},
 	} {
 		plan := release()
-		plan.Class = c.class
+		if plan.Class = c.class; c.class == module.ClassSpend {
+			plan = raise(0, 0)
+		}
 		engine := opens(t, always(plan), nobody)
+		engine.Spend["act_7"] = most
 		engine.Agents["ada"].Level = c.level
 		if _, err := engine.Plan("ada", c.tool, nil); fmt.Sprint(err) != c.want && (err != nil || c.want != "") {
 			t.Errorf("%s of the class %s: %v, want %q", c.tool, c.class, err, c.want)
@@ -632,7 +668,10 @@ func TestAPlanThatNothingSigns(t *testing.T) {
 		t.Errorf("the agent is told %+v, %v, and the vendor reads %v", told, err, signed)
 	}
 
-	delete(engine.Agents["ada"].Given, "token")
+	engine = opens(t, plans(func(context.Context, *module.Run, module.PlanQuestion) (module.PlanAnswer, error) {
+		delete(engine.Agents["ada"].Given, "token") // it is taken away while the program plans
+		return plan, nil
+	}), nobody)
 	if _, err := engine.Plan("ada", "publish", nil); err == nil ||
 		err.Error() != `the engine does not take the plan: writes[1]: {agent.token} has no value yet, and "agent" can't sign without it` {
 		t.Errorf("without the agent's token the plan is %v", err)
@@ -705,15 +744,21 @@ func TestTheToolsThatAsk(t *testing.T) {
 			want: `tools.buy is by: program, and the program has no Plans["buy"]` + "\n" + `the program has Plans["by"], and tools.by is not by: program`},
 		"a plan of the engine's": {program: other(func(p module.Program) { p.Plans["close"] = plan }),
 			want: `the program has Plans["close"], and tools.close is not by: program`},
+		"nobody lists the accounts": {program: module.Program{Tools: plans(plan).Tools, Plans: plans(plan).Plans},
+			want: "what agent.access or spend has to choose from is by: program, and the program has no Options"},
 		"nobody is asked for it": {program: plans(plan), old: "asks: {for: public}", now: "asks: {for: operate}",
 			want: `tools.publish asks for "operate", and somebody is asked for what is public, spend or admin`},
 		"no such class": {program: plans(plan), old: "asks: {for: public}", now: "asks: {for: pubic}",
 			want: `tools.publish asks for "pubic", and somebody is asked for what is public, spend or admin`},
+		"a request that spends": {program: plans(plan), old: "asks: {for: admin, to: close", now: "asks: {for: spend, to: close",
+			want: "tools.close asks for spend, and only a program can say what a call adds to a day: it needs by: program"},
+		"accounts that nobody named": {program: plans(plan), old: "\nspend:\n", now: "\nx-spend:\n",
+			want: "tools.buy asks for spend, and the definition has no spend, which says of what accounts the company limits that"},
 		"no such level": {program: plans(plan), old: "asks: {for: public}\n    from: operate", now: "asks: {for: public}\n    from: write",
 			want: `tools.publish is from "write", and agent.access.levels has no such level`},
 		"an empty tool": {program: plans(plan), old: "tools:\n", now: "tools:\n  nothing:\n", want: "tools.nothing says nothing"},
 		"no path to the vendor's words": {program: plans(plan), old: "says: [\"errors[0].detail\", error]", now: "says: errors[0",
-			want: `line 36: "errors[0" is no path: it has a bracket that holds no number`},
+			want: `line 40: "errors[0" is no path: it has a bracket that holds no number`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			at := definedFrom(t, shop, c.old, c.now)

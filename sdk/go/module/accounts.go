@@ -13,12 +13,39 @@ type Access struct {
 	// Level is a value of the definition's levels, or of those that the program lists.
 	Level string `json:"level,omitempty"`
 
+	// Permissions are those it is given one by one, by the definition's key, where that
+	// has them in place of levels. One that is not there is one it has no access to.
+	Permissions map[string]PermissionLevel `json:"permissions,omitempty"`
+
 	// Scope is what the agent is narrowed to. None is what the definition's scope has
 	// under `empty`.
 	Scope []string `json:"scope,omitempty"`
 
 	// Grants are the permissions beside the level.
 	Grants []Grant `json:"grants,omitempty"`
+}
+
+// PermissionLevel is how much of a permission an agent has.
+type PermissionLevel string
+
+// The levels of a permission. Write has all that Read has.
+const (
+	Read  PermissionLevel = "read"
+	Write PermissionLevel = "write"
+)
+
+// Has is whether l is as much as other, or more. None is the empty one.
+func (l PermissionLevel) Has(other PermissionLevel) bool {
+	return other == "" || l == other || l == Write
+}
+
+// Lower is the lesser of the two: what an agent has of a permission that the company
+// wants at one, and that the vendor gave at the other.
+func (l PermissionLevel) Lower(other PermissionLevel) PermissionLevel {
+	if l.Has(other) {
+		return other
+	}
+	return l
 }
 
 // Grant is one permission, where Scope says or, with none, wherever it can hold.
@@ -37,7 +64,8 @@ type Member struct {
 	Access
 
 	// Account is the one the engine recorded, and Credential what was made for it last.
-	// Each is nil where the engine knows of none.
+	// Each is nil where the engine knows of none, as it does after a person's trip: what
+	// that brought is in Settings, and Credential has it once a look has found the account.
 	Account    *Known      `json:"account,omitempty"`
 	Credential *Credential `json:"credential,omitempty"`
 
@@ -45,9 +73,10 @@ type Member struct {
 	// changed at the vendor.
 	Applied *Access `json:"applied,omitempty"`
 
-	// Tried is when a create went out that nobody knows the end of, and else zero. The
-	// program then looks for an account with the mark it puts on its own. Without it no
-	// account is an agent's by its name alone: anybody can give one that name.
+	// Tried is when a create went out that nobody knows the end of, or somebody came back
+	// from a trip, and else zero. The program then looks for an account with the mark it
+	// puts on its own. Without it no account is an agent's by its name alone: anybody can
+	// give one that name.
 	Tried time.Time `json:"tried,omitzero"`
 }
 
@@ -60,7 +89,8 @@ type Known struct {
 	Also []string `json:"also,omitempty"`
 }
 
-// Credential is what a change made for an agent to sign in with.
+// Credential is what a change made for an agent to sign in with: of several secrets the
+// first that the definition doesn't say is given out `once`, where there is one.
 type Credential struct {
 	// ID is the vendor's for it, as [ChangeAnswer.Made] said.
 	ID    string    `json:"id,omitempty"`
@@ -93,8 +123,15 @@ type Account struct {
 	Name string   `json:"name,omitempty"`
 	Also []string `json:"also,omitempty"`
 
-	// Access is what it may do now, read back and never taken from the question.
+	// Access is what it may do now, read back and never taken from the question. What
+	// a token is made with has of each permission the [PermissionLevel.Lower] of what the
+	// company wants and what the vendor gave.
 	Access
+
+	// Ceiling is what the vendor has the agent's app registered with, past which only a
+	// person there raises it. It is nil where there is no such thing. The engine passes
+	// over a permission that the definition has not.
+	Ceiling map[string]PermissionLevel `json:"ceiling,omitempty"`
 
 	// Credential is [Good] or [Gone], and empty where the vendor can't tell.
 	Credential string `json:"credential,omitempty"`

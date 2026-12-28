@@ -30,7 +30,8 @@ var (
 		module.LevelUnavailable, module.RegistrationOrphaned, module.CoveragePartial,
 	}
 	webhookKinds = []module.Kind{
-		module.IngressBlocked, module.IngressPending, module.ApprovalRequired, module.RegistrationOrphaned, module.CoveragePartial,
+		module.IngressBlocked, module.IngressPending, module.DeliveriesMissed,
+		module.ApprovalRequired, module.RegistrationOrphaned, module.CoveragePartial,
 	}
 )
 
@@ -44,13 +45,14 @@ func (e *Engine) takes(a *module.CompanyAnswer) error {
 		f := &a.Facts[i]
 		f.Label, f.Value = e.shown(f.Label, maxTitle), e.shown(f.Value, maxFact)
 	}
-	return errors.Join(e.takesKept(a.Keep), e.takesFound(a.Found, companyKinds))
+	return errors.Join(e.def.Company.takesKept(a.Keep), e.takesFound(a.Found, companyKinds))
 }
 
-// takesKept holds the ids and names of an answer to that.
-func (e *Engine) takesKept(keep map[string]string) error {
+// takesKept holds the ids and names of an answer to what the program brings of the company,
+// or of an agent.
+func (p *party) takesKept(keep map[string]string) error {
 	for name, value := range keep {
-		switch k := e.def.Company.Keeps[name]; {
+		switch k := p.Keeps[name]; {
 		case k.By != byProgram:
 			return fmt.Errorf("the engine keeps no %q for the program: write by: program where the definition keeps it", name)
 		case k.Secret:
@@ -81,6 +83,11 @@ func (e *Engine) takesFound(found []module.Found, kinds []module.Kind) error {
 		}
 	}
 	return nil
+}
+
+// untaken is why the engine does not take an answer.
+func untaken(format string, args ...any) error {
+	return fmt.Errorf("the engine does not take the answer: "+format, args...)
 }
 
 // refused is a program's refusal as an error, with what a person reads of its words.
