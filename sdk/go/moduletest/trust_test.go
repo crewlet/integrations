@@ -30,7 +30,7 @@ func trust(t *testing.T, draw func(context.Context, *module.Run, module.DrawQues
 	t.Helper()
 	engine := moduletest.New(t, "testdata/trust.yaml", module.Program{Draw: draw, Tools: map[string]module.Tool{
 		"look": func(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
-			var args struct{ At, As string }
+			var args struct{ At, As, Where string }
 			if err := json.Unmarshal(q.Args, &args); err != nil {
 				return nil, err
 			}
@@ -38,7 +38,16 @@ func trust(t *testing.T, draw func(context.Context, *module.Run, module.DrawQues
 			if err != nil {
 				return nil, err
 			}
-			resp, err := run.HTTP(args.As).Do(req)
+			var where map[string]string
+			for word := range strings.SplitSeq(args.Where, ",") {
+				if name, is, there := strings.Cut(word, "="); there {
+					if where == nil {
+						where = map[string]string{}
+					}
+					where[name] = is
+				}
+			}
+			resp, err := run.HTTPFor(args.As, where).Do(req)
 			if err != nil {
 				return nil, err
 			}
@@ -237,6 +246,41 @@ func TestAHostThatAProgramChoosesAPartOf(t *testing.T) {
 	}
 	slices.Sort(got)
 	if want := []string{"compute.ap-3.trust.example ap-3/compute/aws4_request", "queues.eu-1.trust.example eu-1/queues/aws4_request"}; !slices.Equal(got, want) {
+		t.Errorf("the vendor got %q, want %q", got, want)
+	}
+}
+
+// A PROGRAM SAYS WHAT A REQUEST IS SIGNED FOR as the definition allows, and a request with a
+// word too few, too many or another than that is not sent.
+func TestWhatARequestIsSignedFor(t *testing.T) {
+	var got []string
+	engine := trust(t, draws, func(_ http.ResponseWriter, r *http.Request) {
+		_, signed, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
+		signed, _, _ = strings.Cut(signed, "/")
+		got = append(got, signed+" "+r.Header.Get("X-Mode"))
+	})
+	for _, c := range []struct{ as, where, want string }{
+		{"files", "project=abc-0001,mode=plain", ""},
+		{"files", "project=abc-0002,mode=as team", ""},
+		{"files", "mode=plain", `"files" signs for a project, and the request says none under where`},
+		{"files", "", `"files" signs for a mode`},
+		{"files", "project=abc-0001,mode=team", `"team" is no mode that "files" signs for`},
+		{"files", "project=abc-0001/x,mode=plain", `"abc-0001/x" is no project that "files" signs for`},
+		{"files", "project=abc-0001\n,mode=plain", `is no project that "files" signs for`},
+		{"files", "project=,mode=plain", `"" is no project that "files" signs for`},
+		{"files", "project=abc-0001,mode=plain,zone=a", `"files" signs for no zone, and the request has one under where`},
+		{"assertion", "project=abc-0001", `"assertion" signs for no project`},
+		{module.Nobody, "project=abc-0001", "is signed for nothing"},
+	} {
+		args := map[string]any{"at": "https://signin.trust.example/", "as": c.as}
+		if c.where != "" {
+			args["where"] = c.where
+		}
+		if _, err := engine.Tool("ada", "look", args); (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s for %q says %v, want %q", c.as, c.where, err, c.want)
+		}
+	}
+	if want := []string{"an-id@abc-0001 plain", "an-id@abc-0002 as team"}; !slices.Equal(got, want) {
 		t.Errorf("the vendor got %q, want %q", got, want)
 	}
 }

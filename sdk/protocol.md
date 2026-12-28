@@ -84,6 +84,7 @@ A number is free again once the call is over: when its result has been read, and
 | `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` |
 | `url` | The whole address with its query. Its host must be one of the definition's `hosts`, and no part of its path may be `.` or `..`, where a `%2F` counts as a slash and a `%2E` as a dot |
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
+| `where` | What it is signed for, by name, where the auth has [`where`](#requests) |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
 | `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, or the place of a [secret for the vendor](#webhook) |
@@ -110,6 +111,7 @@ auth:
 - An `hmac` is written as `value` says, with `{hex}` or `{base64}`, in the place `{hmac}`. Its `hash` is `sha1`, `sha256` or `sha512`.
 - **A key of the company's own** signs a `jwt` as `ES256`, where the engine makes it (`make: es256`), or vouches for the certificate that signs a request under `sigv4` (`make: authority`), as AWS's IAM Roles Anywhere takes one: `certificate: {by: "{company.authority}", name: "acme-{company.slug}-seat-{agent.short}", lasts: 15m}` in place of `key_id`, `secret` and `token`. The engine makes such a certificate for each request. The name says who signs in, so a program has no part in it.
 - **One auth signs for all the hosts of a cloud** where a program chooses a part of a host's name. The definition says what may stand there, as one of some words or by a pattern: `hosts: [{host: "{service}.{region}.example.com", where: {service: [compute, queues], region: "[a-z]{2}-[0-9]"}}]`. Then `sigv4: {service: "{host.service}", region: "{host.region}", …}` signs for what stands in the request's address.
+- **A program says what each request is signed for** where the vendor takes that in what signs it and nowhere else, such as whose project's files it lists. The definition says under the auth what may stand there, as it does for a part of a host's name: `files: {where: {project: "[a-z]{3}-[0-9]{4}"}, sigv4: {…, key_id: "{company.key_id}@{request.project}"}}`. The request brings the words: `"as": "files", "where": {"project": "abc-0001"}`. It is refused with one missing, one too many, or one that the definition does not allow. They are no secrets, and an administrator reads them beside a planned request. No request that the definition writes itself goes out as such an auth, and neither does a tool server's.
 - With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-X509` where there is a `certificate`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
 
 **A question that only looks may send only what reads.** `GET` and `HEAD` do. For any other request that changes nothing, such as a search by `POST`, the definition says so:
