@@ -305,7 +305,7 @@ It works as AdMob does: Google Cloud first, one person who signs in for the comp
 - **Files**: a build has up to 64 MiB, and a picture 15. A larger bundle goes up with Google's own tools, and the agent releases it.
 - **Reports** are in a bucket of Google's that you name on the form, and `crewlet-reader` reads it. Sales and earnings are of the whole developer account, so they take Administer and all of your apps. One of more than 8 MiB is refused with its size.
 - **Two methods aren't offered**, `generatedapks.download` and `systemapks.variants.download`, since a tool can't hand over a file.
-- **Two things nobody knows until it is tried with a real account**: how Google says that an edit has ended, and whether a commit also sends what a person has saved in Play Console and not sent for review yet.
+- **Three things nobody knows until it is tried with a real account**: how Google says that an edit has ended, whether a commit also sends what a person has saved in Play Console and not sent for review yet, and whether Google takes a new user with no permission at all for the moment before its first app is added.
 
 ### Search Console
 
