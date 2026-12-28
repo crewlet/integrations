@@ -443,8 +443,8 @@ func TestWhatWasMissed(t *testing.T) {
 	asks(t, p, missed+adas+`}`).ends(`{"answer":{"tries":[{"delivery":"e-1","id":"t-1","at":"2026-12-25T03:04:05Z","status":0},` +
 		`{"delivery":"e-1","id":"t-2","hook":"h-1","at":"2026-12-25T03:04:05Z","status":503,"again":true}]}}`)
 	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{}}`)
-	sent.Status = new(0)
-	asks(t, p, resend+adas+`,"hook":"h-1"}`).ends(`{"answer":{"status":0}}`)
+	sent.Status, sent.Keep = new(0), map[string]string{"switched_on": "2026-12-25T03:04:05Z"}
+	asks(t, p, resend+adas+`,"hook":"h-1"}`).ends(`{"answer":{"status":0,"keep":{"switched_on":"2026-12-25T03:04:05Z"}}}`)
 	if want := []string{
 		"the company at https://crewlet.example.com/webhooks/tracker-eu since 2026-12-24",
 		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada since 2026-12-24",
@@ -455,9 +455,9 @@ func TestWhatWasMissed(t *testing.T) {
 	}
 
 	err = &module.Refused{Said: "The key may not read this."}
-	sent, tries = module.ResendAnswer{}, nil
+	sent.Status, tries = nil, nil
 	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[],"refused":{"said":"The key may not read this."}}}`)
-	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{"refused":{"said":"The key may not read this."}}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{"keep":{"switched_on":"2026-12-25T03:04:05Z"},"refused":{"said":"The key may not read this."}}}`)
 	asks(t, module.Program{}, missed+theCompanys+`}`).ends(`{"failed":"the program has no answer to \"missed\""}`)
 }
 

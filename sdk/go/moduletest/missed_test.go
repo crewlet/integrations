@@ -161,6 +161,37 @@ func TestWhatNobodyTookIsSentAgain(t *testing.T) {
 	}
 }
 
+// WHAT CHANGED AS AN EVENT WAS SENT AGAIN IS TOLD THE NEXT TIME, also where the board refused
+// the event after that: of the company's webhook to every question, and of an agent's to
+// those that are about the agent.
+func TestWhatSendingAgainChangedIsTold(t *testing.T) {
+	const today = "2026-12-27T05:00:00Z"
+	var (
+		refuses error
+		told    []string
+	)
+	p := boards(func(_ context.Context, _ *module.Run, q module.MissedQuestion) ([]module.Try, error) {
+		if told = []string{q.Company.Text("switched_on")}; q.Agent != nil {
+			told = append(told, q.Agent.Settings.Text("switched_on"))
+		}
+		return nil, nil
+	}, func(context.Context, *module.Run, module.ResendQuestion) (module.ResendAnswer, error) {
+		return module.ResendAnswer{Keep: map[string]string{"switched_on": today}}, refuses
+	})
+	for agent, want := range map[string][]string{"": {today, ""}, "ada": {"", today}} {
+		for _, refuses = range []error{nil, &module.Refused{Said: "The event is gone."}} {
+			engine, _ := boarded(t, p, nobody)
+			sent, err := engine.Resend(agent, module.Try{ID: "1"})
+			if sent.Keep["switched_on"] != today || (err == nil) != (refuses == nil) {
+				t.Errorf("%q: it is answered %+v, %v", agent, sent, err)
+			}
+			if _, err = engine.Missed("ada", time.Now()); err != nil || !slices.Equal(told, want) {
+				t.Errorf("%q: the next question is told %q, %v, want %q", agent, told, err, want)
+			}
+		}
+	}
+}
+
 // A LOG THAT LEAVES SOMETHING OUT IS A FAULT, as it is for the engine: a try that says
 // nothing of its end would be sent again although it was taken.
 func TestALogThatTheEngineDoesNotTake(t *testing.T) {
@@ -168,6 +199,7 @@ func TestALogThatTheEngineDoesNotTake(t *testing.T) {
 		untaken = "the engine does not take the answer: "
 		at      = `"at":"2026-12-24T07:00:00Z"`
 	)
+	since := time.Date(2026, 12, 24, 7, 0, 0, 0, time.UTC)
 	long := strings.Repeat("x", 257)
 	tries := func(one string) string { return `{"tries":[{` + one + `}]}` }
 	for name, c := range map[string]struct{ missed, resend, says string }{
@@ -180,10 +212,15 @@ func TestALogThatTheEngineDoesNotTake(t *testing.T) {
 		"no end":               {missed: tries(`"delivery":"e-1","id":"1",` + at), says: untaken + "it has a try that does not say what it was answered"},
 		"an end that is none":  {missed: tries(`"delivery":"e-1","id":"1",` + at + `,"status":-1`), says: untaken + "it has a try that does not say what it was answered"},
 		"another word":         {missed: tries(`"delivery":"e-1","id":"1",` + at + `,"status":0,"event":"card.late"`), says: "the engine does not take the answer"},
-		"too many":             {missed: `{"tries":[` + strings.TrimSuffix(strings.Repeat(`{"delivery":"e-1","id":"1",`+at+`,"status":0},`, 10_001), ",") + `]}`, says: untaken + "it has 10001 tries, and the most is 10000"},
+		"too many":             {missed: `{"tries":[` + strings.TrimSuffix(strings.Repeat(`{"delivery":"e-1","id":"1",`+at+`,"status":0},`, 1001), ",") + `]}`, says: untaken + "it has 1001 tries, and the most is 1000"},
+		"older than asked":     {missed: tries(`"delivery":"e-1","id":"1","at":"2026-12-24T06:59:59Z","status":0`), says: "the engine asked for what there was since 2026-12-24T07:00:00Z, and this try is older"},
+		"in another zone":      {missed: tries(`"delivery":"e-1","id":"1","at":"` + time.Now().Add(time.Hour).Format(time.RFC3339) + `","status":0`), says: "this try is yet to be made by its time"},
 		"a refusal":            {missed: `{"refused":{"said":"The key may not read this."}}`, says: "The key may not read this."},
 		"sent, and refused":    {resend: `{"refused":{"said":"It is gone."}}`, says: "It is gone."},
-		"sent, with an answer": {resend: `{"status":99}`, says: untaken + "its status is 99"},
+		"sent, with an answer": {resend: `{"status":99,"keep":{"switched_on":"today"}}`, says: untaken + "its status is 99"},
+		"a no without a word":  {resend: `{"refused":{"said":""},"keep":{"switched_on":"today"}}`, says: untaken + "it refuses without a word about why"},
+		"the company's kept":   {resend: `{"keep":{"hook_secret":"today"}}`, says: `the engine keeps no "hook_secret" for the program`},
+		"a secret kept":        {resend: `{"keep":{"token":"today"}}`, says: `"token" is a secret, which the request that brings it has kept`},
 		"sent":                 {resend: `{}`},
 		"sent, and no answer":  {resend: `{"status":0}`},
 	} {
@@ -191,12 +228,12 @@ func TestALogThatTheEngineDoesNotTake(t *testing.T) {
 		if says == "" {
 			says = c.resend
 		}
-		engine, _ := boarded(t, script(`{"answer":`+says+`}`), nobody)
-		_, err := engine.Missed("", time.Now())
+		engine, ada := boarded(t, script(`{"answer":`+says+`}`), nobody)
+		_, err := engine.Missed("", since)
 		if c.missed == "" {
 			var sent module.ResendAnswer
-			if sent, err = engine.Resend("ada", module.Try{ID: "1"}); (sent.Status != nil) != strings.Contains(says, `"status":0`) {
-				t.Errorf("%s: it was answered %v", name, sent.Status)
+			if sent, err = engine.Resend("ada", module.Try{ID: "1"}); (sent.Status != nil) != strings.Contains(says, `"status":0`) || len(ada.Given) != 2 {
+				t.Errorf("%s: it was answered %v, and ada has %v", name, sent.Status, ada.Given)
 			}
 		}
 		if (err == nil) != (c.says == "") || err != nil && !strings.HasPrefix(err.Error(), c.says) {
@@ -285,7 +322,8 @@ func TestTheCompanysWebhookBesideTheAgents(t *testing.T) {
 	}
 }
 
-// A LOG WITHOUT ITS TWO HANDLERS would fail only once something was missed.
+// A LOG WITHOUT ITS TWO HANDLERS would fail only once something was missed. What a person
+// does at the vendor, for either address, asks nothing of the program.
 func TestADefinitionWithALogAndItsProgram(t *testing.T) {
 	full := boards(
 		func(context.Context, *module.Run, module.MissedQuestion) ([]module.Try, error) {
@@ -296,15 +334,17 @@ func TestADefinitionWithALogAndItsProgram(t *testing.T) {
 		})
 	looks, sends := full, full
 	looks.Resend, sends.Missed = nil, nil
-	for want, c := range map[string]struct {
+	for _, c := range []struct {
 		program  module.Program
 		old, now string // what is another way in the definition
+		want     string
 	}{
-		"": {program: full},
-		"webhook.missed is by: program, and the program has no Resend": {program: looks},
-		"webhook.missed is by: program, and the program has no Missed": {program: sends},
-		"the program has Missed, and webhook.missed is not by: program\n" +
-			"the program has Resend, and webhook.missed is not by: program": {program: full, old: "  missed: {by: program, horizon: 72h, pace: 2s}\n"},
+		{program: full},
+		{program: full, old: "  proof:\n", now: "  steps: {agent: [Open the app., Paste the address.]}\n  proof:\n"},
+		{program: looks, want: "webhook.missed is by: program, and the program has no Resend"},
+		{program: sends, want: "webhook.missed is by: program, and the program has no Missed"},
+		{program: full, old: "  missed: {by: program, horizon: 72h, pace: 2s}\n", want: "the program has Missed, and webhook.missed is not by: program\n" +
+			"the program has Resend, and webhook.missed is not by: program"},
 	} {
 		at := definedFrom(t, board, c.old, c.now)
 		failed := make(chan string, 1)
@@ -312,8 +352,8 @@ func TestADefinitionWithALogAndItsProgram(t *testing.T) {
 			defer close(failed)
 			moduletest.New(&fatal{TB: t, said: failed}, at, c.program, nil)
 		}()
-		if said := strings.TrimPrefix(<-failed, at+": "); said != want {
-			t.Errorf("it says\n%s\nwant\n%s", said, want)
+		if said := strings.TrimPrefix(<-failed, at+": "); said != c.want {
+			t.Errorf("it says\n%s\nwant\n%s", said, c.want)
 		}
 	}
 }

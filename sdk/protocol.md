@@ -341,13 +341,13 @@ The answer has each try since then, in any order:
 
 | Key | What it holds |
 |---|---|
-| `tries` | 10,000 at the most, and an empty list where there are none. Where there are more, leave out the events that were taken in the end, each with all its tries, and after those the oldest |
+| `tries` | 1,000 at the most, and an empty list where there are none, also where no webhook leads to the address. Where there are more, leave out the events that were taken in the end, each with all its tries, and after those the oldest |
 | `delivery` | The event's id, as the definition's `webhook.id` reads it when it arrives. It has to be the vendor's own for the event, the same in every try and at every address, since the engine wakes an agent once for an id |
 | `id` | What the vendor sends it again by: the try's own id, or for some vendors the event's |
 | `hook` | The webhook that sent it, by the vendor's id for that, where several lead to the address |
 | `at` | When that was |
 | `status` | What the engine answered, and `0` where it did not |
-| `again` | `true` where somebody asked for this try, and it is not the vendor's own |
+| `again` | `true` where somebody asked for this try, and it is not the vendor's own. With a vendor that does not tell the two apart, it is `true` for every try but the event's oldest here |
 
 `delivery`, `id`, `at` and `status` have to be there.
 
@@ -363,13 +363,18 @@ Have the vendor send an event once more.
 `id` and `hook` are those of the event's last try, and the other keys are as in [`missed`](#missed).
 
 ```json
-{"status": 200}
+{"status": 200, "keep": {"switched_on": "2026-12-27T05:00:00Z"}}
 ```
 
-`status` is what the engine answered to the event, `0` where it did not, from a vendor that waits for that and says it. With one that sends it later, the answer is `{}`.
+| Key | What it holds |
+|---|---|
+| `status` | What the engine answered to the event, and `0` where it did not, from a vendor that waits for that and says it. It is left out with one that sends it later |
+| `keep` | The ids and names that this changed, by the definition's name for each: the company's for its address, and the agent's for that agent's. They are kept beside `refused` too, but nothing is of a program that fails. Name none that did not change, since the engine may ask for the [`webhook`](#webhook) at the same time |
+
+Both can be left out, and then the answer is `{}`.
 
 - **A webhook that fails again is let be**, and the engine goes on with the others. Many vendors switch one off that fails too often.
-- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, so say that there with `deliveries_missed`.
+- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question find `deliveries_missed` for some days after. It asks about the company's address alone, so what an agent's own never got can't be told.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
 ### `options`

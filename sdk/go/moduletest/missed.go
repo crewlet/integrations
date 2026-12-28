@@ -3,6 +3,7 @@ package moduletest
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -10,7 +11,7 @@ import (
 )
 
 // maxTries is how many tries the engine reads in one answer.
-const maxTries = 10_000
+const maxTries = 1000
 
 // Missed has the program say what the vendor tried to deliver since then: to the agent's own
 // address, or with no agent named to the company's. The engine asks it as a node begins to
@@ -50,6 +51,10 @@ func (e *Engine) Missed(agent string, since time.Time) ([]module.Try, error) {
 			return nil, untaken("it has a try that does not say when it was: %+v", t.Try)
 		case t.Status == nil || !isStatus(*t.Status):
 			return nil, untaken("it has a try that does not say what it was answered, which is a status, or 0 for no answer: %+v", t.Try)
+		case t.At.Before(since):
+			return nil, fmt.Errorf("the engine asked for what there was since %s, and this try is older: %+v", since.UTC().Format(time.RFC3339), t.Try)
+		case t.At.After(time.Now()):
+			return nil, fmt.Errorf("this try is yet to be made by its time, which may be read in another zone than it is written in: %+v", t.Try)
 		}
 		t.Try.Status = *t.Status
 		all = append(all, t.Try)
@@ -58,7 +63,10 @@ func (e *Engine) Missed(agent string, since time.Time) ([]module.Try, error) {
 }
 
 // Resend has the program have the vendor send a delivery again by its last try, which is one
-// that [Engine.Missed] gave for the same address.
+// that [Engine.Missed] gave for the same address. What it keeps is then in [Engine.Given], or
+// for an agent's own address in [Agent.Given].
+//
+// With a refusal comes what the answer says beside it.
 func (e *Engine) Resend(agent string, last module.Try) (module.ResendAnswer, error) {
 	e.t.Helper()
 	r, question, err := e.delivers("resend", agent)
@@ -76,13 +84,23 @@ func (e *Engine) Resend(agent string, last module.Try) (module.ResendAnswer, err
 	if err = r.ask(question, &answer); err != nil {
 		return module.ResendAnswer{}, err
 	}
+	of, given := &e.def.Company, e.Given
+	if agent != "" {
+		of, given = &e.def.Agent, e.Agents[agent].Given
+	}
+	if err = of.takesKept(answer.Keep); err != nil {
+		return module.ResendAnswer{}, err
+	}
 	switch {
 	case answer.Refused != nil:
-		return module.ResendAnswer{}, e.refused(answer.Refused)
+		if err = e.refused(answer.Refused); !isRefusal(err) {
+			return module.ResendAnswer{}, err
+		}
 	case answer.Status != nil && !isStatus(*answer.Status):
 		return module.ResendAnswer{}, untaken("its status is %d: it is what was answered, 0 for no answer, or left out", *answer.Status)
 	}
-	return answer.ResendAnswer, nil
+	maps.Copy(given, asValues(answer.Keep)) // of a refusal too: what was switched on for it is on
+	return answer.ResendAnswer, err
 }
 
 // delivers is a run about the deliveries to one address, and what its question has.

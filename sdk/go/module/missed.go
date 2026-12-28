@@ -24,9 +24,10 @@ type DeliveriesQuestion struct {
 // which it took, and has the program ask for each of them ([ResendQuestion]). So this only
 // looks.
 //
-// The answer is each [Try] since then, in any order and 10,000 at the most. Where there are
+// The answer is each [Try] since then, in any order and 1,000 at the most. Where there are
 // more, leave out the deliveries that were taken in the end, each with all its tries, and
-// after those the oldest.
+// after those the oldest. Where no webhook leads to the address, there are none, and that is
+// no refusal.
 type MissedQuestion struct {
 	DeliveriesQuestion
 	Since time.Time `json:"since"`
@@ -50,7 +51,8 @@ type Try struct {
 	Status int       `json:"status"`
 
 	// Again is that somebody asked for it, and it is not the vendor's own. The engine asks
-	// for an event three times at the most.
+	// for an event three times at the most. With a vendor that does not tell the two apart, it
+	// is every try but the event's oldest here.
 	Again bool `json:"again,omitempty"`
 }
 
@@ -58,7 +60,7 @@ type Try struct {
 // [Try].
 //
 // Some vendors send nothing through a webhook that they switched off because it failed.
-// Switch it on first.
+// Switch it on first, and keep when you did ([ResendAnswer].Keep).
 type ResendQuestion struct {
 	DeliveriesQuestion
 	ID   string `json:"id"`
@@ -70,4 +72,15 @@ type ResendAnswer struct {
 	// Status is what the engine answered to it, and 0 where it did not, from a vendor that
 	// waits for that and says it, as new(200). It is nil with one that sends it later.
 	Status *int `json:"status,omitempty"`
+
+	// Keep are the ids and names that this changed, as [CompanyAnswer].Keep: the company's for
+	// its address, and the agent's for that agent's. They are kept beside a [Refused] too, but
+	// not beside another error. Name none that did not change, since the engine may ask for the
+	// webhook at the same time.
+	//
+	// NO LOG HAS WHAT A VENDOR DID NOT SEND through a webhook that was switched off. So keep
+	// when it was switched on, and say for some days that events are lost
+	// ([DeliveriesMissed]) where the engine asks for the webhook ([WebhookQuestion]), which
+	// is that of the company's address.
+	Keep map[string]string `json:"keep,omitempty"`
 }

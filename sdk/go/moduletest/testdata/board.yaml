@@ -17,11 +17,13 @@ company:
     key: {kind: secret, label: Key}
   keeps:
     hook_secret: {label: Webhook secret, secret: true, make: token}
+    switched_on: {label: Webhook switched on, by: program}
 
 agent:
   keeps:
     token: {label: Token, secret: true, by: program}
     app_secret: {label: Webhook secret of its app, secret: true, by: program}
+    switched_on: {label: Webhook switched on, by: program}
   access:
     by: program
 

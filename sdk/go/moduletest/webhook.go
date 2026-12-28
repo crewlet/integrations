@@ -50,7 +50,7 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 	if err := r.ask(question, &answer); err != nil {
 		return module.WebhookAnswer{}, err
 	}
-	if err := errors.Join(e.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
+	if err := errors.Join(e.def.Company.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
 		return module.WebhookAnswer{}, err
 	}
 	if r.keeping {
