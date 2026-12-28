@@ -384,11 +384,11 @@ func (i Identity) given(ctx context.Context, run *module.Run, q module.ChangeQue
 	switch {
 	case len(lacks) > 0:
 		waits := i.Asks(email, m, lacks)
-		waits.For += because(gave.Said)
+		waits.For += gave.because()
 		out.Waits = &waits
 	case len(took.Entries) > 0:
 		waits := i.Users.Undo(email, took.Entries)
-		waits.For += because(took.Said)
+		waits.For += took.because()
 		out.Waits = &waits
 	case len(unsure) > 0:
 		out.Did = i.Asks(email, m, unsure).For +
