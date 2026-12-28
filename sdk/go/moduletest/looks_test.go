@@ -39,6 +39,7 @@ func TestWhatCanBeGiven(t *testing.T) {
 		"it closes something, and does not say why":                                                           levels(module.LevelOffer{Value: "read", Closed: &module.Closed{Fix: "Do it."}}),
 		"it lists 501 entries of the scope, and the most is 500: list the likeliest, and say that it is open": entries(make([]module.ScopeEntry, 501)...),
 		`it offers the entry "a\nb", which is no name`:                                                        entries(module.ScopeEntry{Value: "a\nb"}),
+		"it offers 2001 grants, and the most is 2000":                                                         grants(make([]module.GrantOffer, 2001)...),
 		`it offers the grant "dns" twice`:                                                                     grants(module.GrantOffer{Value: "dns"}, module.GrantOffer{Value: "dns"}),
 		`it says that the level "root" has "dns" already, and there is no such level`:                         grants(module.GrantOffer{Value: "dns", InLevel: "root"}),
 		`it offers "dns" for -1 hours`:                                                                        grants(module.GrantOffer{Value: "dns", AtMostHours: -1}),

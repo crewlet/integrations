@@ -24,6 +24,10 @@ type Program struct {
 	// Company looks at what the company gave, for `company.check`.
 	Company func(ctx context.Context, run *Run, q CompanyQuestion) (CompanyAnswer, error)
 
+	// Draw writes the text that a person runs at the vendor to answer one of the company's
+	// settings, for each `run` in `company.settings`. It sends no request.
+	Draw func(ctx context.Context, run *Run, q DrawQuestion) (DrawAnswer, error)
+
 	// Webhook keeps the webhook that brings the vendor's events, for `webhook.register`.
 	Webhook func(ctx context.Context, run *Run, q WebhookQuestion) (WebhookAnswer, error)
 
@@ -118,6 +122,8 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 	switch do {
 	case "company":
 		return ask(ctx, run, do, question, p.Company)
+	case "draw":
+		return ask(ctx, run, do, question, orRefuses(p.Draw))
 	case "webhook":
 		return ask(ctx, run, do, question, p.Webhook)
 	case "accounts":

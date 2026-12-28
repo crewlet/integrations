@@ -82,6 +82,7 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 	type shapes struct{ question, answer any }
 	of := map[string]shapes{
 		"company":  {module.CompanyQuestion{}, module.CompanyAnswer{}},
+		"draw":     {module.DrawQuestion{}, module.DrawAnswer{}},
 		"webhook":  {module.WebhookQuestion{}, module.WebhookAnswer{}},
 		"options":  {module.Question{}, module.OptionsAnswer{}},
 		"accounts": {module.AccountsQuestion{}, module.AccountsAnswer{}},

@@ -98,6 +98,8 @@ func (d *definition) fits(p module.Program) error {
 		}
 	}
 	one(d.Company.Check.By == byProgram, p.Company != nil, "company.check", "Company")
+	one(slices.ContainsFunc(slices.Collect(maps.Values(d.Company.Settings)), func(s setting) bool { return s.Run != nil }),
+		p.Draw != nil, "a run in company.settings", "Draw")
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
 	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
 	one(d.offers(), p.Options != nil, "what agent.access has to choose from", "Options")
@@ -311,6 +313,7 @@ type run struct {
 	own     bool     // whether one that does has to be signed with the agent's own
 	keeping bool     // whether what a request brings is kept
 	told    string   // the place of the one secret that a body may have, if any
+	from    []string // what alone is told of the company, and then no request may go out
 	within  time.Duration
 	memory  *memory
 	brought []string // the secrets that requests have brought
@@ -323,13 +326,20 @@ type run struct {
 // ask has the program answer the question, and reads what it says into answer.
 func (r *run) ask(question map[string]any, answer any) error {
 	r.t.Helper()
-	if err := errors.Join(r.def.Company.wrong(r.Given), r.def.Company.unanswered(r.Given)); err != nil {
+	var unanswered error
+	if r.from == nil { // else somebody is still at it
+		unanswered = r.def.Company.unanswered(r.Given)
+	}
+	if err := errors.Join(r.def.Company.wrong(r.Given), unanswered); err != nil {
 		return fmt.Errorf("the engine asks nothing yet: %w", err)
 	}
 	r.def.Company.makes(r.Given)
 	company, err := r.def.Company.told(r.Given)
 	if err != nil {
 		return err
+	}
+	if r.from != nil {
+		only(company, r.from)
 	}
 	now := time.Now().UTC()
 	maps.Copy(question, map[string]any{

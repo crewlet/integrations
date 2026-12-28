@@ -54,6 +54,9 @@ func (a *auth) ofAgent() bool {
 	}
 	if s := a.SigV4; s != nil {
 		all = append(all, s.Region, s.KeyID, s.Secret, s.Token)
+		if c := s.Certificate; c != nil {
+			all = append(all, c.By, c.Name)
+		}
 	}
 	return slices.ContainsFunc(slices.Concat(all...), func(p part) bool { return strings.HasPrefix(p.place, "agent.") })
 }
@@ -102,6 +105,13 @@ func (t *turn) signs(o *outgoing, a *auth, as string) error {
 			made[place], err = a.JWT.sign(o, from, now)
 		case place == "hmac" && a.HMAC != nil:
 			made[place], err = a.HMAC.sign(o, from)
+		case strings.HasPrefix(place, "host."):
+			name := strings.TrimPrefix(place, "host.")
+			chosen, _ := t.def.chosen(o.url, t.place)
+			if chosen[name] == "" {
+				return nil, refuse("%q signs for the %s in a host's name, and %s has none", as, name, o.url.Host)
+			}
+			return chosen[name], nil
 		default:
 			v, no := t.place(place)
 			if s, isText := v.(string); isText && t.def.secret(place) {

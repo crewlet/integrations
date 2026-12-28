@@ -141,7 +141,7 @@ func (r *run) makes(ctx context.Context, w planWrite, told *Told) {
 		value, there := out.Headers[strings.ToLower(name)]
 		return value, there
 	}
-	answer := message{body: decoded(out.body), header: header}
+	answer := message{body: answered(out.body), header: header}
 	switch {
 	case isRefusal: // by the engine: what signs it, for one, was there for the plan and is no longer
 		told.Why = string(no)
