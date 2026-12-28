@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,26 +55,38 @@ type Engine struct {
 	vendor  http.Handler
 	memory  memory
 
+	// products play the connections to the module's products, by their names, and base the
+	// one that a product's rests on.
+	products map[string]*Engine
+	base     *Engine
+
 	mu sync.Mutex // held in a run, where Given, Agents or the memory is used
 }
 
 // New plays the engine for the program of the definition in file, a module.yaml. The
-// vendor answers its requests.
+// vendor answers its requests. The files of the module's products stand in the folder
+// products beside it.
 func New(t testing.TB, file string, program Program, vendor http.Handler) *Engine {
 	t.Helper()
-	text, err := os.ReadFile(file)
+	def, err := readModule(file)
 	if err != nil {
-		t.Fatal(err)
-	}
-	def, err := readDefinition(text)
-	if err != nil {
-		t.Fatalf("%s: %v", file, err)
+		t.Fatalf("%v", err)
 	}
 	if p, is := program.(module.Program); is {
 		if err := def.fits(p); err != nil {
 			t.Fatalf("%s: %v", file, err)
 		}
 	}
+	e := newEngine(t, def, program, vendor)
+	e.products = map[string]*Engine{}
+	for name, of := range def.products {
+		e.products[name] = newEngine(t, of, program, vendor)
+		e.products[name].base = e
+	}
+	return e
+}
+
+func newEngine(t testing.TB, def *definition, program Program, vendor http.Handler) *Engine {
 	const at = "https://crewlet.example.com"
 	return &Engine{
 		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor,
@@ -83,8 +94,30 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 	}
 }
 
+// Product plays the engine for the company's connection to one of the module's products,
+// by its name in the definition. It is an engine like this one, with answers, agents and
+// limits of its own, and asks the same program. This one is its base, whose [Engine.Given]
+// is what `{base.…}` stands for there.
+func (e *Engine) Product(name string) *Engine {
+	e.t.Helper()
+	of := e.products[name]
+	if of == nil {
+		e.t.Fatalf("the definition of %s has no product %q", e.def.Name, name)
+	}
+	return of
+}
+
+// companys is what the company gave for one of the definition's halves that are its own:
+// at this connection, or at the one that a product's rests on.
+func (e *Engine) companys(of *party) module.Values {
+	if e.base != nil && of == &e.base.def.Company {
+		return e.base.Given
+	}
+	return e.Given
+}
+
 // fits is whether a program has a handler for each thing that the definition says it
-// does, and for nothing else.
+// does, and for nothing else, and so has the program of each of its products.
 func (d *definition) fits(p module.Program) error {
 	var all []error
 	one := func(asked, has bool, where, handler string) {
@@ -153,6 +186,16 @@ func (d *definition) fits(p module.Program) error {
 			all = append(all, fmt.Errorf("jobs.code_host says files: true, and the program has no Code.%s", c.name))
 		case !said && c.has:
 			all = append(all, fmt.Errorf("the program has Code.%s, and jobs.code_host does not say files: true", c.name))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.products)) {
+		if err := d.products[name].fits(p.Products[name]); err != nil {
+			all = append(all, fmt.Errorf("products/%s.yaml and the program's Products[%q]: %w", name, name, err))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Products)) {
+		if d.products[name] == nil {
+			all = append(all, fmt.Errorf("the program has Products[%q], and %s has no such product", name, d.Name))
 		}
 	}
 	return errors.Join(all...)
@@ -328,24 +371,29 @@ type run struct {
 // ask has the program answer the question, and reads what it says into answer.
 func (r *run) ask(question map[string]any, answer any) error {
 	r.t.Helper()
-	if err := errors.Join(r.def.Company.wrong(r.Given), r.def.Company.unanswered(r.Given)); err != nil {
+	company, err := r.gave()
+	if err != nil {
 		return fmt.Errorf("the engine asks nothing yet: %w", err)
 	}
-	r.def.Company.makes(r.Given)
-	company, err := r.def.Company.told(r.Given)
-	if err != nil {
-		return err
+	name, with := r.def.Name, fmt.Sprint(r.Given)
+	if r.base != nil {
+		var base module.Values
+		if base, err = r.base.gave(); err != nil {
+			return fmt.Errorf("the engine asks nothing yet, as the connection to %s is not set up: %w", r.base.def.Name, err)
+		}
+		question["product"], question["base"] = name, base
+		name, with = r.base.def.Name, with+fmt.Sprint(r.base.Given)
 	}
 	now := time.Now().UTC()
 	maps.Copy(question, map[string]any{
-		"do": r.do, "now": now, "until": now.Add(r.within), "module": map[string]string{"name": r.def.Name, "version": r.def.Version},
+		"do": r.do, "now": now, "until": now.Add(r.within), "module": map[string]string{"name": name, "version": r.def.Version},
 		"connection": r.def.Name, "company": company,
 	})
 	text, err := jsonv2.Marshal(question)
 	if err != nil {
 		return err
 	}
-	if with := fmt.Sprint(r.Given); r.memory.with != with {
+	if r.memory.with != with {
 		*r.memory = memory{with: with} // what was learnt with other answers is forgotten
 	}
 
@@ -373,6 +421,16 @@ func (r *run) ask(question map[string]any, answer any) error {
 		return fmt.Errorf("the engine does not take the answer: %w", plain(err))
 	}
 	return nil
+}
+
+// gave is what the company gave at a connection, as a question says it, and why the
+// connection can't be used yet.
+func (e *Engine) gave() (module.Values, error) {
+	if err := errors.Join(e.def.Company.wrong(e.Given), e.def.Company.unanswered(e.Given)); err != nil {
+		return nil, err
+	}
+	e.def.Company.makes(e.Given)
+	return e.def.Company.told(e.Given)
 }
 
 // counts holds a run to how much it may ask for: nothing else ends a program that asks

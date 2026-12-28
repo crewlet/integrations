@@ -1,6 +1,7 @@
 package moduletest
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -107,8 +108,26 @@ func (e *Engine) member(handle string) (module.Member, error) {
 	}
 	return module.Member{
 		Agent: about, On: !a.Off, Access: wants, Account: a.Account, Credential: a.Credential, Applied: a.Applied, Tried: a.Tried,
+		Beside: e.beside(handle),
 	}, nil
 }
+
+// beside is where else among the module's products an agent is: on there, or with an
+// account on record, or a create that nobody knows the end of.
+func (e *Engine) beside(handle string) (all []module.Beside) {
+	base := cmp.Or(e.base, e)
+	family := map[string]*Engine{base.def.Name: base}
+	maps.Copy(family, base.products)
+	for _, name := range slices.Sorted(maps.Keys(family)) {
+		if a := family[name].Agents[handle]; family[name] != e && a != nil && a.isThere() {
+			all = append(all, module.Beside{Name: name, On: !a.Off})
+		}
+	}
+	return all
+}
+
+// isThere is whether the engine has anything to do with an agent at a connection.
+func (a *Agent) isThere() bool { return !a.Off || a.Account != nil || !a.Tried.IsZero() }
 
 // wants is what the company wants an agent to have.
 func (e *Engine) wants(a *Agent) module.Access {
@@ -129,7 +148,7 @@ func (e *Engine) Accounts() (map[string]module.Account, error) {
 	e.t.Helper()
 	var about []string
 	for handle, a := range e.Agents {
-		asked := !a.Off || a.Account != nil || !a.Tried.IsZero()
+		asked := a.isThere()
 		if e.def.Agent.Access.By != byProgram { // a person makes the account, and gives its credential
 			asked = !a.Off && e.def.Agent.unanswered(a.Given) == nil
 		}

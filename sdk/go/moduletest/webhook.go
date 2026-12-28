@@ -34,9 +34,9 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, within: time.Minute, memory: &e.memory}
 	question := map[string]any{"want": want, "address": address, "test": test}
 	place := e.def.Webhook.Proof.Secret.at("company")
-	if of, name := e.def.half(place); kept && of != nil && of.Keeps[name].Make != "" {
-		e.def.Company.makes(e.Given)
-		if secret := e.Given.Text(name); secret != "" {
+	if of, name := e.def.half(place); kept && of != nil && of != &e.def.Agent && of.Keeps[name].Make != "" {
+		of.makes(e.companys(of))
+		if secret := e.companys(of).Text(name); secret != "" {
 			question["fingerprint"] = fingerprint(secret)
 		}
 		if r.keeping {

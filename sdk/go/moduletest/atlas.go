@@ -128,7 +128,11 @@ func (e *Engine) ownAccount(kind string, key *string) {
 	}
 	*key = e.def.vendor()
 	name, _, _ := e.def.Atlas.Account.text(func(place string) (any, error) {
-		return e.def.Company.value(strings.TrimPrefix(place, "company."), e.Given)
+		of, name := e.def.half(place)
+		if of == nil {
+			return nil, missing(place)
+		}
+		return of.value(name, e.companys(of))
 	})
 	name = strings.ToLower(strings.TrimSpace(name))
 	if !account().fits(name) {
