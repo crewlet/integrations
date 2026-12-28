@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/gitlab
+versions:
+  0.1.0:
+    published: 2026-12-28
+    digest: "sha256:346ba4b2aa439e1cf3a806298afdd587542156d17e13af56653367a4403a980a"
