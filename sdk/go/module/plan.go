@@ -25,7 +25,8 @@ type PlanQuestion struct {
 	Tool string `json:"tool"`
 
 	// Args are what the agent gave, as in [ToolQuestion.Args], with a [File] for each
-	// argument of `kind: file`. The reason that it gives the administrator is not among them.
+	// argument of `kind: file`, and a list of them for one of `kind: files`. The reason that it
+	// gives the administrator is not among them.
 	Args json.RawMessage `json:"args"`
 
 	Agent Caller `json:"agent"`

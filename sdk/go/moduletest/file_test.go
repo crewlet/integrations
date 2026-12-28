@@ -100,7 +100,7 @@ func TestACallThatSendsAFile(t *testing.T) {
 func TestWhereNoFileStands(t *testing.T) {
 	const (
 		untaken = "the engine does not take the plan: writes[0]: "
-		noFile  = " is no file of this call, and a body names one by its argument, such as args.picture"
+		noFile  = " is no file of this call, and a body names one by its argument, such as args.picture, or by its place in a list, such as args.shots[0]"
 		most    = "the files in one request come to 64 MiB at the most, and these to more"
 	)
 	large := func(n int) moduletest.File {
@@ -137,6 +137,48 @@ func TestWhereNoFileStands(t *testing.T) {
 				t.Errorf("it says\n  %v\nwant\n  %s", err, c.want)
 			}
 		})
+	}
+}
+
+// SEVERAL FILES ARE A LIST, which the program hears in the agent's order. A write names each by
+// its place there, and one that is not there is a fault of the program's.
+func TestACallThatSendsSeveralFiles(t *testing.T) {
+	picture := func(name string) moduletest.File {
+		return moduletest.File{Name: name, Type: "image/png", Bytes: []byte("the picture " + name)}
+	}
+	args := map[string]any{"app": "a-1", "picture": mug, "shots": []moduletest.File{picture("b"), picture("a"), picture("c")}}
+	const noFile = " is no file of this call, and a body names one by its argument, such as args.picture, or by its place in a list, such as args.shots[0]"
+	for place, want := range map[string]string{
+		"args.shots[0]": "the picture b", "args.shots[1]": "the picture a", "args.shots[2]": "the picture c", "args.picture": string(mug.Bytes),
+		"args.shots[3]": "", "args.shots[-1]": "", "args.shots[01]": "", "args.shots": "", "args.shots.0": "", "shots[0]": "", "args.picture[0]": "",
+	} {
+		var heard []string
+		program := plans(func(ctx context.Context, run *module.Run, q module.PlanQuestion) (module.PlanAnswer, error) {
+			var args struct{ Shots []module.File }
+			if err := json.Unmarshal(q.Args, &args); err != nil {
+				return module.PlanAnswer{}, err
+			}
+			heard = nil
+			for _, f := range args.Shots {
+				heard = append(heard, fmt.Sprint(f.Name, " ", f.Size, " ", f.Type, " ", len(f.SHA256)))
+			}
+			return shows(uploads(module.FileBytes(place)))(ctx, run, q)
+		})
+		var got string
+		engine := opens(t, program, func(_ http.ResponseWriter, r *http.Request) { body, _ := io.ReadAll(r.Body); got = string(body) })
+		told, err := engine.Allow("ada", "illustrate", args)
+		if want == "" {
+			if fault := fmt.Sprintf("the engine does not take the plan: writes[0]: %q%s", place, noFile); err == nil || err.Error() != fault {
+				t.Errorf("a write that names %s says\n  %v\nwant\n  %s", place, err, fault)
+			}
+			continue
+		}
+		if err != nil || len(told) != 1 || told[0].Outcome != moduletest.Made || got != want {
+			t.Errorf("by %s the vendor has %q, want %q: %+v, %v", place, got, want, told, err)
+		}
+		if order := []string{"b 13 image/png 64", "a 13 image/png 64", "c 13 image/png 64"}; !slices.Equal(heard, order) {
+			t.Errorf("the program hears %q, want %q", heard, order)
+		}
 	}
 }
 
@@ -178,6 +220,14 @@ func TestAProgramThatSendsAFile(t *testing.T) {
 func TestHowATestGivesAFile(t *testing.T) {
 	const refused = "the engine does not make this call: "
 	engine := opens(t, plans(shows(uploads(module.FileBytes("args.picture")))), nobody)
+	shots := func(given any) map[string]any { return map[string]any{"app": "a-1", "picture": mug, "shots": given} }
+	several := func(n int) []moduletest.File {
+		out := make([]moduletest.File, n)
+		for i := range out {
+			out[i] = moduletest.File{Name: fmt.Sprint(i, ".png"), Type: "image/png", Bytes: []byte(fmt.Sprint(i))}
+		}
+		return out
+	}
 	for name, c := range map[string]struct {
 		args map[string]any
 		want string
@@ -188,6 +238,19 @@ func TestHowATestGivesAFile(t *testing.T) {
 		"what it is":  {map[string]any{"app": "a-1", "picture": map[string]any{"name": "a"}}, refused + "picture is a file, and a test gives it as a File of this package and not as map[name:a]"},
 		"for a text":  {map[string]any{"app": mug, "picture": mug}, refused + "app is a File, and the definition takes none there"},
 		"for nothing": {map[string]any{"app": "a-1", "picture": mug, "film": mug}, refused + "film is a File, and the definition takes none there"},
+
+		"several":                        {shots(several(2)), ""},
+		"as many as a call has":          {shots(several(19)), ""},
+		"one more":                       {shots(several(20)), refused + "it gives 21 files, and all that a call has are 20 at the most"},
+		"an empty list":                  {shots([]moduletest.File{}), refused + "shots has no file in it, and a list of files has at least one"},
+		"one twice":                      {shots(append(several(2), several(1)...)), refused + "shots has the file 0.png twice, and a list has each file once"},
+		"one for a list":                 {shots(mug), refused + "shots is a list of files, and a test gives it as a []File, even of one"},
+		"names for a list":               {shots([]string{"mug.png"}), refused + "shots is a list of files, and a test gives it as a []File of this package and not as [mug.png]"},
+		"a list for a file":              {map[string]any{"app": "a-1", "picture": several(1)}, refused + "picture is a []File, and the definition takes no list of files there"},
+		"one name with other bytes":      {shots(append(several(1), moduletest.File{Name: "0.png", Type: "image/png"})), ""},
+		"one name of another type":       {shots(append(several(1), moduletest.File{Name: "0.png", Type: "image/gif", Bytes: []byte("0")})), ""},
+		"the same bytes by another name": {shots(append(several(1), moduletest.File{Name: "1.png", Type: "image/png", Bytes: []byte("0")})), ""},
+		"one that another argument has":  {shots([]moduletest.File{mug}), ""},
 	} {
 		if _, err := engine.Plan("ada", "illustrate", c.args); err != nil && err.Error() != c.want || err == nil && c.want != "" {
 			t.Errorf("%s: it says\n  %v\nwant\n  %s", name, err, c.want)

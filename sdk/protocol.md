@@ -87,7 +87,7 @@ A number is free again once the call is over: when its result has been read, and
 | `where` | What it is signed for, by name, where the auth has [`where`](#requests) |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
-| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, the place of a [secret for the vendor](#webhook), or in a write of a plan the place of [a file](#a-file-that-a-call-sends) |
+| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, the place of a [secret for the vendor](#webhook), or in a write of a plan the place of [a file](#files-that-a-call-sends) |
 | `keeps` | What of the answer the engine is to keep |
 
 **The engine signs the request**, and a program is refused what the auth or the engine writes itself: a header, a query parameter or a field of the body that the auth adds, and `Host`, `User-Agent`, `Accept-Encoding`, `Content-Length` and the other headers of the connection. An auth that adds to a body needs one to add to: a form, or a JSON object. An empty body counts as either.
@@ -937,7 +937,7 @@ The company sets two limits for each of its accounts: what one call may add to w
 
 **The amounts may have moved once the call is allowed**, since others work in the account too. Then `daily` may be any other, and `adds` less than what was allowed, but not more. The `currency` has to be the same. The engine holds the new amounts to the limits as they are by then. So of two calls that are allowed, each within the limits, the second is not made where the first has left no room for it.
 
-#### A file that a call sends
+#### Files that a call sends
 
 An agent can give a tool one of the files it shares with the company, such as a screenshot. The argument is then of the `kind: file`, and the tool has `by: program` and `asks`:
 
@@ -978,7 +978,19 @@ tools:
     "headers": {"content-type": "image/png"}, "body": [{"file": "args.picture"}]}]}
 ```
 
-The engine reads the file as it sends the write, and sends it whole and as it is. The files in one write come to 64 MiB at the most, and the 256 KiB are for everything else. An auth that adds to a body signs none with a file in it.
+The engine reads the file as it sends the write, and sends it whole and as it is. The files in one write come to 64 MiB at the most, and the 256 KiB are for everything else. An auth that adds to a body signs none with a file in it. An API that takes a file in several parts and asks for its MD5, as App Store Connect does for screenshots, can't be sent one.
+
+**An argument of the `kind: files` is a list of them**, in the agent's order, with at least one file in it and none twice. In all its arguments together a call has 20 files at the most. The program learns the same of each file:
+
+```json
+{"args": {"product": "p-12",
+          "shots": [{"name": "front.png", "size": 48000, "type": "image/png",
+                     "sha256": "bb918147fe10391b43adeba4bd21b9ef32e5bd6c5076c3517733a05ed6dd0569"},
+                    {"name": "back.png", "size": 51200, "type": "image/png",
+                     "sha256": "f0e4c2f76c58916ec258f246851bea091d14d4247a2fc3e18694461b1816e13b"}]}}
+```
+
+A write names one by its place in the list, counted from 0: `{"file":"args.shots[0]"}` is the first.
 
 **In a form, the file is a piece between two texts. Work the boundary out of all that the form holds**, such as the SHA-256 of its texts and of each file's `sha256`. It then comes out the same each time the call is planned, and nothing in the form can hold it. With one that is known beforehand, whoever made the file, or gave one of the texts, could end their part early and add fields of their own. The `name` is theirs too, so escape it as a form has it.
 

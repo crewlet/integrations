@@ -13,9 +13,9 @@ import (
 )
 
 // File is what a program learns of a file that an agent gives for an argument of
-// `kind: file`: one stands there in [PlanQuestion.Args]. THE PROGRAM NEVER HAS ITS CONTENT. A
-// write of its plan says where that goes ([FileBytes], [Multipart]), and the engine reads the
-// file as it sends the write.
+// `kind: file`: one stands there in [PlanQuestion.Args], and for one of `kind: files` a list of
+// them, in the agent's order. THE PROGRAM NEVER HAS ITS CONTENT. A write of its plan says where
+// that goes ([FileBytes], [Multipart]), and the engine reads the file as it sends the write.
 //
 // Where an administrator allows the call, they allow this content. If the file has another by
 // then, nothing is sent.
@@ -32,10 +32,10 @@ type File struct {
 }
 
 // FileBytes stands in the body of a [PlanWrite]'s Request for the content of a file, by
-// "args." and the argument that an agent gave it for: FileBytes("args.picture"). The engine
-// writes the file there whole and as it is. So it is all of a body or a part of a form
-// ([Multipart]), and never a value in a JSON text. The files of one request come to 64 MiB at
-// the most.
+// "args." and the argument that an agent gave it for: FileBytes("args.picture"). The files of
+// a list are counted from 0: FileBytes("args.shots[0]") is the first. The engine writes the
+// file there whole and as it is. So it is all of a body or a part of a form ([Multipart]), and
+// never a value in a JSON text. The files of one request come to 64 MiB at the most.
 //
 // THIS IS A MARK, as [Secret] is one. A request that the program sends itself can't have it.
 func FileBytes(place string) string { return marked(isFile, place) }

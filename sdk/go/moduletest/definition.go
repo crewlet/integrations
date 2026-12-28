@@ -501,7 +501,8 @@ func (t *tool) amiss(args map[string]any) error {
 		case bool:
 			fits = arg.Kind == "toggle"
 		case []any:
-			fits = arg.Kind == "list" && !slices.ContainsFunc(v, func(one any) bool { _, is := one.(string); return !is })
+			fits = arg.Kind == someFiles ||
+				arg.Kind == "list" && !slices.ContainsFunc(v, func(one any) bool { _, is := one.(string); return !is })
 		case map[string]any:
 			fits = arg.Kind == aFile
 		}
