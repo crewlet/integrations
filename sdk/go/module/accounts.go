@@ -51,6 +51,22 @@ type Member struct {
 	// puts on its own. Without it no account is an agent's by its name alone: anybody can
 	// give one that name.
 	Tried time.Time `json:"tried,omitzero"`
+
+	// Beside is where else among the module's products the agent is, with the same account
+	// of the company's: where it is on, and where it has an account or a create that nobody
+	// knows the end of. Products may share one account of the agent's. The first of them
+	// makes it, and the others look for it by the program's mark. IT IS TURNED OFF ONLY
+	// WHERE THE AGENT IS ON AT NONE OF THESE, and deleted only where there are none.
+	Beside []Beside `json:"beside,omitempty"`
+}
+
+// Beside is another product of the module's that an agent is at, or the module itself.
+type Beside struct {
+	// Name is the product's in the definition's `products`, or the module's own.
+	Name string `json:"name"`
+
+	// On says that the agent is on there.
+	On bool `json:"on"`
 }
 
 // Known is who an agent is at the vendor.

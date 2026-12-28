@@ -10,6 +10,8 @@ What the program of a Crewlet module is built on, by us and by anyone else.
 
 Most of a module is its definition, `module.yaml`, and one that needs nothing else brings no program. A program is for what the definition can't say, such as a tool that takes several requests, each resting on the last. It also plans the calls that an administrator has to allow, and the engine makes them. It sends a person to the app for what only they can do there, and keeps what they come back with. Where the app has the company's code, it says how a pull request stands, and merges it, and it can hand over the files that say what runs where. Where the app keeps the events that nobody took, it has them sent again. The format is being built in [crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722), so all of this can still change.
 
+One module can hold several products of an app, which a company connects one by one. Each has a definition of its own, and one program answers for all of them.
+
 ## In Go
 
 ```sh

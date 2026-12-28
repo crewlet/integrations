@@ -77,6 +77,21 @@
 //		return module.TripBackAnswer{}, token.Err()
 //	}
 //
+// # Several products
+//
+// An app may have products that a company connects one by one, each with settings, agents
+// and tools of its own, and with one account of the company's for all of them. The definition
+// names them under `products`, each has a definition of its own (products/<name>.yaml), and
+// their programs stand in [Program.Products]:
+//
+//	module.Serve(module.Program{
+//		Company:  company,
+//		Products: map[string]module.Program{"tracker_mail": {Accounts: accounts, Change: change}},
+//	})
+//
+// A question about one has what the company gave for that account in [Question.Base]. Where
+// an agent has one account for several of them, [Member.Beside] says where else it is.
+//
 // # The company's code
 //
 // An app that has the company's repositories says so under `jobs.code_host`, and its program
