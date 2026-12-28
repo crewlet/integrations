@@ -35,7 +35,8 @@ company:
   steps:
     - "Save this form. Crewlet turns on the APIs of Google Analytics and makes an account that reads which properties you have."
     - "In [Google Analytics](https://analytics.google.com/analytics/web/), open **Admin > Account access management**, press **+**, then **Add users**, and add **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** as a **Viewer**. Untick **Notify new users by email**. Without it you type the properties yourself."
-    - "Turn agents on, on the **Agents** tab. It shows which account to add to which property, and with which role."
+    - "**Sign in with Google** below as an Administrator, and Crewlet adds agents by itself. Or leave that out: the **Agents** tab then says which account to add to which property, and with which role."
+    - "Turn agents on, on the **Agents** tab."
   settings:
     properties:
       kind: list
@@ -44,6 +45,21 @@ company:
       optional: true
       shape: {pattern: "[0-9]{1,20}", says: "a property's number, such as 123456789"}
   keeps:
+    # Who looks after the users of the company's properties. No call of an agent is signed with it.
+    administrator:
+      label: Sign in with Google
+      secret: true
+      sign_in:
+        hint: "As an **Administrator** in Google Analytics. Crewlet then adds agents to their properties and takes them out by itself. Without it a person does."
+        authorize: https://accounts.google.com/o/oauth2/v2/auth
+        query: {access_type: offline, prompt: consent}
+        token: https://oauth2.googleapis.com/token
+        revoke: https://oauth2.googleapis.com/revoke
+        client: {id: "{base.client_id}", secret: "{base.client_secret}", in: form}
+        scopes: ["https://www.googleapis.com/auth/analytics.manage.users"]
+        optional: true
+        refused: "Google ends the sign-in of an app in **Testing** after seven days. Make the app **Internal**, or publish it."
+        by_hand: "Remove Crewlet from [your Google account](https://myaccount.google.com/connections)."
     reader_id: {by: program}
     reader_token:
       secret: true
@@ -83,12 +99,12 @@ agent:
       create:
         - "Make it a Google service account of its own, or use the one it has for another product of Google"
         - {say: "Let Crewlet sign in as it, for an hour at a time", verb: grant}
-        - {say: "Have a person add it to {scope} for {level}", verb: scope}
+        - {say: "Add it to {scope} for {level}, or have a person do it", verb: scope}
       enable:
         - "Turn its Google account on"
-        - {say: "Have a person add it to {scope} for {level}", verb: scope}
-      level: ["Have a person give it the role for {level} on {scope}, which Google does not show Crewlet"]
-      scope: ["Have a person add it to {scope}"]
+        - {say: "Add it to {scope} for {level}, or have a person do it", verb: scope}
+      level: ["Give it the role for {level} on {scope}, or have a person do it"]
+      scope: ["Add it to {scope}, or have a person do it"]
       disable: ["Turn its Google account off, unless another product of Google needs it"]
       remove: ["Delete its Google account, unless it has it for another product of Google"]
   keeps:
@@ -137,6 +153,7 @@ agent:
 auth:
   provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
   reader: {headers: {Authorization: "Bearer {company.reader_token}"}}
+  administrator: {headers: {Authorization: "Bearer {company.administrator}"}}
   read: {headers: {Authorization: "Bearer {agent.read_token}"}}
   edit: {headers: {Authorization: "Bearer {agent.edit_token}"}}
   users: {headers: {Authorization: "Bearer {agent.users_token}"}}

@@ -27,6 +27,9 @@ const (
 
 	// settles is how long Google takes until what was changed about an account holds everywhere.
 	settles = 3 * time.Minute
+
+	// later is what is said where Google does not know a new account yet.
+	later = "Waited for Google to know the new account. The next sync gives it the rest"
 )
 
 // Mark is what an agent's account says of itself at Google. The setup script stops at one that
@@ -55,6 +58,10 @@ type Identity struct {
 	// Asks is what a person does so that the account with this email has the agent's level at
 	// these entries.
 	Asks func(email string, m module.Member, entries []string) module.Waits
+
+	// Users is what Crewlet does of that itself, and nil where Google has no way to. Reaches
+	// then reads with it which level the agent's role comes to.
+	Users *Users
 }
 
 // serviceAccount is one as Google has it.
@@ -136,7 +143,7 @@ func (i Identity) Accounts(ctx context.Context, run *module.Run, q module.Accoun
 		if err != nil {
 			return module.Account{}, i.reading(err)
 		}
-		out.Access = i.access(m, has)
+		out.Access = i.access(q.Question, m, has)
 		return out, nil
 	}), nil
 }
@@ -157,9 +164,12 @@ func (i Identity) reading(err error) error {
 //
 // Where Google does not show the role, it is the one that a person was last asked for. Then a new
 // level is a change that somebody hears of.
-func (i Identity) access(m module.Member, has map[string]string) module.Access {
+//
+// WITH AN [Users] IT ALSO HAS WHAT WAS TAKEN FROM ITS SCOPE, until Crewlet has taken the account out
+// there. Without one that is a person's to do, and no change would ever end it.
+func (i Identity) access(q module.Question, m module.Member, has map[string]string) module.Access {
 	out := module.Access{Level: m.Level}
-	if hidden(m, has) && m.Applied != nil && m.Applied.Level != "" {
+	if len(hidden(m, has)) > 0 && m.Applied != nil && m.Applied.Level != "" {
 		out.Level = m.Applied.Level
 	}
 	for _, entry := range m.Scope {
@@ -172,12 +182,15 @@ func (i Identity) access(m module.Member, has map[string]string) module.Access {
 			out.Level = level
 		}
 	}
+	if i.users(q) != nil {
+		out.Scope = append(out.Scope, dropped(m, has)...)
+	}
 	return out
 }
 
-// hidden reports whether Google leaves out which role the agent has at one of its entries.
-func hidden(m module.Member, has map[string]string) bool {
-	return slices.ContainsFunc(m.Scope, func(entry string) bool { level, reached := has[entry]; return reached && level == "" })
+// hidden are the entries that the agent reaches and where Google leaves out which role it has.
+func hidden(m module.Member, has map[string]string) []string {
+	return slices.DeleteFunc(slices.Clone(m.Scope), func(entry string) bool { level, reached := has[entry]; return !reached || level != "" })
 }
 
 // missing are the entries at which the agent does not have its level.
@@ -213,14 +226,18 @@ func (i Identity) Change(ctx context.Context, run *module.Run, q module.ChangeQu
 		err := Do(ctx, c, http.MethodPost, at+":enable", map[string]any{}, nil)
 		return module.ChangeAnswer{Settles: settles}, refused(q.Question, err)
 	case "disable 0":
+		out := module.ChangeAnswer{Off: true, Settles: settles}
 		if onAt(beside) {
-			return module.ChangeAnswer{Off: true, Did: "Left its Google account on, which it still needs for " + names(beside, true)}, nil
-		}
-		err := Do(ctx, c, http.MethodPost, at+":disable", map[string]any{}, nil)
-		if Came(err, module.OutcomeGone) {
+			out = module.ChangeAnswer{Off: true, Did: "Left its Google account on, which it still needs for " + names(beside, true)}
+		} else if err := Do(ctx, c, http.MethodPost, at+":disable", map[string]any{}, nil); Came(err, module.OutcomeGone) {
 			return module.ChangeAnswer{Gone: true}, nil
+		} else if err != nil {
+			return module.ChangeAnswer{}, refused(q.Question, err)
 		}
-		return module.ChangeAnswer{Off: true, Settles: settles}, refused(q.Question, err)
+		if users := i.users(q.Question); users != nil {
+			out = users.takenOut(ctx, run, q.Question, m, out)
+		}
+		return out, nil
 	case "remove 0":
 		if len(beside) > 0 {
 			return module.ChangeAnswer{Gone: true, Did: "Left its Google account, which it still has for " + names(beside, false)}, nil
@@ -310,7 +327,7 @@ func (i Identity) issues(ctx context.Context, c *http.Client, q module.Question,
 	done, err := issues(ctx, c, q, at)
 	switch {
 	case Came(err, module.OutcomeGone):
-		return module.ChangeAnswer{Settles: settles, Did: "Waited for Google to know the new account. The next sync gives it the rest"}, nil
+		return module.ChangeAnswer{Settles: settles, Did: later}, nil
 	case err != nil || !done:
 		return module.ChangeAnswer{}, refused(q, err)
 	}
@@ -327,8 +344,8 @@ func (p policy) has(who string) bool {
 	})
 }
 
-// given looks whether a person has given the account all that the agent is to have, and says
-// what is missing. A new account can sign in only once Google knows it everywhere, and nobody
+// given gives the account what the agent is to have, where somebody is signed in for that, and says
+// what is left for a person. A new account can sign in only once Google knows it everywhere, and nobody
 // has given it anything, so a person is asked for all of it meanwhile.
 func (i Identity) given(ctx context.Context, run *module.Run, q module.ChangeQuestion, at string) (module.ChangeAnswer, error) {
 	m := q.Agent
@@ -341,15 +358,41 @@ func (i Identity) given(ctx context.Context, run *module.Run, q module.ChangeQue
 	} else if err != nil {
 		return module.ChangeAnswer{}, i.reading(err)
 	}
-	lacks := missing(m, has)
+	email, lacks := Email(q.Question, m.Agent), missing(m, has)
+	var unsure []string
+	if q.Change == "level" {
+		unsure = hidden(m, has)
+	}
+	var out module.ChangeAnswer
+	var gave, took Left
+	if users := i.users(q.Question); users != nil {
+		if gave, err = users.Gives(ctx, run, q.Question, m, slices.Concat(lacks, unsure)); err == nil {
+			took, err = users.Takes(ctx, run, q.Question, m, dropped(m, has))
+		}
+		if err != nil {
+			return out, Told(err, i.At)
+		}
+		theirs := func(entry string) bool { return !slices.Contains(gave.Entries, entry) }
+		lacks, unsure = slices.DeleteFunc(lacks, theirs), slices.DeleteFunc(unsure, theirs)
+		out.Settles = settles
+		if q.Change == "create" && len(lacks) > 0 && !gave.Barred {
+			// A product knows a new account some two minutes after it is made.
+			out.Did = later
+			return out, nil
+		}
+	}
 	switch {
 	case len(lacks) > 0:
-	case q.Change == "level" && hidden(m, has):
-		return module.ChangeAnswer{Did: i.Asks(Email(q.Question, m.Agent), m, m.Scope).For +
-			", if nobody has yet. Google does not show Crewlet the role, so this can't wait for it"}, nil
-	default:
-		return module.ChangeAnswer{}, nil
+		waits := i.Asks(email, m, lacks)
+		waits.For += because(gave.Said)
+		out.Waits = &waits
+	case len(took.Entries) > 0:
+		waits := i.Users.Undo(email, took.Entries)
+		waits.For += because(took.Said)
+		out.Waits = &waits
+	case len(unsure) > 0:
+		out.Did = i.Asks(email, m, unsure).For +
+			", if nobody has yet. Google does not show Crewlet the role, so this can't wait for it"
 	}
-	waits := i.Asks(Email(q.Question, m.Agent), m, lacks)
-	return module.ChangeAnswer{Waits: &waits}, nil
+	return out, nil
 }
