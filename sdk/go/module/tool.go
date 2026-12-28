@@ -44,6 +44,9 @@ type Caller struct {
 type As string
 
 const (
-	AsOwn     As = "own"     // an account of its own, which is there and can sign in
-	AsCompany As = "company" // the company, whose account it works with
+	// AsOwn is an account of its own, which is there and can sign in.
+	AsOwn As = "own"
+
+	// AsCompany is the company, whose account it works with.
+	AsCompany As = "company"
 )
