@@ -121,11 +121,12 @@ program:
   protocol: 1
   reads:
     - {post: "https://api.example.com/v1/*/search"}
+    - {post: "https://api.example.com/v1/projects/*:getIamPolicy"}
     - {post: https://api.example.com/graphql, when: {json.operationName: [People, Teams]}}
     - {put: https://api.example.com/v1/domains/crewlet-check.invalid, body: "{}"}
 ```
 
-A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
+A `*` is one part of the path, whatever stands there, a verb behind a colon included. `*:getIamPolicy` is any one with that verb alone, as Google's APIs have one at the end of an address. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
@@ -150,6 +151,45 @@ company:
 ```
 
 A person pastes the first one, and the engine goes on from there. One node asks, and seals what came for all of them before any request goes out with it. What a person pastes later begins anew. The setting stands in that one request alone, in its headers, query or body, and never in its address. It is the company's, since an agent's box asks for what it signs in with as often as it likes. A form has no test that would use one up, so saving is what tries it. An answer without the next one is a failure, whatever else it brings, and a clear no is shown at the setting.
+
+**Where a person of the company has to sign in, the definition says where**, and the engine does the rest: it sends them to the vendor, keeps what comes back sealed, renews it and signs with it. This is OAuth 2's authorization code grant with PKCE.
+
+```yaml
+company:
+  settings:
+    client_id: {kind: text, label: Client ID}
+    client_secret: {kind: secret, label: Client secret}
+  keeps:
+    token:
+      label: Sign in to Acme
+      secret: true
+      sign_in:
+        hint: As somebody who may invite members.
+        authorize: https://api.example.com/oauth/authorize
+        query: {access_type: offline}  # what the vendor wants beside OAuth's own
+        token: https://api.example.com/oauth/token
+        revoke: https://api.example.com/oauth/revoke
+        client: {id: "{company.client_id}", secret: "{company.client_secret}", in: header}
+        scopes: [members.read]
+        separator: ","  # left out: a space
+        optional: true  # left out: nothing works before somebody signed in
+        refused: Acme ends every sign-in when its owner leaves.
+        by_hand: "Remove Crewlet under [your apps](https://example.com/apps)."
+agent:
+  access:
+    levels:
+      - {value: read, label: Read}
+      - {value: invite, label: Invite, scopes: [invitations.write]}
+auth:
+  company: {headers: {Authorization: "Bearer {company.token}"}}
+```
+
+- **The program has no part in it.** It reads `true` at `token` where somebody signed in and nothing where nobody did. What it remembers is forgotten once somebody signs in anew, and not when a token is renewed.
+- **Without a sign-in that has to be there the program isn't asked anything.** For an `optional` one, look whether it is there before you send a request that is signed with it: that request is refused otherwise.
+- **A sign-in that the vendor takes no longer** is a `401` that is `refused`, as for a credential that is `issued`. The engine renewed it first where it could, and tells the company itself that somebody has to sign in again.
+- **A level's `scopes`** are asked for beside those of the sign-in once an agent has the level, so each level names all that it needs. Whether they were granted is the engine's to tell. A vendor can still say no to a single request.
+- **`client` is an app that the company registers at the vendor.** The form shows the address that people come back to, so a step needs only to say where the app is made.
+- **A product signs with the module's** as `{base.token}`, and may have a sign-in of its own with the same app: `client: {id: "{base.client_id}", …}`.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
@@ -239,6 +279,8 @@ In `company` and `base`, and in an agent's `settings`, **a secret is `true`**, a
 **A key that the engine makes for the company** (`make: es256` or `make: authority` under `keeps`) is `true` like any secret, and what a vendor is told to trust stands beside it: `key.jwks`, a JSON Web Key Set, with `key.id`, the key's name there, or `authority.certificate`, in PEM.
 
 **Each agent has a `short`** beside its `handle` and its `name`: the front of the handle and a part of its hash, 27 characters at the most, such as `ada-fdee43`. It is what `{agent.short}` stands for in the definition, for a vendor that allows few characters. No two agents share one, so name what you make for an agent by it, and never cut a handle yourself.
+
+**`{agent.scope.first}` stands for the entry of its scope that a person named first**, for what takes a single one, such as a tool's default project. It can stand in a box, a request or a header, but not in a host. Every agent has to name an entry then (`agent.access.scope` with `required: true`), and no group in the scope's pattern can have the name `first`. The kit fills it in where a request has it, and draws no box.
 
 The definition decides what is asked:
 
@@ -372,6 +414,7 @@ company:
 - **It is asked while the person types**, before anything is saved, and again whenever something it is written from changes. So it sends no request, and `company` has only what `from` names. An answer that isn't there yet is left out: say what to do first with `refused`.
 - **Somebody runs it as it is**, with all the rights they have. So it does no harm when it runs twice, and prints what the setting asks for at its end. A text with a private key in it, or with a character that nobody can see, is not taken.
 - **What a person typed is data in it.** Quote each value for the language of the text.
+- **`language` is what the form colours it as**: `sh`, `json`, `yaml` or `sql`, and `text` for one in none of them, such as a public key that somebody pastes.
 
 ### `webhook`
 
@@ -637,7 +680,7 @@ The answer `{}` says that the step is done. It can have more:
 | `off`, `gone` | `true` where the account can't be used any more, and where there is none any more |
 | `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does after a `revoke` all secrets but one [given out once](#a-secret-given-out-once) |
 | `did` | What was done, where the step's sentence does not say it |
-| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
+| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most. Until then an answer of [`accounts`](#accounts) that says otherwise counts as one from before the change, and nobody is told of a change by hand. A `refused` and a `failed` count as they are |
 | `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. Where that is a [trip](#trip), its name stands under `trip` in place of the `url`, and the agent's row has its button. It never stands beside a `refused` |
 
 - **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. One that a [trip](#trip_back) has brought by then counts too, but for a `rotate`. Where a result has `unkept`, delete what was made, and answer `failed`.

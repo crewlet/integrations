@@ -1,0 +1,29 @@
+# A made-up club, which is read as whoever of the company signed in there.
+format: 1
+name: club
+version: 1.0.0
+title: Acme Club
+summary: The members of a club nobody runs.
+category: sales
+hosts: [club.example.com]
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    client_id: {kind: text, label: Client ID}
+    client_secret: {kind: secret, label: Client secret}
+  keeps:
+    token:
+      label: Sign in to the club
+      secret: true
+      sign_in:
+        authorize: https://club.example.com/oauth/authorize
+        token: https://club.example.com/oauth/token
+        client: {id: "{company.client_id}", secret: "{company.client_secret}", in: header}
+        scopes: [members.read]
+  check: {by: program}
+
+auth:
+  company: {headers: {Authorization: "Bearer {company.token}"}}

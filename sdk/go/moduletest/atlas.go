@@ -22,9 +22,24 @@ import (
 
 // atlasPart is one part of what the company has at the vendor.
 type atlasPart struct {
-	By    string
-	Does  texts
-	Holds holdings
+	By, Label, Needs string
+	Does             texts
+	Holds            holdings
+}
+
+// lacks is a key that the engine needs of a part and this one has not, and "" for none.
+func (p *atlasPart) lacks() string {
+	switch {
+	case p == nil || p.By == "":
+		return "by"
+	case p.Label == "":
+		return "label"
+	case p.Needs == "":
+		return "needs"
+	case len(p.Holds) == 0:
+		return "holds"
+	}
+	return ""
 }
 
 // holding is what a part can tell of: a kind of entry, or a relation.
