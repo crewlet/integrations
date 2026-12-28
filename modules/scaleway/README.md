@@ -4,6 +4,8 @@ Each agent has an **IAM application of its own** in your Organization at [Scalew
 
 Crewlet makes each application, policy and key, renews the key before it ends, and deletes all three when you turn the agent off. You make one API key that lets it do so.
 
+**Nobody has tried this version with a real Organization yet.** It is tested against what Scaleway documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 1. In the Scaleway console, open [IAM > Applications](https://console.scaleway.com/iam/applications) and create an application named `crewlet-provisioner`. An application goes on working when the person who made it leaves.
