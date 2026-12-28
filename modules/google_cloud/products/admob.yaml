@@ -1,0 +1,253 @@
+# Google AdMob. A publisher account is what an agent is narrowed to. Google lets no service
+# account in, so a person signs in once for the company, and every agent works as that person.
+# The program holds each call to the agent's own accounts before it goes out.
+title: Google AdMob
+summary: Agents read what your apps earn, and set up ad units and mediation, in the accounts that you give them.
+category: advertising
+hosts:
+  - admob.googleapis.com
+  - accounts.google.com
+  - oauth2.googleapis.com
+  - serviceusage.googleapis.com
+
+program:
+  reads:
+    - {post: "https://admob.googleapis.com/v1/accounts/*/networkReport:generate"}
+    - {post: "https://admob.googleapis.com/v1/accounts/*/mediationReport:generate"}
+    - {post: "https://admob.googleapis.com/v1beta/accounts/*/campaignReport:generate"}
+
+company:
+  steps:
+    - "On Google Cloud's page, give the **Client ID** and the **Client secret** of an OAuth client that you made in the identity project. The page says how."
+    - "Save this form, and Crewlet turns on the AdMob API in the identity project."
+    - "Sign in with Google, as an **Administrator** or a **Manager** of your AdMob account. Agents reach what that person reaches, each only in its own accounts. Once an agent may change something, sign in again and allow that too."
+    - "Turn agents on, on the **Agents** tab."
+  settings:
+    accounts:
+      kind: list
+      label: Publisher accounts
+      hint: "Those that agents may be given, each by its ID: **Settings > Account information** has it. Leave it empty for all that the sign-in reaches."
+      optional: true
+      shape: {pattern: "pub-[0-9]{16}", says: "a publisher ID, such as pub-1234567890123456"}
+  keeps:
+    token:
+      label: Sign in with Google
+      secret: true
+      sign_in:
+        hint: "As an **Administrator** or a **Manager** of your AdMob account."
+        authorize: https://accounts.google.com/o/oauth2/v2/auth
+        query: {access_type: offline, prompt: consent}
+        token: https://oauth2.googleapis.com/token
+        revoke: https://oauth2.googleapis.com/revoke
+        client: {id: "{base.client_id}", secret: "{base.client_secret}", in: form}
+        scopes: ["https://www.googleapis.com/auth/admob.readonly", "https://www.googleapis.com/auth/admob.report"]
+        refused: "Google ends the sign-in of an app in **Testing** after seven days. Make the app **Internal**, or publish it."
+        by_hand: "Remove Crewlet from [your Google account](https://myaccount.google.com/connections)."
+  check: {by: program}
+
+agent:
+  access:
+    levels:
+      - value: read
+        label: Read
+        note: "Reads apps, ad units, mediation and every report."
+      - value: operate
+        label: Operate
+        note: "All Read does, and adds apps and ad units, maps them to other networks, and changes mediation groups and experiments."
+        scopes: ["https://www.googleapis.com/auth/admob.monetization"]
+      - value: administer
+        label: Administer
+        note: "All Operate does, and asks an administrator for what can't be undone: an app's store, a removed mediation line, an experiment's treatment."
+        administers: true
+        scopes: ["https://www.googleapis.com/auth/admob.monetization"]
+    scope:
+      label: Publisher accounts
+      one: publisher account
+      required: true
+      shape: {pattern: "pub-[0-9]{16}", says: "a publisher ID, such as pub-1234567890123456"}
+
+pages:
+  home: {label: AdMob, url: "https://admob.google.com/"}
+
+auth:
+  provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
+  company: {headers: {Authorization: "Bearer {company.token}"}}
+
+answers:
+  says: error.message
+
+tools:
+  operations:
+    about: >-
+      Find a method of the AdMob API: its ID, which tool calls it, whether that asks an administrator, and which role it
+      takes at Google. read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or address, such as adUnits or mediationGroups.", optional: true}
+      kind: {about: The tool that calls it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  accounts:
+    about: List your publisher accounts, each with its currency and the time zone of its reports.
+    by: program
+    writes: false
+  apps:
+    about: List the apps of an account, each with its ID, its store and whether Google has approved it. One that is not approved shows no ads.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  ad_units:
+    about: List the ad units of an account, each with its app, its format and its reward.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  mediation_groups:
+    about: List the mediation groups of an account, each with its lines, what it targets and whether an experiment runs.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      filter: {about: "Google's own filter, such as IN(PLATFORM, \"ANDROID\") AND IN(STATE, \"ENABLED\").", optional: true}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  network_report:
+    about: >-
+      Read what the AdMob Network brought: earnings, requests, impressions and clicks. Metrics are AD_REQUESTS, CLICKS,
+      ESTIMATED_EARNINGS, IMPRESSIONS, IMPRESSION_CTR, IMPRESSION_RPM, MATCHED_REQUESTS, MATCH_RATE and SHOW_RATE.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      metrics: {about: One or more of its metrics., kind: list}
+      dimensions: {about: "What a row is of: DATE, WEEK, MONTH, APP, AD_UNIT, AD_TYPE, COUNTRY, FORMAT, PLATFORM, MOBILE_OS_VERSION, GMA_SDK_VERSION, APP_VERSION_NAME or SERVING_RESTRICTION. One row for all where you give none.", kind: list, optional: true}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range.", optional: true}
+      end: {about: The last day., optional: true}
+      filters: {about: "What a row has to have, each as a dimension and any of its values: COUNTRY=US,CA", kind: list, optional: true}
+      order: {about: "The report's own metrics or dimensions, with desc behind one for the largest first: ESTIMATED_EARNINGS desc", kind: list, optional: true}
+      currency: {about: "The currency of the earnings, such as EUR. The account's where you leave it out.", optional: true}
+      pacific: {about: "Count the days in Pacific time, and not in the account's time zone.", kind: toggle, optional: true}
+      language: {about: "The language of names, such as de.", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+    by: program
+    writes: false
+  mediation_report:
+    about: >-
+      Read what each ad source brought, the AdMob Network and the others: earnings, eCPM and how fast ads load. Metrics are
+      AD_REQUESTS, CLICKS, ESTIMATED_EARNINGS, IMPRESSIONS, IMPRESSION_CTR, MATCHED_REQUESTS, MATCH_RATE, OBSERVED_ECPM
+      and AD_LOAD_LATENCY.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      metrics: {about: One or more of its metrics., kind: list}
+      dimensions: {about: "What a row is of: DATE, WEEK, MONTH, AD_SOURCE, AD_SOURCE_INSTANCE, MEDIATION_GROUP, APP, AD_UNIT, COUNTRY, FORMAT, PLATFORM, MOBILE_OS_VERSION, GMA_SDK_VERSION, APP_VERSION_NAME or SERVING_RESTRICTION. One row for all where you give none.", kind: list, optional: true}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range.", optional: true}
+      end: {about: The last day., optional: true}
+      filters: {about: "What a row has to have, each as a dimension and any of its values: COUNTRY=US,CA", kind: list, optional: true}
+      order: {about: "The report's own metrics or dimensions, with desc behind one for the largest first: OBSERVED_ECPM desc", kind: list, optional: true}
+      currency: {about: "The currency of the earnings, such as EUR. The account's where you leave it out.", optional: true}
+      pacific: {about: "Count the days in Pacific time, and not in the account's time zone.", kind: toggle, optional: true}
+      language: {about: "The language of names, such as de.", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+    by: program
+    writes: false
+  campaign_report:
+    about: >-
+      Read how the campaigns did that show ads for your own apps, over 30 days at the most. Metrics are IMPRESSIONS, CLICKS,
+      CLICK_THROUGH_RATE, INSTALLS, ESTIMATED_COST, AVERAGE_CPI and INTERACTIONS.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      metrics: {about: One or more of its metrics., kind: list}
+      dimensions: {about: "What a row is of: DATE, CAMPAIGN_ID, CAMPAIGN_NAME, AD_ID, AD_NAME, PLACEMENT_ID, PLACEMENT_NAME, PLACEMENT_PLATFORM, COUNTRY or FORMAT. One row for all where you give none.", kind: list, optional: true}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range.", optional: true}
+      end: {about: The last day., optional: true}
+      language: {about: "The language of names, such as de.", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+    by: program
+    writes: false
+  read:
+    about: Call any method that only reads, in one of your accounts. You get Google's JSON, and a long answer in parts.
+    args:
+      operation: {about: "The method's ID, such as admob.accounts.adSources.list."}
+      path: {about: "What stands in its address, each as name=value: accountsId=pub-1234567890123456", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  create_app:
+    about: Add an app to an account by its name, not linked to a store. Google then looks at it, and AdMob's API can't delete it.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      platform: {about: Which phones it is for., options: [ios, android]}
+      name: {about: "What it is called in AdMob, in 80 characters at the most."}
+      stores: {about: "For android, where it is sold: GOOGLE_PLAY_APP_STORE, AMAZON_APP_STORE, OPPO_APP_STORE, SAMSUNG_APP_STORE, VIVO_APP_STORE or XIAOMI_APP_STORE.", kind: list, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  create_ad_unit:
+    about: Create an ad unit for an app. It shows nothing until the app has its ID, and AdMob's API can't delete it.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      app: {about: "The app's ID, as apps lists it: ca-app-pub-1234567890123456~1234567890"}
+      name: {about: "What it is called in AdMob, in 80 characters at the most."}
+      format: {about: What kind of ad it shows., options: [APP_OPEN, BANNER, INTERSTITIAL, NATIVE, REWARDED, REWARDED_INTERSTITIAL]}
+      types: {about: "Which media: RICH_MEDIA, which is text and pictures, VIDEO, or both.", kind: list, optional: true}
+      reward_amount: {about: "For REWARDED, how many of the item somebody gets.", kind: number, optional: true}
+      reward_item: {about: "For REWARDED, what they get, such as coins.", optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  map_ad_unit:
+    about: >-
+      Say what an ad unit is called at another network, so that a mediation line can use it. read with
+      admob.accounts.adSources.adapters.list says which values the adapter takes.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_unit: {about: "The number of the ad unit, behind the slash of its ID."}
+      adapter: {about: "The adapter's ID."}
+      values: {about: "What the adapter takes, each as name=value, with the values from the other network.", kind: list}
+      name: {about: What the mapping is called., optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  change_line:
+    about: Turn a line of a mediation group on or off, or change its eCPM. It is done at once. Removing one goes with administer.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      group: {about: "The number of the mediation group, as mediation_groups lists it."}
+      line: {about: The number of the line in it.}
+      state: {about: Whether it serves., options: [enabled, disabled], optional: true}
+      mode: {about: "Who says the eCPM: live, which is the network, or manual, which is you.", options: [live, manual], optional: true}
+      cpm: {about: "The eCPM of a manual line in US dollars, such as 2.50.", optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  change:
+    about: >-
+      Call any method that changes something and that takes nobody's word: a new mediation group, its lines and ad units, and
+      an experiment, which its method stop ends with VARIANT_CHOICE_A to keep the lines as they are.
+    args:
+      operation: {about: "The method's ID, such as admob.accounts.mediationGroups.patch."}
+      path: {about: "What stands in its address, each as name=value: accountsId=pub-1234567890123456", kind: list, optional: true}
+      query: {about: "Its parameters, each as name=value: updateMask=mediation_group_lines[\"123\"].cpm_micros", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  administer:
+    about: >-
+      Ask an administrator for what can't be undone, by the method's ID: linking a new app to its store, removing a
+      mediation line, or ending an experiment with its treatment, which is VARIANT_CHOICE_B.
+    args:
+      operation: {about: "The method's ID, such as admob.accounts.mediationGroups.patch."}
+      path: {about: "What stands in its address, each as name=value: accountsId=pub-1234567890123456", kind: list, optional: true}
+      query: {about: "Its parameters, each as name=value: updateMask=mediation_group_lines[\"123\"].state", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}

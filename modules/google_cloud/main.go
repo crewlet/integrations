@@ -5,6 +5,7 @@ package main
 import (
 	_ "time/tzdata" // Reports count their days in a time zone of their own.
 
+	"github.com/crewlet/integrations/modules/google_cloud/admob"
 	"github.com/crewlet/integrations/modules/google_cloud/ads"
 	"github.com/crewlet/integrations/modules/google_cloud/analytics"
 	"github.com/crewlet/integrations/modules/google_cloud/cloud"
@@ -15,6 +16,7 @@ import (
 func main() {
 	program := cloud.Program()
 	program.Products = map[string]module.Program{
+		"admob":            admob.Program(),
 		"google_ads":       ads.Program(),
 		"google_analytics": analytics.Program(),
 		"search_console":   searchconsole.Program(),
