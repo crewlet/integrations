@@ -249,6 +249,7 @@ The definition decides what is asked:
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
+| [`fetch`](#fetch) | `fetch: {by: program}` in one of `webhook.events` | No | 30 seconds away |
 | [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
@@ -472,6 +473,44 @@ Both can be left out, and then the answer is `{}`.
 - **A webhook that fails again is let be**, and the engine goes on with the others. Many vendors switch one off that fails too often.
 - **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question for that address find `deliveries_missed` for some days after.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
+
+### `fetch`
+
+What does this event leave out? Some vendors tell that a comment was written, and not what it says or whom it mentions. The event says so, and reads the rest from `fetched`:
+
+```yaml
+webhook:
+  events:
+    - when: {event: comment.created}
+      fetch: {by: program}
+      did: Somebody commented on a page
+      for: {account: "fetched.mentions[]", waits: true, because: You were mentioned}
+      by: author.id
+      text: fetched.text
+```
+
+`when`, `by` and `tells` read the delivery alone. The program is asked once `when` holds, so an event that nobody here has a use for costs no question.
+
+```json
+{"event": 0,
+ "delivery": {"headers": {"X-Tracker-Event": "comment"}, "query": {"site": "acme"},
+              "body": {"event": "comment.created", "author": {"id": "u-7"}, "comment": {"id": "7"}}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `event` | Which one it is, by its place under `webhook.events`, from 0 |
+| `delivery` | What the vendor sent: its `body`, its `query`, and those of its `headers` that the definition reads. What proves it is left out |
+
+```json
+{"fetched": {"text": "Ada, can you look at this?", "mentions": ["u-ada"]}}
+```
+
+`fetched` is an object of at most 64 KiB, so shorten a long text yourself.
+
+- **The engine routes nothing else meanwhile**, so ask for no more than the event reads. A program that fails is asked again, for some ten minutes in all, and is left alone in between for longer the more time it took.
+- **With `refused`, or once those tries are over**, the event is judged by what the delivery itself says, with nothing under `fetched`. So refuse where the vendor won't tell, such as for a comment that is gone by now.
+- **Nothing of it is kept.** An event that the vendor sends again is looked up again.
 
 ### `options`
 
