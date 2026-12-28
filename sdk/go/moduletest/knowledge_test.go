@@ -363,6 +363,10 @@ func TestWhatIsNoWrittenPage(t *testing.T) {
 	if err := titles(" DEPLOYING "); err != nil {
 		t.Errorf("a title in another case is %v", err)
 	}
+	over := bound(module.Knowledge{Pages: has[module.KnowledgePagesQuestion](module.KnowledgePagesAnswer{Over: true})})
+	if _, err := binds(t, binder, over, http.HandlerFunc(nobody)).PagesLabelled("TS", "crewlet-skill"); err == nil || !strings.HasPrefix(err.Error(), "the engine publishes nothing") {
+		t.Errorf("more pages than a list holds are none of them: %v", err)
+	}
 }
 
 // NOTHING IS PUBLISHED WITH AN AGENT'S ACCOUNT: a program that has only theirs reads the tool
