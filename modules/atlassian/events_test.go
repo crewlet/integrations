@@ -33,8 +33,8 @@ func TestWhatJirasEventsLeaveOut(t *testing.T) {
 	looksUp(t, jira, "an update", "", update("bo", `{"field":"status","from":"1","fromString":"To do","to":"3","toString":"Done"},{"field":"duedate","from":null,"fromString":null,"to":"2027-01-31"},`+
 		`{"field":"description","fromString":"old","toString":"new"},{"field":"Rank"}`),
 		`{"watchers":["ada-1","ana"],"project":"ENG","changed":"status: To do → Done\nduedate: none → 2027-01-31\ndescription was changed"}`)
-	looksUp(t, jira, "the assignee's own", "", update("ana", ``), `{"watchers":["ada-1","ana"],"project":"-"}`)
-	looksUp(t, jira, "the assignee's own comment", "", `{"webhookEvent":"comment_created","comment":{"id":"9","updateAuthor":{"accountId":"ana"}},`+issue+`}`, `{"watchers":["ada-1","ana"],"project":"-"}`)
+	looksUp(t, jira, "the assignee's own", "", update("ana", ``), `{"watchers":["ada-1"],"project":"-"}`)
+	looksUp(t, jira, "the assignee's own comment", "", `{"webhookEvent":"comment_created","comment":{"id":"9","updateAuthor":{"accountId":"ana"}},`+issue+`}`, `{"watchers":["ada-1"],"project":"-"}`)
 	looksUp(t, jira, "one that nobody has", "", `{"webhookEvent":"jira:issue_updated","user":{},"issue":{"id":8,"fields":{"assignee":null,"project":{"key":"OPS"}}}}`, `{"project":"OPS"}`)
 
 	a.deny["GET /rest/api/2/issue/7/watchers"] = http.StatusNotFound
@@ -42,6 +42,22 @@ func TestWhatJirasEventsLeaveOut(t *testing.T) {
 	a.deny["GET /rest/api/2/issue/7/watchers"] = http.StatusBadGateway
 	if got, err := jira.Fetch(module.Delivery{Body: json.RawMessage(update("bo", ``))}); err == nil {
 		t.Errorf("an outage is taken for an answer: %s", got)
+	}
+}
+
+// TestWhoeverActedIsNoWatcher: who files an issue watches it from then on. If that made them
+// somebody who has it, the lead of its unit would never hear of an issue that is nobody's.
+func TestWhoeverActedIsNoWatcher(t *testing.T) {
+	a := newAtlassian(t)
+	_, jira, _ := connected(t, a)
+	const nobodys = `"issue":{"id":"7","key":"ENG-7","fields":{"assignee":null,"project":{"key":"ENG"}}}`
+	for who, id := range map[string]string{"an agent": "ada-1", "a person": "ana"} {
+		comment := `{"webhookEvent":"comment_created","comment":{"id":"9","updateAuthor":{"accountId":"` + id + `"}},` + nobodys + `}`
+		a.watchers["7"] = []string{id}
+		looksUp(t, jira, who+" comments", "", comment, `{"project":"ENG"}`)
+		looksUp(t, jira, who+" changes it", "", `{"webhookEvent":"jira:issue_updated","user":{"accountId":"`+id+`"},`+nobodys+`}`, `{"project":"ENG"}`)
+		a.watchers["7"] = []string{"bo-1", id}
+		looksUp(t, jira, who+" comments, and somebody else watches", "", comment, `{"watchers":["bo-1"],"project":"ENG"}`)
 	}
 }
 
