@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -13,6 +14,10 @@ import (
 // the pages of one space, which the company keeps the instructions for its agents' tools in
 // (its tool skills). An agent reads and writes any other page with the module's own tools.
 //
+// WHAT AN ADMINISTRATOR PUBLISHES, a folder of Markdown, the engine has written page by page
+// with the company's account: Pages finds the one with a title, and Write changes it or makes
+// a new one. Neither is asked of a program that looks as the agents.
+//
 // A space is its key, as the company writes it in its settings, in capital letters. A
 // [*Refused] is that whoever is asked as may not see it, or that it is not there. AN EMPTY
 // LIST IS SOMETHING ELSE: nobody wrote anything down, or the space has no page.
@@ -21,8 +26,9 @@ type Knowledge struct {
 	// it, thirty seconds at the most.
 	Search func(ctx context.Context, run *Run, q KnowledgeSearchQuestion) ([]FoundPage, error)
 
-	// Pages lists every page of a space, without their texts. One that it leaves out is taken
-	// from every agent, so an error is better than a list that may lack some.
+	// Pages lists every page of a space, or those with a title or a label, without their
+	// texts. One that it leaves out is taken from every agent, or made a second time, so an
+	// error is better than a list that may lack some.
 	Pages func(ctx context.Context, run *Run, q KnowledgePagesQuestion) (KnowledgePagesAnswer, error)
 
 	// Read reads some pages, and says of each what became of it.
@@ -31,7 +37,19 @@ type Knowledge struct {
 	// Spaces says which of these spaces there are, by their keys. One that it leaves out is a
 	// problem that a person puts right.
 	Spaces func(ctx context.Context, run *Run, q KnowledgeSpacesQuestion) ([]string, error)
+
+	// Write changes the page with q.ID, or makes a new one where there is no id. Where
+	// somebody saved the page since q.Version it writes nothing, and its error is
+	// [ErrPageMoved].
+	Write func(ctx context.Context, run *Run, q KnowledgeWriteQuestion) (WrittenPage, error)
+
+	// Delete takes a page away, to the app's trash where it has one. One that is there no
+	// more is no error.
+	Delete func(ctx context.Context, run *Run, q KnowledgeDeleteQuestion) error
 }
+
+// ErrPageMoved is a page that somebody saved since the version it was to be written over.
+var ErrPageMoved = errors.New("somebody saved the page since this version")
 
 // KnowledgeSearchQuestion asks for the pages that a text is best found in.
 type KnowledgeSearchQuestion struct {
@@ -76,7 +94,8 @@ type FoundPage struct {
 	Above []string `json:"above,omitempty"`
 }
 
-// KnowledgePagesQuestion asks for every page of a space.
+// KnowledgePagesQuestion asks for every page of a space, or for those alone that have one of
+// the Titles, or that carry the Label. It has never both.
 type KnowledgePagesQuestion struct {
 	Question
 
@@ -84,6 +103,11 @@ type KnowledgePagesQuestion struct {
 	Agents []Agent `json:"agents,omitempty"`
 
 	Space string `json:"space"`
+
+	// Titles are 50 at the most, and in any case. A page whose title is only like one of
+	// them is not listed: it would be written over.
+	Titles []string `json:"titles,omitempty"`
+	Label  string   `json:"label,omitempty"`
 }
 
 // KnowledgePagesAnswer is all of them, or that they are more than 1,000: Over, and no Pages.
@@ -143,6 +167,49 @@ type KnowledgeSpacesQuestion struct {
 	Agents []Agent `json:"agents,omitempty"`
 }
 
+// KnowledgeWriteQuestion has a page written with the company's account.
+type KnowledgeWriteQuestion struct {
+	Question
+
+	// ID is the page to change, as it was at Version, and nothing for a new one. HAVE THE APP
+	// ITSELF COMPARE THE VERSION where it can: somebody may save the page in between.
+	ID      string `json:"id,omitempty"`
+	Version string `json:"version,omitempty"`
+
+	// Space is where a new page is made, and Under the id of the one it goes under, if any.
+	// A page that is there has neither: it stays where it is.
+	Space string `json:"space,omitempty"`
+	Under string `json:"under,omitempty"`
+
+	Title string `json:"title"`
+
+	// Text is what the page says from now on, as Markdown, 512 KiB at the most. A tool
+	// skill's begins with a block of code, whose lines have to stay as they are.
+	Text string `json:"text"`
+
+	// Labels are added to those that the page has, and none is taken from it. They are 20 at
+	// the most.
+	Labels []string `json:"labels,omitempty"`
+}
+
+// WrittenPage is a page once it is written.
+type WrittenPage struct {
+	// ID is the page's, the same as the question's where that had one.
+	ID      string `json:"id"`
+	Version string `json:"version,omitempty"`
+	URL     string `json:"url,omitempty"`
+
+	// Labels are those of the question's that the page carries now. One that the app didn't
+	// take is left out and costs no page. An app without labels has none.
+	Labels []string `json:"labels,omitempty"`
+}
+
+// KnowledgeDeleteQuestion has a page taken away with the company's account.
+type KnowledgeDeleteQuestion struct {
+	Question
+	ID string `json:"id"`
+}
+
 func (k *Knowledge) ask(ctx context.Context, run *Run, do string, question json.RawMessage) ([]byte, error) {
 	switch do {
 	case "knowledge_search":
@@ -153,6 +220,10 @@ func (k *Knowledge) ask(ctx context.Context, run *Run, do string, question json.
 		return ask(ctx, run, do, question, listed("pages", k.Read))
 	case "knowledge_spaces":
 		return ask(ctx, run, do, question, listed("spaces", k.Spaces))
+	case "knowledge_write":
+		return ask(ctx, run, do, question, orMoved(k.Write))
+	case "knowledge_delete":
+		return ask(ctx, run, do, question, orNothing(k.Delete))
 	}
 	return nil, fmt.Errorf("the program has no answer to %q", do)
 }
@@ -173,6 +244,32 @@ func listed[Q, A any](name string, handler func(context.Context, *Run, Q) ([]A, 
 		}
 		return map[string][]A{name: all}, nil
 	}
+}
+
+// orMoved is a handler that says of a page that somebody saved since, as an answer has it,
+// that it was not written.
+func orMoved(handler func(context.Context, *Run, KnowledgeWriteQuestion) (WrittenPage, error)) func(context.Context, *Run, KnowledgeWriteQuestion) (any, error) {
+	if handler == nil {
+		return nil
+	}
+	return func(ctx context.Context, run *Run, q KnowledgeWriteQuestion) (any, error) {
+		page, err := handler(ctx, run, q)
+		switch {
+		case errors.Is(err, ErrPageMoved):
+			return map[string]string{"not_made": "moved"}, nil
+		case err != nil:
+			return struct{}{}, err
+		}
+		return page, nil
+	}
+}
+
+// orNothing is a handler whose answer says nothing.
+func orNothing[Q any](handler func(context.Context, *Run, Q) error) func(context.Context, *Run, Q) (struct{}, error) {
+	if handler == nil {
+		return nil
+	}
+	return func(ctx context.Context, run *Run, q Q) (struct{}, error) { return struct{}{}, handler(ctx, run, q) }
 }
 
 // allOrOver is a handler with the one or the other in its answer.

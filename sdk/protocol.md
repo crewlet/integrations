@@ -264,6 +264,7 @@ The definition decides what is asked:
 | [`tracker_projects`](#tracker_projects) | `jobs.tracker: {by: program}` | No | 1 minute away |
 | [`knowledge_search`](#knowledge_search) | `jobs.knowledge: {by: program}` | No | 30 seconds away |
 | [`knowledge_pages`](#knowledge_pages), [`knowledge_read`](#knowledge_read), [`knowledge_spaces`](#knowledge_spaces) | `jobs.knowledge: {by: program}` | No | 1 minute away |
+| [`knowledge_write`](#knowledge_write), [`knowledge_delete`](#knowledge_delete) | `jobs.knowledge: {by: program}`, without `looks_as` | Yes | 1 minute away |
 | [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
 | [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
 | [`code_commit`](#code_commit), [`code_files`](#code_files), [`code_file`](#code_file) | `jobs.code_host: {by: program, files: true}` | No | 1 minute away |
@@ -276,7 +277,7 @@ program:
   looks_as: agents
 ```
 
-`check`, `check_holds`, `atlas`, `options`, `tracker_projects` and the four questions about pages then have `agents`, but for a search as one agent: all that are on at the connection and can sign in, in the company's order, and never none.
+`check`, `check_holds`, `atlas`, `options`, `tracker_projects` and the four questions that read pages then have `agents`, but for a search as one agent: all that are on at the connection and can sign in, in the company's order, and never none.
 
 ```json
 {"agents": [{"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}]}
@@ -1169,7 +1170,7 @@ The engine asks while the company has the app as its tracker, on every look at t
 
 ### `knowledge_search`
 
-Which pages is this best found in? This question and the three after it are for a wiki:
+Which pages is this best found in? This question and the five after it are for a wiki:
 
 ```yaml
 jobs:
@@ -1184,7 +1185,7 @@ webhook:
       tells: {page: {id: page.id, space: page.space.key}}
 ```
 
-A company chooses such an app as its knowledge base, by the name of its connection. **The engine keeps no copy of a page**: it searches the app each time an agent does, and an agent reads and writes pages with the module's own tools. The engine itself reads one space, where the company keeps the instructions for its agents' tools (its tool skills).
+A company chooses such an app as its knowledge base, by the name of its connection. **The engine keeps no copy of a page**: it searches the app each time an agent does, and an agent reads and writes pages with the module's own tools. The engine itself reads one space, where the company keeps the instructions for its agents' tools (its tool skills). And it has pages written, with the company's account, when an administrator publishes a folder of Markdown there (`crewlet knowledge import`).
 
 - `pages` is where a page is, and links to one are then drawn with the app's logo. It has `{id}` once and may have `{space}`, the key of the page's space, each alone between two slashes. It has no query, and a value of the company's. It may be left out.
 - `tells: {page: …}` on an event says that this page was written, moved, removed or brought back. It says its `id`, and its `space` where the delivery has the key. The engine then reads that page again at once, if it may be a tool skill. Without such an event it finds out within minutes.
@@ -1231,6 +1232,16 @@ These are all of them, with those under other pages and without those in the tra
 
 A space with more than 1,000 pages is `{"over": true}` instead of `pages`.
 
+**Before a page is published the question has `titles`**, 50 at the most, or a `label`, and never both. It is then about the pages of the space that have one of these titles, or that carry the label, and about no others:
+
+```json
+{"space": "ENG", "titles": ["Deploying", "Runbooks"]}
+```
+
+- A title is the same in any case. List every page that has one, as a wiki may have two of the same.
+- A page whose title is only like one of them is refused: it would be written over. Most searches find such pages too, so compare the titles yourself.
+- One that is left out is made a second time.
+
 ### `knowledge_read`
 
 What do these pages say?
@@ -1261,7 +1272,51 @@ Which of these spaces are there? The engine asks while the company has the app a
 {"spaces": ["ENG"]}
 ```
 
-It is answered as [`tracker_projects`](#tracker_projects) is: `spaces` are those of the `keys` that are there, and each one that is left out is a problem on the connection's page.
+It is answered as [`tracker_projects`](#tracker_projects) is: `spaces` are those of the `keys` that are there, and each one that is left out is a problem on the connection's page. It is asked before a folder is published too, about the spaces of its files.
+
+### `knowledge_write`
+
+Write a page with the company's account. A new one:
+
+```json
+{"space": "ENG", "under": "7", "title": "Deploying", "text": "Tag the release.\n", "labels": ["runbook"]}
+```
+
+Or one that is there, as it was at `version`:
+
+```json
+{"id": "8", "version": "12", "title": "Deploying", "text": "Tag the release.\n", "labels": ["runbook"]}
+```
+
+| Key | What it holds |
+|---|---|
+| `id`, `version` | The page to change, as [`knowledge_pages`](#knowledge_pages) said them. `version` is left out where that had none |
+| `space`, `under` | Where a new page goes: the key of its space, and the id of the page it stands under. Without `under` it is at the top. **A page that is there is never moved**, so neither is said of one |
+| `title` | A single line |
+| `text` | All that the page says from now on, as Markdown, 512 KiB at the most. **A tool skill's begins with a block of code**, whose lines have to be on the page as they are here, since `knowledge_read` hands them back |
+| `labels` | 20 at the most, to be added to those the page has. None is taken from it |
+
+```json
+{"id": "8", "version": "13", "url": "https://acme.example.com/wiki/ENG/8", "labels": ["runbook"]}
+```
+
+`id` is needed, and is the question's where that had one. `labels` are those of the question's that the page has now: one that the app didn't take is left out, and the page is written all the same. An app without labels has none in its answer, and its tool skills are then never taken away by an import.
+
+**Somebody's edit is not written over.** Where the page is at another version by now, write nothing and answer `{"not_made": "moved"}`. Have the app itself compare it, where it can. A `refused` is a page that the account may not write, or that is locked: the administrator reads why, and the other pages are written.
+
+### `knowledge_delete`
+
+Take a page away with the company's account, to the app's trash where it has one:
+
+```json
+{"id": "8"}
+```
+
+```json
+{}
+```
+
+The answer is the same where the page is there no more. The engine asks it only of a tool skill that an import wrote and no file is any more.
 
 ### `code_change`
 

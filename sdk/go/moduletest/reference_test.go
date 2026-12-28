@@ -132,8 +132,13 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		"knowledge_spaces": {module.KnowledgeSpacesQuestion{}, struct {
 			Spaces []string `json:"spaces"`
 		}{}},
-		"code_change": {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
-		"code_checks": {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
+		"knowledge_write": {module.KnowledgeWriteQuestion{}, struct {
+			module.WrittenPage
+			NotMade string `json:"not_made"`
+		}{}},
+		"knowledge_delete": {module.KnowledgeDeleteQuestion{}, struct{}{}},
+		"code_change":      {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
+		"code_checks":      {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
 		"code_contains": {module.CodeContainsQuestion{}, struct {
 			Contains bool `json:"contains"`
 		}{}},

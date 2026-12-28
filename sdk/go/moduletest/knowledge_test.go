@@ -3,7 +3,9 @@ package moduletest_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -42,6 +44,12 @@ func bound(k module.Knowledge) module.Program {
 	}
 	if k.Spaces == nil {
 		k.Spaces = has[module.KnowledgeSpacesQuestion]([]string{})
+	}
+	if k.Write == nil {
+		k.Write = has[module.KnowledgeWriteQuestion](module.WrittenPage{ID: "7"})
+	}
+	if k.Delete == nil {
+		k.Delete = func(context.Context, *module.Run, module.KnowledgeDeleteQuestion) error { return nil }
 	}
 	return module.Program{Knowledge: k}
 }
@@ -235,6 +243,177 @@ func TestWhatIsNotAskedAboutPages(t *testing.T) {
 		{lists(other, "TS"), none},
 		{reads(other, "7"), none},
 		{spaces(other, "TS"), none},
+	} {
+		if c.err == nil || !strings.HasPrefix(c.err.Error(), c.want) {
+			t.Errorf("%d: it says %v, want %q", i, c.err, c.want)
+		}
+	}
+}
+
+// A FOLDER ON ITS WAY INTO THE WIKI, as a module's own test goes through it: the page with a
+// title is found and changed, another is made under it, and a tool skill without a file is
+// found by its label and taken away. All of it is signed as the company.
+func TestPagesAreWritten(t *testing.T) {
+	sends := func(ctx context.Context, run *module.Run, method, path string, body, into any) error {
+		return asksOf(ctx, run, "company", method, binderAPI+path, body, into)
+	}
+	p := bound(module.Knowledge{
+		Pages: func(ctx context.Context, run *module.Run, q module.KnowledgePagesQuestion) (all module.KnowledgePagesAnswer, err error) {
+			at := url.Values{"title": {strings.Join(q.Titles, "|")}, "label": {q.Label}}
+			err = sends(ctx, run, http.MethodGet, "spaces/"+q.Space+"?"+at.Encode(), nil, &all.Pages)
+			return all, err
+		},
+		Write: func(ctx context.Context, run *module.Run, q module.KnowledgeWriteQuestion) (page module.WrittenPage, err error) {
+			method, path := http.MethodPost, "spaces/"+q.Space+"/"+q.Under
+			if q.ID != "" {
+				method, path = http.MethodPut, "pages/"+q.ID+"/"+q.Version
+			}
+			err = sends(ctx, run, method, path, map[string]any{"title": q.Title, "text": q.Text, "labels": q.Labels}, &page)
+			return page, err
+		},
+		Delete: func(ctx context.Context, run *module.Run, q module.KnowledgeDeleteQuestion) error {
+			return sends(ctx, run, http.MethodDelete, "pages/"+q.ID, nil, new(any))
+		},
+	})
+	var asked []string
+	engine := binds(t, binder, p, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		asked = append(asked, strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")+" "+r.Method+" "+r.URL.RequestURI()+" "+string(body)))
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"GET /spaces/ENG": []module.ListedPage{{ID: "7", Title: "RUNBOOKS", Version: "3"}}, "GET /spaces/TS": []module.ListedPage{{ID: "9", Title: "The old way"}},
+			"PUT /pages/7/3":     module.WrittenPage{ID: "7", Version: "4", URL: "https://acme.binder.example.com/ENG/7", Labels: []string{"Ops"}},
+			"POST /spaces/ENG/7": module.WrittenPage{ID: "8", URL: "http://binder.example.com/8"},
+		}[r.Method+" "+r.URL.Path])
+	}))
+	there, err := engine.PagesTitled("eng", "Runbooks")
+	if err != nil || len(there) != 1 {
+		t.Fatalf("there are %+v, %v", there, err)
+	}
+	above, err := engine.WritePage(module.KnowledgeWriteQuestion{ID: there[0].ID, Version: there[0].Version, Title: "Runbooks", Text: "All.", Labels: []string{"ops"}})
+	if want := (module.WrittenPage{ID: "7", Version: "4", URL: "https://acme.binder.example.com/ENG/7", Labels: []string{"Ops"}}); err != nil || !reflect.DeepEqual(above, want) {
+		t.Errorf("it is written as %+v, %v", above, err)
+	}
+	if page, err := engine.WritePage(module.KnowledgeWriteQuestion{Space: "eng", Under: above.ID, Title: "Rollback", Text: "Undo it."}); err != nil || page.ID != "8" || page.URL != "" {
+		t.Errorf("a new one is %+v, %v", page, err)
+	}
+	old, err := engine.PagesLabelled("TS", "crewlet-skill")
+	if err != nil || len(old) != 1 {
+		t.Fatalf("with the label are %+v, %v", old, err)
+	}
+	if err := engine.DeletePage(old[0].ID); err != nil {
+		t.Error(err)
+	}
+	want := []string{
+		"the-companys-key GET /spaces/ENG?label=&title=Runbooks",
+		`the-companys-key PUT /pages/7/3 {"labels":["ops"],"text":"All.","title":"Runbooks"}`,
+		`the-companys-key POST /spaces/ENG/7 {"labels":null,"text":"Undo it.","title":"Rollback"}`,
+		"the-companys-key GET /spaces/TS?label=crewlet-skill&title=",
+		"the-companys-key DELETE /pages/9",
+	}
+	if !slices.Equal(asked, want) {
+		t.Errorf("the wiki is asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A PAGE THAT WAS NOT WRITTEN SAYS WHICH IT IS: saved by somebody else, or refused. A page
+// that the engine did not ask for is none of its own.
+func TestWhatIsNoWrittenPage(t *testing.T) {
+	is := module.KnowledgeWriteQuestion{ID: "7", Version: "3", Title: "Deploying", Text: "Tag it."}
+	writes := func(q module.KnowledgeWriteQuestion, page module.WrittenPage, says error) error {
+		p := bound(module.Knowledge{Write: func(context.Context, *module.Run, module.KnowledgeWriteQuestion) (module.WrittenPage, error) {
+			return page, says
+		}})
+		_, err := binds(t, binder, p, http.HandlerFunc(nobody)).WritePage(q)
+		return err
+	}
+	if err := writes(is, module.WrittenPage{ID: "7"}, fmt.Errorf("version 4: %w", module.ErrPageMoved)); !errors.Is(err, module.ErrPageMoved) {
+		t.Errorf("a page that somebody saved is %v", err)
+	}
+	locked := &module.Refused{Said: "The page is locked."}
+	deletes := binds(t, binder, bound(module.Knowledge{Delete: func(context.Context, *module.Run, module.KnowledgeDeleteQuestion) error { return locked }}), http.HandlerFunc(nobody))
+	for what, err := range map[string]error{"written": writes(is, module.WrittenPage{ID: "7"}, locked), "deleted": deletes.DeletePage("7")} {
+		if err == nil || err.Error() != locked.Said {
+			t.Errorf("a page that can't be %s is %v", what, err)
+		}
+	}
+	const untaken = "the engine does not take the answer: "
+	made := module.KnowledgeWriteQuestion{Space: "ENG", Title: "Deploying", Text: "Tag it.", Labels: []string{"ops"}}
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"without an id":          {writes(made, module.WrittenPage{}, nil), `the id of the page is ""`},
+		"another page":           {writes(is, module.WrittenPage{ID: "8"}, nil), "it has written the page 8, and was asked for 7"},
+		"a version of two lines": {writes(is, module.WrittenPage{ID: "7", Version: "1\n2"}, nil), `the version of the page 7 is "1\n2"`},
+		"a label of its own":     {writes(made, module.WrittenPage{ID: "7", Labels: []string{"urgent"}}, nil), `the page has the label "urgent", which was not asked for`},
+		"a new one that moved":   {writes(made, module.WrittenPage{}, module.ErrPageMoved), `not_made is "moved"`},
+	} {
+		if c.err == nil || !strings.HasPrefix(c.err.Error(), untaken+c.want) {
+			t.Errorf("%s: %v, want\n%s", name, c.err, untaken+c.want)
+		}
+	}
+	titles := func(title string) error {
+		p := bound(module.Knowledge{Pages: has[module.KnowledgePagesQuestion](module.KnowledgePagesAnswer{Pages: []module.ListedPage{{ID: "7", Title: title}}})})
+		_, err := binds(t, binder, p, http.HandlerFunc(nobody)).PagesTitled("ENG", "Deploying")
+		return err
+	}
+	if err := titles("Deploying twice"); err == nil || !strings.Contains(err.Error(), "it would be written over") {
+		t.Errorf("a page whose title is only like it is taken: %v", err)
+	}
+	if err := titles(" DEPLOYING "); err != nil {
+		t.Errorf("a title in another case is %v", err)
+	}
+}
+
+// NOTHING IS PUBLISHED WITH AN AGENT'S ACCOUNT: a program that has only theirs reads the tool
+// skills as before, and is asked for no more.
+func TestNothingIsPublishedAsTheAgents(t *testing.T) {
+	engine := binds(t, definedFrom(t, binder, "  protocol: 1\n", "  protocol: 1\n  looks_as: agents\n"), bound(module.Knowledge{}), http.HandlerFunc(nobody))
+	if _, err := engine.ListPages("TS"); err != nil {
+		t.Errorf("the pages of a space are %v", err)
+	}
+	_, titled := engine.PagesTitled("ENG", "Deploying")
+	_, labelled := engine.PagesLabelled("TS", "crewlet-skill")
+	_, written := engine.WritePage(module.KnowledgeWriteQuestion{Space: "ENG", Title: "Deploying"})
+	for name, err := range map[string]error{"titled": titled, "labelled": labelled, "written": written, "deleted": engine.DeletePage("7")} {
+		if err == nil || !strings.HasPrefix(err.Error(), "the program looks as the agents, so the engine publishes nothing there") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// WHAT IS NEVER PUBLISHED, a test hears before its program does.
+func TestWhatIsNotPublished(t *testing.T) {
+	engine := binds(t, binder, bound(module.Knowledge{}), http.HandlerFunc(nobody))
+	other := lounges(t, lounge, recalls(module.ChatThreadAnswer{}), http.HandlerFunc(nobody))
+	writes := func(e *moduletest.Engine, q module.KnowledgeWriteQuestion) error {
+		_, err := e.WritePage(q)
+		return err
+	}
+	titled := func(e *moduletest.Engine, titles ...string) error {
+		_, err := e.PagesTitled("ENG", titles...)
+		return err
+	}
+	labelled := func(e *moduletest.Engine, label string) error { _, err := e.PagesLabelled("ENG", label); return err }
+	const none = "the definition has no jobs.knowledge, so the engine asks nothing about pages"
+	for i, c := range []struct {
+		err  error
+		want string
+	}{
+		{writes(engine, module.KnowledgeWriteQuestion{Space: "ENG", Title: " "}), "the engine has no page written without a title"},
+		{writes(engine, module.KnowledgeWriteQuestion{Title: "A"}), "the engine names the space of a new page, or the id"},
+		{writes(engine, module.KnowledgeWriteQuestion{Space: "ENG", ID: "7", Title: "A"}), "the engine names the space of a new page, or the id"},
+		{writes(engine, module.KnowledgeWriteQuestion{ID: "7", Under: "8", Title: "A"}), "the engine has no page moved"},
+		{writes(engine, module.KnowledgeWriteQuestion{ID: "7", Title: "A", Text: strings.Repeat("a", 512<<10+1)}), "these are 524289 bytes, and a page has 524288 at the most"},
+		{writes(engine, module.KnowledgeWriteQuestion{ID: "7", Title: "A", Labels: make([]string, 21)}), "these are 21 labels, and a page is given 20 at the most"},
+		{titled(engine), "the engine does not look for no title"},
+		{titled(engine, make([]string, 51)...), "these are 51 titles, and one question has 50 at the most"},
+		{labelled(engine, " "), "the engine does not look for no label"},
+		{engine.DeletePage(""), "the engine does not delete no page"},
+		{writes(other, module.KnowledgeWriteQuestion{Space: "ENG", Title: "A"}), none},
+		{titled(other, "A"), none},
+		{labelled(other, "a"), none},
+		{other.DeletePage("7"), none},
 	} {
 		if c.err == nil || !strings.HasPrefix(c.err.Error(), c.want) {
 			t.Errorf("%d: it says %v, want %q", i, c.err, c.want)

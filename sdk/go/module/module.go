@@ -244,7 +244,7 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 		return ask(ctx, run, do, question, orRefuses(p.ChatThread))
 	case "tracker_projects":
 		return ask(ctx, run, do, question, listed("projects", p.TrackerProjects))
-	case "knowledge_search", "knowledge_pages", "knowledge_read", "knowledge_spaces":
+	case "knowledge_search", "knowledge_pages", "knowledge_read", "knowledge_spaces", "knowledge_write", "knowledge_delete":
 		return p.Knowledge.ask(ctx, run, do, question)
 	}
 	return p.Code.ask(ctx, run, do, question)
