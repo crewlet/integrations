@@ -40,6 +40,7 @@ type iamRole struct {
 	Made  time.Time `xml:"CreateDate"`
 	About string    `xml:"Description"`
 	Trust string    `xml:"AssumeRolePolicyDocument"`
+	Bound string    `xml:"PermissionsBoundary>PermissionsBoundaryArn"` // which no listing has
 	Tags  []struct {
 		Key   string
 		Value string
@@ -109,11 +110,16 @@ type has struct {
 	strange []string
 }
 
+// levelOf is which of levelPolicies a policy is, and less than 0 for any other.
+func (a account) levelOf(arn string) int {
+	return slices.IndexFunc(levelPolicies, func(l struct{ level, policy string }) bool { return arn == a.name(policyARN+l.policy) })
+}
+
 func (a account) reads(r iamRole) has {
 	var is has
 	levels, iamRead := map[string]bool{}, false
 	for _, arn := range r.attached {
-		called := slices.IndexFunc(levelPolicies, func(l struct{ level, policy string }) bool { return arn == a.name(policyARN+l.policy) })
+		called := a.levelOf(arn)
 		switch {
 		case arn == a.name(denyAllARN):
 			is.off = true
@@ -203,7 +209,7 @@ func (a account) account(ctx context.Context, name string, m module.Member) (mod
 	}
 	// ONLY WHERE IT IS THAT AND NOTHING ELSE: the engine gives any other its level again, and
 	// says then what is in the way.
-	if len(is.strange) == 0 && differs(r.Trust, a.of(agentTrust(m.Short))) == "" {
+	if len(is.strange) == 0 && a.unbound(r) == nil && differs(r.Trust, a.of(agentTrust(m.Short))) == "" {
 		out.Level = is.level
 	}
 	return out, nil
@@ -252,6 +258,9 @@ func (a account) step(ctx context.Context, q module.ChangeQuestion) (module.Chan
 		}
 		return module.ChangeAnswer{Settles: applies}, a.give(ctx, name, r.attached, want, false)
 	case "disable":
+		if err := a.unbound(r); err != nil {
+			return module.ChangeAnswer{}, err
+		}
 		if q.Step == 0 {
 			// THE REFUSAL FIRST: it ends every session at once, whatever comes of the rest.
 			return module.ChangeAnswer{Off: true, Settles: applies}, a.give(ctx, name, nil, []string{deny}, false)
@@ -292,7 +301,7 @@ func (a account) create(ctx context.Context, name string, m module.Member) (modu
 // ours are the policies of has that Crewlet may detach: its levels' and AWS's own.
 func (a account) ours(has []string) []string {
 	return slices.DeleteFunc(slices.Clone(has), func(arn string) bool {
-		return !strings.HasPrefix(arn, a.name(policyARN)) && !strings.HasPrefix(arn, a.name(awsPoliciesARN))
+		return a.levelOf(arn) < 0 && arn != a.name(policyARN+iamReadPolicy) && !strings.HasPrefix(arn, a.name(awsPoliciesARN))
 	})
 }
 
@@ -350,8 +359,13 @@ func (a account) detach(ctx context.Context, name, arn string) error {
 
 // remove deletes a role, which ends its sessions. AWS deletes none that has a policy.
 func (a account) remove(ctx context.Context, r iamRole) error {
-	if len(r.inline) > 0 {
-		return &module.Refused{Said: r.Name + " has " + some(a.reads(r).strange) + ", which Crewlet may not delete.", Remedy: "Delete that in IAM, then try again", URL: a.rolePage(r.Name)}
+	if len(r.attached) > 0 {
+		if err := a.unbound(r); err != nil {
+			return err
+		}
+	}
+	if is := a.reads(r); len(is.strange) > 0 {
+		return &module.Refused{Said: r.Name + " has " + some(is.strange) + ", which Crewlet may not take away.", Remedy: "Take that away from the role in IAM, then try again", URL: a.rolePage(r.Name)}
 	}
 	for _, arn := range r.attached {
 		if err := a.detach(ctx, r.Name, arn); err != nil {
@@ -365,9 +379,23 @@ func (a account) remove(ctx context.Context, r iamRole) error {
 	return err
 }
 
+// unbound refuses a role that somebody took out of the boundary: nothing holds what its policies
+// give. CREWLET CAN DO NOTHING ABOUT IT, since its own role may attach and detach policies only
+// where the boundary is, that which refuses everything among them.
+func (a account) unbound(r iamRole) error {
+	if r.Bound == a.name(policyARN+boundaryPolicy) {
+		return nil
+	}
+	return &module.Refused{Said: "Somebody changed or removed the permissions boundary of " + r.Name + ", so nothing holds what it can do, and Crewlet may not change it.", URL: a.rolePage(r.Name),
+		Remedy: "Set its permissions boundary to " + a.name(boundaryPolicy) + " again in IAM, or delete the role there"}
+}
+
 // strange refuses to change a role that somebody else gave something, which Crewlet may not
-// take away, or opened to somebody else.
+// take away, opened to somebody else, or took out of the boundary.
 func (a account) strange(r iamRole, short string) error {
+	if err := a.unbound(r); err != nil {
+		return err
+	}
 	if why := differs(r.Trust, a.of(agentTrust(short))); why != "" {
 		return &module.Refused{Said: "Somebody changed who may use " + r.Name + ": " + why + ".", URL: a.rolePage(r.Name),
 			Remedy: "Turn this agent off and remove its role, so that Crewlet makes another one"}

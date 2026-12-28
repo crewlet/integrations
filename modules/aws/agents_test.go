@@ -224,7 +224,10 @@ func TestARoleOfSomebodyElses(t *testing.T) {
 
 	// What somebody gave or opened there is said, and never taken away.
 	for want, by := range map[string]func(*theirRole){
-		"the policy theirs":                    func(r *theirRole) { r.attached = append(r.attached, "arn:aws:iam::"+accountID+":policy/theirs") },
+		"the policy theirs": func(r *theirRole) { r.attached = append(r.attached, "arn:aws:iam::"+accountID+":policy/theirs") },
+		"the policy beside": func(r *theirRole) {
+			r.attached = append(r.attached, "arn:aws:iam::"+accountID+":policy/crewlet/acme/beside")
+		},
 		"the inline policy more":               func(r *theirRole) { r.inline["more"] = "{}" },
 		"Somebody changed who may use " + name: func(r *theirRole) { r.trust = strings.Replace(r.trust, "broker", "other", 1) },
 	} {
@@ -241,18 +244,54 @@ func TestARoleOfSomebodyElses(t *testing.T) {
 		if _, err := engine.Change("ada", "level"); refusal(err) == nil || !strings.Contains(refusal(err).Said, want) || len(a.did(before)) > 0 {
 			t.Errorf("%v after %q, want %q", err, a.did(before), want)
 		}
+		// Nor is it removed with a policy that Crewlet may not take away, and nothing is taken on the way.
+		if strings.HasPrefix(want, "the ") {
+			had := len(role.attached)
+			if _, err := engine.Change("ada", "remove"); refusal(err) == nil || !strings.Contains(refusal(err).Said, want+", which Crewlet may not take away") || len(role.attached) != had {
+				t.Errorf("removed with %s: %v, %q", want, err, role.attached)
+			}
+		}
 		// It can be turned off whatever it has.
 		if _, err := engine.Change("ada", "disable"); err != nil || !slices.Contains(role.attached, denyAll) {
 			t.Errorf("%s: it can't be turned off: %v", want, err)
 		}
 	}
-	b := newAmazon(t)
-	engine = connected(t, b, nil)
-	changed(t, engine, "ada", "create")
-	_, role = b.of(t, "ada")
-	role.inline["more"] = "{}"
-	if _, err := engine.Change("ada", "remove"); refusal(err) == nil || !strings.Contains(refusal(err).Said, "the inline policy more, which Crewlet may not delete") || len(role.attached) == 0 {
-		t.Errorf("removed with an inline policy: %v, %q", err, role.attached)
+}
+
+// NOTHING HOLDS A ROLE OUTSIDE THE BOUNDARY, and Crewlet's own role may not touch its policies:
+// it has no level, and every change says what a person has to do.
+func TestARoleOutsideTheBoundary(t *testing.T) {
+	for _, instead := range []string{"", "arn:aws:iam::" + accountID + ":policy/theirs"} {
+		a := newAmazon(t)
+		engine := connected(t, a, nil)
+		changed(t, engine, "ada", "create")
+		name, role := a.of(t, "ada")
+		held := role.boundary
+		role.boundary = instead
+		seen, err := engine.Accounts()
+		if err != nil || !seen["ada"].On || seen["ada"].Level != "" {
+			t.Errorf("read as %+v, %v", seen["ada"], err)
+		}
+		before := len(a.asked)
+		for _, change := range []string{"level", "grants", "enable", "disable", "remove"} {
+			no := refusal(func() error { _, err := engine.Change("ada", change); return err }())
+			if no == nil || !strings.Contains(no.Said, "the permissions boundary of "+name) || !strings.Contains(no.Remedy, "crewlet-acme-seat-boundary again in IAM, or delete the role there") {
+				t.Errorf("%s: %+v", change, no)
+			}
+		}
+		if did := a.did(before); len(did) > 0 {
+			t.Errorf("tried all the same: %q", did)
+		}
+
+		// Set again, it is as it was. With no policy left on it, it can be deleted without one.
+		role.boundary = held
+		if seen, err := engine.Accounts(); err != nil || seen["ada"].Level == "" {
+			t.Errorf("inside again: %+v, %v", seen["ada"], err)
+		}
+		role.boundary, role.attached = instead, nil
+		if _, err := engine.Change("ada", "remove"); err != nil || a.roles[name] != nil {
+			t.Errorf("empty, and not removed: %v", err)
+		}
 	}
 }
 

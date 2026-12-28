@@ -372,14 +372,17 @@ func (a *amazon) serve(w io.Writer, region, action string, q url.Values) (status
 		return http.StatusNotFound, "NoSuchEntity", "The role with name " + name + " cannot be found."
 	}
 	describe := func(name string, r *theirRole, whole bool) string {
-		var tags strings.Builder
+		var tags, more strings.Builder
 		if whole { // which the listing leaves out
+			if r.boundary != "" {
+				fmt.Fprintf(&more, "<PermissionsBoundary><PermissionsBoundaryType>Policy</PermissionsBoundaryType><PermissionsBoundaryArn>%s</PermissionsBoundaryArn></PermissionsBoundary>", r.boundary)
+			}
 			for key, value := range r.tags {
 				fmt.Fprintf(&tags, "<member><Key>%s</Key><Value>%s</Value></member>", key, value)
 			}
 		}
-		return fmt.Sprintf("<RoleId>%s</RoleId><RoleName>%s</RoleName><Path>%s</Path><CreateDate>%s</CreateDate><Description>%s</Description><AssumeRolePolicyDocument>%s</AssumeRolePolicyDocument><Tags>%s</Tags>",
-			r.id, name, r.path, r.made.UTC().Format(time.RFC3339), esc(r.about), url.QueryEscape(r.trust), tags.String())
+		return fmt.Sprintf("<RoleId>%s</RoleId><RoleName>%s</RoleName><Path>%s</Path><CreateDate>%s</CreateDate><Description>%s</Description><AssumeRolePolicyDocument>%s</AssumeRolePolicyDocument><Tags>%s</Tags>%s",
+			r.id, name, r.path, r.made.UTC().Format(time.RFC3339), esc(r.about), url.QueryEscape(r.trust), tags.String(), more.String())
 	}
 	list := func(of string, rows []string) {
 		// Two to a page, so that every listing has more than one.
