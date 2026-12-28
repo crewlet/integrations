@@ -1,0 +1,320 @@
+# Meta Ads, for the ad accounts of a company's business portfolio. Every call is made as one
+# system user of the company's, with the least of its three tokens that covers it, and carries
+# the proof that whoever sends it has the app's secret too. The program holds each call to the
+# ad accounts of the agent that asks, and says what a change can spend, which the company's own
+# limits hold.
+format: 1
+name: meta_ads
+version: 0.1.0
+title: Meta Ads
+summary: Agents run Facebook and Instagram ads within your spending limits, and an administrator allows what costs more.
+category: advertising
+hosts: [graph.facebook.com]
+
+program:
+  protocol: 1
+  # Meta starts a report with a POST, which changes nothing.
+  reads:
+    - {post: "https://graph.facebook.com/v27.0/*/insights"}
+    - {post: "https://graph.facebook.com/v27.0/*/value_rule_set_translation"}
+    - {post: "https://graph.facebook.com/v27.0/*/preview"}
+    - {post: "https://graph.facebook.com/v27.0/*/error_report"}
+    - {post: "https://graph.facebook.com/v27.0/*/adnetworkanalytics"}
+
+company:
+  steps:
+    - "In [Meta for Developers](https://developers.facebook.com/apps/), create a **Business** app in your business portfolio, or open yours, and add the **Marketing API**. Under **App settings > Advanced**, turn on **Require App Secret**, so that a token is of no use without the secret."
+    - "In [Business Settings](https://business.facebook.com/settings/system-users), under **System users**, add an **Employee** system user, never an Admin one. Assign it the ad accounts that agents work on, with **Manage campaigns**, or with **View performance** where they only read. Assign it the Pages, datasets, catalogs and apps that your ads use."
+    - "Press **Generate token** for it, choose your app, let the token **never expire**, and tick the permissions that each field below names. Do so once for each token."
+    - "Connect, set what agents may spend under **Spending**, and turn agents on under **Agents**. Without limits, nothing that costs more is made."
+  settings:
+    app_id:
+      kind: text
+      label: App ID
+      hint: "Your app's page shows it at the top."
+      example: "987654321012345"
+      shape: {pattern: "[0-9]{5,24}", says: digits alone}
+    app_secret:
+      kind: secret
+      label: App secret
+      hint: "**App settings > Basic**, behind **Show**."
+    read_token:
+      kind: secret
+      label: Read token
+      hint: "Tick **ads_read**, and only permissions that read, such as **pages_read_engagement**."
+      more: "Agents read with it. It can hold ads_read, pages_show_list, pages_read_engagement, pages_read_user_content, instagram_basic, leads_retrieval, read_audience_network_insights and read_insights. One that can change something is refused."
+    operate_token:
+      kind: secret
+      label: Operate token
+      hint: "Tick **ads_management**, **pages_read_engagement** and **pages_show_list**. Leave it out where agents only read."
+      more: "Changes are made with it. Add pages_manage_ads, catalog_management and the others that your agents' work takes. One that holds business_management is refused."
+      optional: true
+    admin_token:
+      kind: secret
+      label: Admin token
+      hint: "Tick **business_management** too. It makes only account changes that an administrator allows."
+      optional: true
+  check: {by: program}
+
+agent:
+  access:
+    levels:
+      - value: read
+        label: Read
+        note: "Reads campaigns, ad sets, ads, creatives, audiences and insights."
+      - value: operate
+        label: Operate
+        note: "Also pauses, lowers budgets and bids and makes paused campaigns at once, and asks before what can cost more or what customers see."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "Also asks for ad account changes, production events and deletes, which Meta can't undo."
+        administers: true
+    scope:
+      label: Ad accounts
+      one: ad account
+      shape: {pattern: "act_[0-9]{1,20}", says: "act_ and the digits of an ad account"}
+      required: true
+  settings:
+    business_resources:
+      kind: toggle
+      label: What no ad account owns
+      hint: "Let it work on the business portfolio, Pages, datasets, catalogs, apps and billing, for all that the system user is assigned."
+
+pages:
+  home: {label: Ads Manager, url: "https://adsmanager.facebook.com/"}
+  system_users: {label: [Business Settings, System users], url: "https://business.facebook.com/settings/system-users"}
+
+# THE PROOF IS IN EACH REQUEST'S ADDRESS, also where the rest of it is in the body: Meta takes
+# it from both, and a program writes no body that has a secret in it.
+auth:
+  read:
+    headers: {Authorization: "Bearer {company.read_token}"}
+    query: {appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.read_token}", secret: "{company.app_secret}", value: "{hex}"}
+  operate:
+    headers: {Authorization: "Bearer {company.operate_token}"}
+    query: {appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.operate_token}", secret: "{company.app_secret}", value: "{hex}"}
+  admin:
+    headers: {Authorization: "Bearer {company.admin_token}"}
+    query: {appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.admin_token}", secret: "{company.app_secret}", value: "{hex}"}
+  # The check alone uses this one, to see whether Meta asks for the proof.
+  unproven:
+    headers: {Authorization: "Bearer {company.read_token}"}
+  # The app asks Meta what each token may do.
+  about_read:
+    headers: {Authorization: "Bearer {company.app_id}|{company.app_secret}"}
+    query: {input_token: "{company.read_token}", appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.app_id}|{company.app_secret}", secret: "{company.app_secret}", value: "{hex}"}
+  about_operate:
+    headers: {Authorization: "Bearer {company.app_id}|{company.app_secret}"}
+    query: {input_token: "{company.operate_token}", appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.app_id}|{company.app_secret}", secret: "{company.app_secret}", value: "{hex}"}
+  about_admin:
+    headers: {Authorization: "Bearer {company.app_id}|{company.app_secret}"}
+    query: {input_token: "{company.admin_token}", appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.app_id}|{company.app_secret}", secret: "{company.app_secret}", value: "{hex}"}
+
+answers:
+  refused:
+    - {status: 401}
+    - {when: {error.code: ["190", "102"]}}
+  # Meta says all of its limits with the status of a wrong request. The one on how often an ad set's
+  # budget changes is over in an hour, so waiting for it helps nobody.
+  busy:
+    - {status: 429}
+    - {when: {error.code: ["4", "17", "32", "80000", "80001", "80002", "80003", "80004", "80005", "80006", "80008", "80009"]}}
+    - {when: {error.code: "80014"}}
+    - {when: {error.code: "613", error.error_subcode: {not: "1487632"}}}
+  says: [error.error_user_msg, error.message]
+
+spend:
+  account:
+    label: Ad account
+    hint: "Its ID with act_ before it."
+    example: "act_1112223333"
+    shape: {pattern: "act_[0-9]{1,20}", says: "act_ and the digits of an ad account"}
+  note: "Meta may spend more than a daily budget on a given day."
+
+atlas:
+  parts:
+    accounts:
+      by: program
+      label: Ad accounts
+      needs: The read token
+      holds: [{kind: vendor_account}]
+
+tools:
+  operations:
+    about: >-
+      Find an operation of Meta's Marketing API: its ID, which tool makes it, whether a call is made at once or asks an
+      administrator, and which permission and task it takes at Meta. Start here: read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID, path or purpose, such as campaign copies or custom audience users.", optional: true}
+      kind: {about: The tool that makes it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  read:
+    about: >-
+      Make any read of the Marketing API on your ad accounts. You get Meta's JSON. Name the fields that you want, since
+      Meta gives an ID alone without them. A long answer comes in parts: ask for fewer with limit, or go on with from.
+    args:
+      operation: {about: "The operation's ID, such as ad_account.customaudiences.list."}
+      id: {about: "What stands for the ID in its path. Leave it out where that is the ad account.", optional: true}
+      fields: {about: "Names of fields, such as id, name and status. Read what hangs off a thing with its own operation.", kind: list, optional: true}
+      query: {about: "Its other parameters as Meta names them, each as name=value: limit=50, after=…, filtering=[{\"field\":\"effective_status\",\"operator\":\"IN\",\"value\":[\"ACTIVE\"]}]", kind: list, optional: true}
+      account: {about: "The ad account, as act_ and its digits. Leave it out where you have one alone.", optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  accounts:
+    about: >-
+      List your ad accounts: currency, time zone, whether Meta shows their ads and why not, what they spent, the least
+      daily budget, and how many calls Meta allows your company's app.
+    by: program
+    writes: false
+  list:
+    about: >-
+      List the campaigns, ad sets or ads of one ad account, with their status, budgets, bids, targeting and what Meta's
+      review said. Amounts are in the ad account's currency.
+    args:
+      level: {about: What to list., options: [campaign, ad_set, ad]}
+      status: {about: "Only those that run, or only those that are paused.", options: [active, paused], optional: true}
+      limit: {about: "How many, 1 to 50. 25 where you leave it out.", kind: number, optional: true}
+      after: {about: Where the list goes on. The part before it says it., optional: true}
+      account: {about: "The ad account, as act_ and its digits. Leave it out where you have one alone.", optional: true}
+    by: program
+    writes: false
+  insights:
+    about: >-
+      Read what an ad account's ads brought and cost: spend, impressions, clicks, reach and app installs, in the ad
+      account's days and currency. Where Meta takes long to count, you get the number of a report to ask for again.
+    args:
+      level: {about: What a row is of. The ad account where you leave it out., options: [account, campaign, ad_set, ad], optional: true}
+      range: {about: "Which days, in the ad account's time zone. The last 7 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range.", optional: true}
+      end: {about: The last day., optional: true}
+      daily: {about: One row for each day., kind: toggle, optional: true}
+      breakdown: {about: Split each row by this., options: [age, gender, country, publisher_platform, platform_position, device_platform, impression_device], optional: true}
+      limit: {about: "How many rows, 1 to 100, which is also what you get where you leave it out.", kind: number, optional: true}
+      after: {about: Where the rows go on. The part before it says it., optional: true}
+      report: {about: "The number of a report that was started before. Give it with after, and leave all else out but account.", optional: true}
+      account: {about: "The ad account, as act_ and its digits. Leave it out where you have one alone.", optional: true}
+    by: program
+    writes: false
+  pause:
+    about: >-
+      Pause campaigns, ad sets or ads. It is made at once, each by itself, so one that Meta does not take keeps no other
+      from being paused.
+    args:
+      level: {about: What the IDs are of., options: [campaign, ad_set, ad]}
+      ids: {about: "1 to 50 IDs, all in one ad account.", kind: list}
+    by: program
+    from: operate
+    asks: {for: spend}
+  enable:
+    about: >-
+      Set campaigns, ad sets or ads to run. An administrator is asked first, and is shown what a day comes to then. What
+      is above each has to run too, or it shows nothing.
+    args:
+      level: {about: What the IDs are of., options: [campaign, ad_set, ad]}
+      ids: {about: "1 to 50 IDs, all in one ad account.", kind: list}
+    by: program
+    from: operate
+    asks: {for: spend}
+  set_budget:
+    about: >-
+      Set the budget of a campaign or an ad set, whichever of the two holds it. A lower one is set at once, and a higher
+      one is put to an administrator first, within the company's limits. Meta takes four changes an hour for an ad set.
+    args:
+      level: {about: What the ID is of., options: [campaign, ad_set]}
+      id: {about: Its ID.}
+      amount: {about: "The amount in the ad account's currency, such as 50.00."}
+      kind: {about: "Whether it is for each day, which is usual, or for as long as it runs.", options: [daily, lifetime], optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  set_bid:
+    about: >-
+      Set the bid of an ad set or an ad, or an ad set's bid strategy. A lower bid is set at once, and an administrator is
+      asked for the rest.
+    args:
+      level: {about: What the ID is of., options: [ad_set, ad]}
+      id: {about: Its ID.}
+      amount: {about: "The amount in the ad account's currency, such as 1.25.", optional: true}
+      strategy: {about: The bid strategy of an ad set., options: [LOWEST_COST_WITHOUT_CAP, LOWEST_COST_WITH_BID_CAP, COST_CAP, LOWEST_COST_WITH_MIN_ROAS], optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  change_targeting:
+    about: >-
+      Ask an administrator to change whom an ad set reaches: countries, ages and where it shows. The rest of its
+      targeting stays as it is.
+    args:
+      ad_set: {about: "The ad set's ID."}
+      countries: {about: "Two-letter codes, such as DE. They take the place of those before.", kind: list, optional: true}
+      age_min: {about: 13 to 65., kind: number, optional: true}
+      age_max: {about: "13 to 65, which is 65 and older.", kind: number, optional: true}
+      platforms: {about: "Of facebook, instagram, messenger and audience_network. Say all for whatever Meta chooses.", kind: list, optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  create_ad:
+    about: >-
+      Make an ad in an ad set, from a creative that is there, or from an image and new text. An administrator is asked,
+      and reads the text whole, unless you make it paused.
+    args:
+      ad_set: {about: "The ad set's ID."}
+      name: {about: "The ad's name, which customers don't see."}
+      creative: {about: "The creative's ID. Leave it out for a new one, and give the rest.", optional: true}
+      image_hash: {about: "The image's hash, as ad_account.adimages.list gives it.", optional: true}
+      page: {about: The ID of the Facebook Page that the ad is from., optional: true}
+      message: {about: The text above the image., optional: true}
+      headline: {about: The title below the image., optional: true}
+      link: {about: "Where a tap goes, an https address.", optional: true}
+      paused: {about: "Make it without showing it. That needs no administrator.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  create_app_campaign:
+    about: >-
+      Make a campaign for app installs, with its ad set and its ads. All of it is made at once and paused, so it shows
+      nothing until somebody enables it.
+    args:
+      name: {about: "The campaign's name."}
+      app: {about: "The app's ID at Meta."}
+      store_url: {about: "The app's address in the App Store or on Google Play."}
+      daily_budget: {about: "The amount in the ad account's currency, such as 50.00."}
+      countries: {about: "Two-letter codes, such as DE.", kind: list}
+      creatives: {about: "The IDs of 1 to 10 creatives. Each becomes an ad.", kind: list}
+      account: {about: "The ad account, as act_ and its digits. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  change:
+    about: >-
+      Make any other change in one of your ad accounts. What can't cost more and what nobody sees is made at once: a
+      pause, a lower amount, a new name, a label, whatever is made paused. What can cost more, and what customers see, is
+      put to an administrator first.
+    args:
+      operation: {about: "The operation's ID, such as ad_set.update."}
+      id: {about: "What stands for the ID in its path. Leave it out where that is the ad account.", optional: true}
+      body: {about: "A JSON object of the parameters that Meta takes. An update says only what it changes. Amounts are in cents, or whole in a currency without them.", optional: true}
+      account: {about: "The ad account, as act_ and its digits. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  administer:
+    about: >-
+      Ask an administrator for a change to an ad account or the business portfolio, for a production event, or for an
+      archive or a delete that nobody can undo. Pause instead where that is enough.
+    args:
+      operation: {about: "The operation's ID, such as campaign.delete."}
+      id: {about: "What stands for the ID in its path. Leave it out where that is the ad account.", optional: true}
+      body: {about: "A JSON object of the parameters that Meta takes.", optional: true}
+      account: {about: "The ad account, as act_ and its digits. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}
