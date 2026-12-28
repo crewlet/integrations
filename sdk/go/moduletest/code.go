@@ -35,6 +35,7 @@ var (
 
 // jobs are the parts of the engine that a definition has its app answer for.
 type jobs struct {
+	Chat     *chat
 	CodeHost *codeHost `yaml:"code_host"`
 }
 

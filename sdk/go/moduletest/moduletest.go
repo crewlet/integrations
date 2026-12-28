@@ -119,6 +119,7 @@ func (d *definition) fits(p module.Program) error {
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
 	one(len(d.Agent.Access.Trips) > 0, p.Trip != nil, "agent.access.trips", "Trip")
 	one(len(d.Agent.Access.Trips) > 0, p.TripBack != nil, "agent.access.trips", "TripBack")
+	one(d.Jobs.Chat.threads(), p.ChatThread != nil, "jobs.chat.thread", "ChatThread")
 	var reads, holds []string
 	for name, c := range p.Checks {
 		if c.Read != nil {

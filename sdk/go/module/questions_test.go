@@ -468,6 +468,29 @@ func TestWhatWasMissed(t *testing.T) {
 	asks(t, module.Program{}, missed+theCompanys+`}`).ends(`{"failed":"the program has no answer to \"missed\""}`)
 }
 
+// A THREAD OF THE COMPANY'S CHAT: the question reaches the handler whole, and what the
+// handler says is written as the engine reads it, with nothing beside a refusal.
+func TestTheQuestionAboutAThread(t *testing.T) {
+	const question = `{"do":"chat_thread",` + base + `,"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}},"channel":"C-1","thread":"2.0","most":100}`
+	p := module.Program{ChatThread: func(_ context.Context, _ *module.Run, q module.ChatThreadQuestion) (module.ChatThreadAnswer, error) {
+		if q.Agent.Handle != "ada" || q.Agent.Settings.Text("team") != "shop" || q.Connection != "tracker-eu" || !q.Company.Has("region") ||
+			q.Channel != "C-1" || q.Thread != "2.0" || q.Most != 100 {
+			t.Errorf("the handler has %+v", q)
+		}
+		return module.ChatThreadAnswer{Older: 7, Short: true, Messages: []module.ChatMessage{
+			{ID: "2.0", By: "u-7", Text: "The build is red.", Files: []string{"log.txt"}}, {ID: "2.4", Name: "Deploy bot"},
+		}}, nil
+	}}
+	asks(t, p, question).ends(`{"answer":{"messages":[{"id":"2.0","by":"u-7","text":"The build is red.","files":["log.txt"]},` +
+		`{"id":"2.4","name":"Deploy bot"}],"older":7,"short":true}}`)
+
+	refuses := module.Program{ChatThread: func(context.Context, *module.Run, module.ChatThreadQuestion) (module.ChatThreadAnswer, error) {
+		return module.ChatThreadAnswer{Older: 7}, &module.Refused{Said: "Ada is not in this channel."}
+	}}
+	asks(t, refuses, question).ends(`{"answer":{"refused":{"said":"Ada is not in this channel."}}}`)
+	asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"chat_thread\""}`)
+}
+
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {
