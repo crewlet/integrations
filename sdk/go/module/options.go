@@ -15,6 +15,9 @@ type OptionsAnswer struct {
 	// Where it says `levels: program` they are all there are, least first.
 	Levels []LevelOffer `json:"levels,omitempty"`
 
+	// Permissions are the ones that can't be given now.
+	Permissions []PermissionOffer `json:"permissions,omitempty"`
+
 	// Scope is what an agent can be narrowed to.
 	Scope *ScopeOffer `json:"scope,omitempty"`
 
@@ -44,6 +47,12 @@ type LevelOffer struct {
 	Administers bool   `json:"administers,omitempty"`
 
 	Closed *Closed `json:"closed,omitempty"`
+}
+
+// PermissionOffer is one permission of the definition's that can't be given now.
+type PermissionOffer struct {
+	Value  string  `json:"value"`
+	Closed *Closed `json:"closed"`
 }
 
 // Closed is why something can't be given yet, and Fix what opens it. URL is where.

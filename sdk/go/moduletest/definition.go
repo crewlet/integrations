@@ -135,7 +135,7 @@ func (d *definition) looks() bool {
 // company can limit.
 func (d *definition) offers() bool {
 	a := &d.Agent.Access
-	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
+	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all)+len(a.Permissions) > 0
 }
 
 // party is what a definition asks and keeps of the company, or of an agent.

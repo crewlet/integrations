@@ -216,7 +216,7 @@ The definition decides what is asked:
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
-| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` and `by: program` | No | 1 minute away at the most |
+| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
 | [`trip`](#trip) | `agent.access.trips` | No | 30 seconds away |
@@ -392,6 +392,7 @@ What can an agent be given now, and which ad accounts can the company set limits
 | Key | What it holds |
 |---|---|
 | `levels` | The levels that can't be given now, each `closed`. With `levels: program` it is all there are, least first, and each can have a `label`, a `note` and, where it can manage the vendor's own members or keys, `"administers":true` |
+| `permissions` | Those of the definition's `permissions` that can't be given now, each as `{"value":"workflows","closed":{…}}` |
 | `scope` | What an agent can be narrowed to, as `entries`. `"open":true` says that others can be named too, as for a list that is too long, and `why_not` why there is no list |
 | `grants` | The permissions that can stand beside a level |
 | `grant_scope` | What a grant can name, where that is not the scope's entries |
@@ -425,7 +426,7 @@ What does each of these agents have at the vendor? Where the program makes the a
 | Key | What it holds |
 |---|---|
 | `handle`, `name`, `settings` | The agent, and what was answered and is kept for it |
-| `on`, `level`, `scope`, `grants` | What the company wants for it. A grant is `{"permission":"labels.write","scope":["p-7"]}`, and without `scope` it holds wherever it can |
+| `on`, `level`, `permissions`, `scope`, `grants` | What the company wants for it. `permissions` stand in place of a level, where the definition gives them one by one, as `{"contents":"write","issues":"read"}`: one that is not there is one it has no access to. A grant is `{"permission":"labels.write","scope":["p-7"]}`, and without `scope` it holds wherever it can |
 | `account` | The account that the engine knows, with other ids under `also` by which the vendor's events name it |
 | `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
 | `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
@@ -443,7 +444,8 @@ What does each of these agents have at the vendor? Where the program makes the a
 | `there` | Whether it has an account. With `false`, nothing else counts, and what a person gave for the agent is good no longer |
 | `on` | Whether the account can be used |
 | `id`, `name`, `also` | Who it is. `id` has to be there, and is the one in `account` where the program made that. `also` has 8 at the most |
-| `level`, `scope`, `grants` | What it may do now, as the vendor says and not as the question does. `level` is the `value` of one, and 500 entries in the scope and 100 grants are the most |
+| `level`, `permissions`, `scope`, `grants` | What it may do now, as the vendor says and not as the question does. Of an app whose tokens are made with what the company wants, a permission is the lower of that and what the vendor gave. `level` is the `value` of one, and 500 entries in the scope and 100 grants are the most |
+| `ceiling` | What the vendor has the agent's app registered with, as `permissions` are, past which only a person there raises it. Leave it out where there is no such thing. A permission that the definition has not is passed over |
 | `credential` | `good`, or `gone` where the vendor has it no longer. Leave it out where the vendor can't tell |
 | `ends` | When what it signs in with stops working |
 | `retired` | The program's own credentials that it still has besides the one in use, 20 at the most and each with a `label`. The engine asks for a `retire`, which deletes them, so leave out one that a person made |
@@ -474,9 +476,9 @@ One step of a change to an agent's account.
 
 | `change` | When it is asked, and for what |
 |---|---|
-| `create` | The agent is on and has no account. Make one with its level, scope and grants, and what it signs in with |
+| `create` | The agent is on and has no account. Make one with its level or permissions, its scope and its grants, and what it signs in with |
 | `enable` | Its account is off. Turn it on with all of that, and make what it signs in with where `agent` has no `credential`, or `have` says that it is `gone` |
-| `level`, `scope`, `grants` | The account has another one than the company wants. Give it that one |
+| `level`, `scope`, `grants` | The account has another one than the company wants. Give it that one. `level` is asked for `permissions` as well: where the vendor's owner has to let the app have one first, the answer [waits](#change) for them |
 | `mint` | It has nothing to sign in with, or that is gone or ends soon. Make it |
 | `disable` | The agent was turned off, or left the company. Turn its account off, and keep it |
 | `revoke` | After that. Delete what it signs in with, but for what the vendor [gives out once](#a-secret-given-out-once) |
@@ -731,7 +733,7 @@ An agent calls a tool.
  "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}, "level": "read", "scope": ["p-7"]}}
 ```
 
-The `level`, `scope` and `grants` are what the company gives the agent, as in [`accounts`](#accounts). **Where the vendor does not hold it to them, your program has to**, as where a key reaches a whole account.
+The `level` or `permissions`, the `scope` and the `grants` are what the company gives the agent, as in [`accounts`](#accounts). **Where the vendor does not hold it to them, your program has to**, as where a key reaches a whole account.
 
 The engine has held `args` to the definition: what isn't `optional` is there, and each is of its kind, a text, a number, true or false, or a list of texts.
 
