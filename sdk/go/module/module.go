@@ -36,6 +36,9 @@ type Program struct {
 	Missed func(ctx context.Context, run *Run, q MissedQuestion) ([]Try, error)
 	Resend func(ctx context.Context, run *Run, q ResendQuestion) (ResendAnswer, error)
 
+	// Fetch looks up what an event leaves out, for `fetch` in one of `webhook.events`.
+	Fetch func(ctx context.Context, run *Run, q FetchQuestion) (FetchAnswer, error)
+
 	// Accounts reads what each agent has at the vendor: for `agent.check`, where a person
 	// makes an agent's account, and for `agent.access`, where Change does.
 	Accounts func(ctx context.Context, run *Run, q AccountsQuestion) (AccountsAnswer, error)
@@ -227,6 +230,8 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 			}
 			return answer.planned()
 		})
+	case "fetch":
+		return ask(ctx, run, do, question, orRefuses(p.Fetch))
 	case "chat_thread":
 		return ask(ctx, run, do, question, orRefuses(p.ChatThread))
 	}

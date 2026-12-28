@@ -345,6 +345,25 @@ type access struct {
 	Trips   trips
 }
 
+// first is the entry of an agent's scope that a person named first, for what takes a single
+// one, and nil while it has none. THE ENGINE TAKES A DEFINITION WITH IT only where every
+// agent has to name one.
+func (a *access) first(of *Agent) (any, error) {
+	var scope struct{ Required bool }
+	if a.Scope.Kind == yaml.MappingNode {
+		if err := a.Scope.Decode(&scope); err != nil {
+			return nil, fmt.Errorf("agent.access.scope: %w", err)
+		}
+	}
+	switch {
+	case !scope.Required:
+		return nil, errors.New("{agent.scope.first} takes an agent.access.scope with required: true")
+	case of == nil || len(of.Scope) == 0:
+		return nil, nil
+	}
+	return of.Scope[0], nil
+}
+
 // permission is one of them. Only is write for one that nobody has for reading, and Needs
 // what it does nothing without.
 type permission struct {

@@ -121,11 +121,12 @@ program:
   protocol: 1
   reads:
     - {post: "https://api.example.com/v1/*/search"}
+    - {post: "https://api.example.com/v1/projects/*:getIamPolicy"}
     - {post: https://api.example.com/graphql, when: {json.operationName: [People, Teams]}}
     - {put: https://api.example.com/v1/domains/crewlet-check.invalid, body: "{}"}
 ```
 
-A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
+A `*` is one part of the path, whatever stands there, a verb behind a colon included. `*:getIamPolicy` is any one with that verb alone, as Google's APIs have one at the end of an address. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
@@ -279,6 +280,8 @@ In `company` and `base`, and in an agent's `settings`, **a secret is `true`**, a
 
 **Each agent has a `short`** beside its `handle` and its `name`: the front of the handle and a part of its hash, 27 characters at the most, such as `ada-fdee43`. It is what `{agent.short}` stands for in the definition, for a vendor that allows few characters. No two agents share one, so name what you make for an agent by it, and never cut a handle yourself.
 
+**`{agent.scope.first}` stands for the entry of its scope that a person named first**, for what takes a single one, such as a tool's default project. It can stand in a box, a request or a header, but not in a host. Every agent has to name an entry then (`agent.access.scope` with `required: true`), and no group in the scope's pattern can have the name `first`. The kit fills it in where a request has it, and draws no box.
+
 The definition decides what is asked:
 
 | `do` | Asked where the definition has | May write | `until` is |
@@ -288,6 +291,7 @@ The definition decides what is asked:
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
+| [`fetch`](#fetch) | `fetch: {by: program}` in one of `webhook.events` | No | 30 seconds away |
 | [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
@@ -512,6 +516,44 @@ Both can be left out, and then the answer is `{}`.
 - **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question for that address find `deliveries_missed` for some days after.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
+### `fetch`
+
+What does this event leave out? Some vendors tell that a comment was written, and not what it says or whom it mentions. The event says so, and reads the rest from `fetched`:
+
+```yaml
+webhook:
+  events:
+    - when: {event: comment.created}
+      fetch: {by: program}
+      did: Somebody commented on a page
+      for: {account: "fetched.mentions[]", waits: true, because: You were mentioned}
+      by: author.id
+      text: fetched.text
+```
+
+The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does `by`: without it nobody could tell an agent's own act, and the agent would wake itself. And `tells` is taken before the program is asked.
+
+```json
+{"event": 0,
+ "delivery": {"headers": {"X-Tracker-Event": "comment"}, "query": {"site": "acme"},
+              "body": {"event": "comment.created", "author": {"id": "u-7"}, "comment": {"id": "7"}}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `event` | Which one it is, by its place under `webhook.events`, from 0 |
+| `delivery` | What the vendor sent: its `body`, its `query`, and those of its `headers` that the definition reads. What proves it is left out |
+
+```json
+{"fetched": {"text": "Ada, can you look at this?", "mentions": ["u-ada"]}}
+```
+
+`fetched` is an object of at most 64 KiB, so shorten a long text yourself.
+
+- **The engine routes nothing else meanwhile**, so ask for no more than the event reads. A program that fails is asked again, for some ten minutes in all, and is left alone in between for longer the more time it took.
+- **With `refused`, or once those tries are over**, the event is judged by what the delivery itself says, with nothing under `fetched`. So refuse where the vendor won't tell, such as for a comment that is gone by now.
+- **Nothing of it is kept.** An event that the vendor sends again is looked up again.
+
 ### `options`
 
 What can an agent be given now, and which ad accounts can the company set limits for? The question has no keys of its own, but for the `agents` of a program that [looks as them](#questions). With nobody on yet it is not asked, and a person names the first agent's scope and the ad accounts themselves. While one that is on can't sign in, the engine takes the `scope` as `open`.
@@ -636,7 +678,7 @@ The answer `{}` says that the step is done. It can have more:
 | `off`, `gone` | `true` where the account can't be used any more, and where there is none any more |
 | `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does after a `revoke` all secrets but one [given out once](#a-secret-given-out-once) |
 | `did` | What was done, where the step's sentence does not say it |
-| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
+| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most. Until then an answer of [`accounts`](#accounts) that says otherwise counts as one from before the change, and nobody is told of a change by hand. A `refused` and a `failed` count as they are |
 | `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. Where that is a [trip](#trip), its name stands under `trip` in place of the `url`, and the agent's row has its button. It never stands beside a `refused` |
 
 - **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. One that a [trip](#trip_back) has brought by then counts too, but for a `rotate`. Where a result has `unkept`, delete what was made, and answer `failed`.

@@ -320,6 +320,40 @@ func TestWhatIsNotThereToSignWith(t *testing.T) {
 	}
 }
 
+// THE FIRST OF WHAT AN AGENT WAS GIVEN STANDS WHERE ONE VALUE GOES, and only where every agent
+// has to have one.
+func TestTheFirstOfAScope(t *testing.T) {
+	const agent = "agent:\n  settings:\n"
+	scoped := func(scope string) string {
+		file := definedFrom(t, stores, agent, "agent:\n  access:\n    levels: [{value: read, label: Read, note: Reads.}]\n    scope: "+scope+"\n  settings:\n")
+		return definedFrom(t, file, "X-Region: \"{company.region}\"", "X-Region: \"{agent.scope.first}\"")
+	}
+	for name, c := range map[string]struct {
+		scope string
+		has   []string
+		want  string // what is said of the request, where the vendor got none
+	}{
+		"it has two":      {"{label: Projects, one: project, required: true}", []string{"shop", "lab"}, ""},
+		"it has none yet": {"{label: Projects, one: project, required: true}", nil, `{agent.scope.first} has no value yet, and "own" can't sign without it`},
+		"it may have none": {"{label: Projects, one: project, empty: every project}", []string{"shop"},
+			"{agent.scope.first} takes an agent.access.scope with required: true"},
+	} {
+		var got []string
+		engine, all := keeps(t, scoped(c.scope), asks(&got, `"send":{"method":"GET","url":"`+bucket+`","as":"own"}`), nil)
+		engine.Agents["ada"].Scope = c.has
+		said := sends(t, engine, &got, "look")
+		if c.want == "" {
+			if len(*all) != 1 || (*all)[0].header.Get("X-Region") != "shop" {
+				t.Errorf("%s: %s, and the vendor got %+v", name, said, *all)
+			}
+			continue
+		}
+		if len(*all) > 0 || !strings.Contains(said, c.want) {
+			t.Errorf("%s: it is\n  %s\nwant\n  %s", name, said, c.want)
+		}
+	}
+}
+
 // WHAT SIGNS A REQUEST FOR ITS ADDRESS SIGNS NO OTHER, on the same host either: there the
 // program reads where it was sent on to. Another host has it without its signature, as any.
 func TestASignedRequestThatIsSentOn(t *testing.T) {
