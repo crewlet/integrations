@@ -1,9 +1,11 @@
 // Command meta_ads is the program of the Meta Ads module.
 //
-// # Agents share the company's system user
+// # Whom a call is made as
 //
-// Every call is made as the one system user that the company has at Meta, with the token that may
-// do the least and still covers it ([desk.as]). The engine holds an agent to its level, and this
+// Agents share the one system user that the company has at Meta, and each call is made with the
+// token that may do the least and still covers it ([api.as]). The company may give an agent a
+// system user of its own instead ([systemUsers], [changeUser]), which every call of that agent's is
+// made as, so that Meta's own history names the agent. Either way the engine holds an agent to its level, and this
 // program to its ad accounts: a call is placed in one of them ([desk.place]), everything that it
 // names is looked at first ([desk.holds]), and what comes back is cut to them ([desk.cut]).
 //
@@ -27,8 +29,10 @@ import (
 )
 
 var program = module.Program{
-	Company: company,
-	Options: options,
+	Company:  company,
+	Options:  options,
+	Accounts: systemUsers,
+	Change:   changeUser,
 	Tools: map[string]module.Tool{
 		"operations": operations,
 		"read":       read,

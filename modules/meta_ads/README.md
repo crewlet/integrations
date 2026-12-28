@@ -2,7 +2,7 @@
 
 Agents work on your Facebook and Instagram ads through [Meta's Marketing API](https://developers.facebook.com/docs/marketing-apis/): campaigns, ad sets, ads and creatives, audiences, insights, and the Pages, datasets, catalogs and lead forms that ads use.
 
-**Every agent works as your company's one system user**, and Crewlet holds each to its own ad accounts and its level. **An administrator allows what can cost more or what customers see**, and nothing goes past the limits that you set for each ad account. No agent ever holds a token.
+**Agents work as your company's one system user, or each as one of its own**, and Crewlet holds each to its own ad accounts and its level. **An administrator allows what can cost more or what customers see**, and nothing goes past the limits that you set for each ad account. No agent ever holds a token.
 
 > Nobody has tried this module with a real account yet. It is built and tested on what Meta publishes of its API, v27.0.
 
@@ -23,11 +23,11 @@ Agents work on your Facebook and Instagram ads through [Meta's Marketing API](ht
 
 Each call is made with the token that may do the least of those that cover it. A read is never made with the admin token. A token that may do more than it is for, is of another app or is of another user is refused.
 
-**A token that expires is not renewed.** Crewlet says when it ends, and you paste a new one.
+**A token that you paste is not renewed.** Crewlet says when it ends, and you paste a new one.
 
 ## Turn an agent on
 
-There is nothing to set up at Meta. Choose the agent's **ad accounts** and its level:
+Choose the agent's **ad accounts** and its level:
 
 | Level | The agent may |
 |---|---|
@@ -37,7 +37,33 @@ There is nothing to set up at Meta. Choose the agent's **ad accounts** and its l
 
 The business portfolio, Pages, datasets, catalogs, apps and billing are in no ad account. An agent reaches those by themselves only where you turn on **What no ad account owns**, and then all that the system user is assigned.
 
-Meta writes every change down as the system user's. Which agent made it stands in Crewlet's own records.
+Under **Account** you choose whom Meta sees:
+
+| Account | What it means |
+|---|---|
+| The company's | There is nothing to set up. Meta writes every change down as the one system user's, and which agent made it stands in Crewlet's own records |
+| Its own | Crewlet makes the agent an Employee system user, `crewlet-` and its handle, and Meta writes down each of its changes as that one's |
+
+### System users of their own
+
+Crewlet makes them with the token of an **Admin** system user, which it uses for nothing else:
+
+1. In Business Settings, under **System users**, add an **Admin** system user, or open yours, and generate a token for your app with `business_management` and `ads_management`.
+2. Paste it in the connection's settings as **Admin system user's token**, with the **Business portfolio ID** from **Business Settings > Business info**.
+
+Such an agent has its ad accounts and nothing else, at the tasks of its level:
+
+| Level | Tasks | Its token has |
+|---|---|---|
+| Read | View performance | `ads_read`, and what your tokens have of the permissions that only read |
+| Operate | Manage campaigns, View performance | `ads_management` and `ads_read`, and what else your tokens have but `business_management` |
+| Administer | Manage ad account and the two above | All of that, and `business_management` |
+
+- **Its token lives for 60 days**, and Crewlet makes another before it ends. The one before is revoked first, so for a moment the agent's calls are refused.
+- **A permission that your tokens get later** comes to the agent with its next token. Make that at once with **New token** on the Agents tab.
+- **Pages, datasets and catalogs** you assign to its system user yourself, in Business Settings.
+- **Turned off, or back to the company's**, it loses its ad accounts and its token. Meta deletes no system user, so it stays there, and is used again when the agent is turned on.
+- **Meta lets a portfolio have few system users.** Where it makes no more, the agent's row says so, and the agent can work with the company's.
 
 ## What an agent can do
 

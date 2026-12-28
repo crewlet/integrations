@@ -11,14 +11,33 @@ import (
 	"github.com/crewlet/integrations/sdk/go/module"
 )
 
-// The company's tokens, all of one system user, by what each is for. Each name is also that of
-// the definition's auth that signs with it.
+// The tokens by what each is for. Each name is also that of the definition's auth that signs with
+// it.
 const (
 	readToken    = "read"
 	operateToken = "operate"
 	adminToken   = "admin"
+
+	// makerToken is an Admin system user's. It makes the agents' own system users, and no call of
+	// an agent's is made with it.
+	makerToken = "maker"
+
+	// agentToken is that of an agent's own system user.
+	agentToken = "agent"
 )
 
+// inWords is a token in words for people.
+func inWords(name string) string {
+	switch name {
+	case makerToken:
+		return "admin system user's token"
+	case agentToken:
+		return "agent's own token"
+	}
+	return name + " token"
+}
+
+// tokenNames are those of the company's one system user, which the agents share.
 var tokenNames = []string{readToken, operateToken, adminToken}
 
 // token is what Meta says of one.
@@ -39,10 +58,14 @@ const tokenFor = 10 * time.Minute
 
 // token asks Meta what a token may do. again asks anew.
 func (a *api) token(ctx context.Context, name string, again bool) (token, error) {
+	key := "token/" + name
+	if name == agentToken {
+		key = a.of(key)
+	}
 	return a.tokens.do(name, func() (token, error) {
 		var kept token
 		if !again {
-			if there, err := a.run.Recall(ctx, "token/"+name, &kept); err == nil && there && a.now.Sub(kept.Read) < tokenFor {
+			if there, err := a.run.Recall(ctx, key, &kept); err == nil && there && a.now.Sub(kept.Read) < tokenFor {
 				return kept, nil
 			}
 		}
@@ -67,7 +90,7 @@ func (a *api) token(ctx context.Context, name string, again bool) (token, error)
 		if of.Expires > 0 {
 			kept.Ends = time.Unix(of.Expires, 0).UTC()
 		}
-		a.remember(ctx, "token/"+name, kept)
+		a.remember(ctx, key, kept)
 		return kept, nil
 	})
 }
@@ -100,7 +123,7 @@ func known(permission string) bool {
 
 // wrong is why the token is not one to work with, and empty where it is.
 func (t token) wrong(name, app string) string {
-	of := "The " + name + " token "
+	of := "The " + inWords(name) + " "
 	var other, writes []string
 	for _, s := range t.Scopes {
 		if !known(s) {
@@ -130,15 +153,19 @@ func (t token) wrong(name, app string) string {
 		return of + "lacks the permission ads_management."
 	case name == operateToken && slices.Contains(t.Scopes, "business_management"):
 		return of + "may change the business portfolio, with business_management. Only the admin token has that."
-	case name == adminToken && !slices.Contains(t.Scopes, "business_management"):
+	case (name == adminToken || name == makerToken) && !slices.Contains(t.Scopes, "business_management"):
 		return of + "lacks the permission business_management."
 	}
 	return ""
 }
 
 // as is the token that may do the least and still covers a call. ONLY WHAT AN ADMINISTRATOR
-// ALLOWS IS MADE WITH THE ADMIN TOKEN, and never a read.
+// ALLOWS IS MADE WITH THE ADMIN TOKEN, and never a read. An agent with a system user of its own has
+// one token for all, which its level alone was made with, and never one of the company's.
 func (a *api) as(ctx context.Context, class meta.Class, need []string) (string, error) {
+	if a.agent != "" {
+		return a.asItself(ctx, need)
+	}
 	names := []string{operateToken}
 	switch class {
 	case meta.Read:

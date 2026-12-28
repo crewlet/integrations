@@ -45,6 +45,7 @@ type graph struct {
 	looks  int  // how often a report is not done yet
 	calls  []string
 	writes []string
+	staff  staff
 	forms  []url.Values // of the writes
 	reads  []*http.Request
 }
@@ -171,6 +172,9 @@ func (s *graph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if slices.Contains(unsent, strings.ToLower(name)) {
 			s.t.Errorf("%s has %s in its body", path, name)
 		}
+	}
+	if s.staff.answers(s, r.Method, path, token, query, form, answers, fail) {
+		return
 	}
 	if is, set := s.files[r.Method+" "+path]; set {
 		if r.Method == http.MethodGet || strings.HasSuffix(path, "/insights") {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 )
@@ -47,6 +48,15 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 			out.Ends = t.Ends
 		}
 	}
+	if a.has.Has("maker_token") || a.has.Has("business_id") {
+		ends, err := a.makes(ctx, q.Test, &out)
+		if err != nil {
+			return none, err
+		}
+		if !ends.IsZero() && (out.Ends.IsZero() || ends.Before(out.Ends)) {
+			out.Ends = ends
+		}
+	}
 	if found, err := a.unproven(ctx); err != nil {
 		return none, looked(err)
 	} else if found != nil {
@@ -76,6 +86,31 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 		out.Facts = append(out.Facts, module.Fact{Label: "Shows no ads", Value: inLine(strings.Join(stopped, ", "), 400)})
 	}
 	return out, nil
+}
+
+// makes looks at what makes the agents' own system users, and is when that ends. While a person
+// tries it a wrong one is refused, and later it is found: the agents that share the company's
+// system user go on.
+func (a *api) makes(ctx context.Context, test bool, out *module.CompanyAnswer) (time.Time, error) {
+	var t token
+	var no *module.Refused
+	if closed := a.cantMake(); closed != nil {
+		no = &module.Refused{Said: "The admin system user's token and the business portfolio's ID go together, and one of them is missing.",
+			Remedy: "Give both, or neither where all agents work with the company's system user"}
+	} else {
+		var err error
+		if t, no, err = a.maker(ctx); err != nil {
+			return time.Time{}, looked(err)
+		}
+	}
+	if no != nil && test {
+		return time.Time{}, no
+	}
+	if no != nil {
+		out.Found = append(out.Found, module.Found{Kind: module.LevelUnavailable, Title: "No agent can get a system user of its own", Said: no.Said,
+			Remedy: no.Remedy, URL: no.URL, About: "maker_token"})
+	}
+	return t.Ends, nil
 }
 
 // tierOf is Meta's word for how many calls an app is allowed, for people.
@@ -125,7 +160,7 @@ const mostOffered = 500
 func options(ctx context.Context, run *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
 	a := apiOf(run, q.Question)
 	scope := &module.ScopeOffer{}
-	answer := module.OptionsAnswer{Scope: scope, Where: home}
+	answer := module.OptionsAnswer{Scope: scope, Where: home, Own: a.cantMake()}
 	all, err := a.reach(ctx, true)
 	if err != nil {
 		scope.Open, scope.WhyNot = true, "Meta did not list the ad accounts. Name one by its ID, or try again in a few minutes."
