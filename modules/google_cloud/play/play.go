@@ -2,8 +2,8 @@
 // vitals and the monthly reports.
 //
 // An app is what an agent is narrowed to, by its package name. A person invites the agent's
-// account in Play Console with the permissions of its level, and every call is held to its apps
-// before it goes out ([made]).
+// account in Play Console with the permissions of its level, or Crewlet does once an admin has signed
+// in ([invite]). Every call is held to the agent's apps before it goes out ([made]).
 //
 // # Edits
 //

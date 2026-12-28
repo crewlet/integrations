@@ -16,18 +16,21 @@ import (
 // users is the page of Play Console where a person invites one.
 const users = "https://play.google.com/console/developers/users-and-permissions"
 
-// gives are the permissions that a person ticks for an agent's account, by the level that it has.
-var gives = map[string]string{
-	"read":       viewing,
-	"operate":    strings.Join([]string{viewing, replying, presence, onTests, testers, onProduction}, ", "),
-	"administer": strings.Join([]string{viewing, replying, presence, onTests, testers, onProduction, financial, orders}, ", "),
+// gives are the permissions that an agent's account has at Google, by the level that it has. Each
+// level has those of the one below it.
+var gives = map[string][]string{
+	"read":       {viewing},
+	"operate":    {viewing, replying, presence, onTests, testers, onProduction},
+	"administer": {viewing, replying, presence, onTests, testers, onProduction, financial, orders},
 }
 
-var identity = growth.Identity{At: catalog.At, Reaches: reaches, Asks: asks}
+var identity = growth.Identity{At: catalog.At, Reaches: reaches, Asks: asks,
+	Users: &growth.Users{Keep: asAdministrator, Gives: invite, Takes: takeOut, Entries: "apps", Undo: undo}}
 
 // reaches is which of its apps the agent's account sees. Google does not show an account what else
-// it may do, so the level is empty.
-func reaches(ctx context.Context, run *module.Run, _ module.Question, m module.Member) (map[string]string, error) {
+// it may do. So the level that it comes to is there only while somebody who manages users is signed
+// in for the company.
+func reaches(ctx context.Context, run *module.Run, q module.Question, m module.Member) (map[string]string, error) {
 	c := run.HTTP(asAgent)
 	out := map[string]string{}
 	for _, name := range m.Scope {
@@ -38,7 +41,10 @@ func reaches(ctx context.Context, run *module.Run, _ module.Question, m module.M
 			out[name] = ""
 		}
 	}
-	return out, nil
+	if !q.Company.Has(asAdministrator) {
+		return out, nil
+	}
+	return out, levels(ctx, run, q, m, out)
 }
 
 // What Google Play says to somebody who asks about an app.
@@ -63,11 +69,21 @@ func lets(ctx context.Context, c *http.Client, name string) (string, error) {
 
 // asks is what a person does so that an account has its level at these apps.
 func asks(email string, m module.Member, entries []string) module.Waits {
+	return module.Waits{For: "Invite " + email + " as a user with these permissions for " + these(entries) + ": " + strings.Join(gives[m.Level], ", "), URL: users}
+}
+
+// undo is what a person does at apps that the agent is no longer to have.
+func undo(email string, entries []string) module.Waits {
+	return module.Waits{For: "Take the permissions for " + these(entries) + " from " + email, URL: users}
+}
+
+// these are apps in a sentence.
+func these(entries []string) string {
 	at := strings.Join(entries[:min(len(entries), 5)], ", ")
 	if len(entries) > 5 {
 		at += " and the others"
 	}
-	return module.Waits{For: "Invite " + email + " as a user with these permissions for " + growth.Line(at, 400) + ": " + gives[m.Level], URL: users}
+	return growth.Line(at, 400)
 }
 
 // offered are the apps that an agent can be given: those that the company names, or those that its

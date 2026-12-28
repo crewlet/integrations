@@ -203,7 +203,7 @@ Each is a product of its own on the same page: connect Google Cloud first, then 
 
 An agent signs in to all of these as one Google account, `cg-` and its short name, which is in the identity project and says `Made by Crewlet for its agent` and its handle. It is not the account that it has for Google Cloud. The first of the products that you turn the agent on for makes it. It is turned off once the agent is on at none of them, and deleted once none has it. No key is made here either: the engine signs in as it for an hour at a time, with the least that each call needs.
 
-**A person adds the account at Google**, since none of these lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself. In Google Analytics an Administrator can sign in once instead, and [Crewlet adds it](#google-analytics).
+**A person adds the account at Google**, since none of these lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself. In [Google Analytics](#google-analytics) and [Google Play](#google-play) an administrator can sign in once instead, and Crewlet adds it.
 
 Crewlet turns the products' APIs on in the identity project, and makes one more account there, `crewlet-reader`, which says `Made by Crewlet to read for the company.` Add it as well and the form lists what there is to choose from. Without it you type that.
 
@@ -289,6 +289,11 @@ It works as AdMob does: Google Cloud first, one person who signs in for the comp
 | Operate | Also Reply to reviews, Manage store presence, Release to testing tracks, Manage testing tracks and Release to production | All that, halt a rollout, make drafts and change who tests. It asks you before customers or testers see anything: a release, a reply, a listing, a price |
 | Administer | Also View financial data and Manage orders and subscriptions, or Admin to change users | All that, and ask you about refunds, buyers' subscriptions, deleted products, taxes, signing keys and users |
 
+**Name your developer account and sign in with Google** on this product's form, as the account's owner or an admin, and Crewlet does a person's part itself: it invites an agent's account for its apps with the permissions in the table, changes them with the level, and takes them away where the agent no longer has the app or is turned off. It needs the OAuth client that [AdMob's section](#admob) says how to make, steps 2 and 3, with this product's redirect URI. Google has no narrower sign-in for users, so this one could do whatever that person may at Google Play. Crewlet finds agents' accounts among the users with it, changes those, and does nothing else.
+
+- **A permission that no level has stays**, such as **Manage policy declarations**. So does **Admin** at Administer, which a person gives. What an account may do with every app isn't changed either.
+- **An access that has expired stays expired**, since somebody set that date. The agent's row says so.
+- **Without that sign-in** Google doesn't show what an account may do. Crewlet sees which apps an agent reaches, and holds the agent to its level itself.
 - **A change is one edit.** Crewlet opens it, makes up to ten changes in it and commits it, which sends them to Google's review where there is one. If Google refuses any of them, the edit is thrown away and nothing has changed.
 - **What Google is reviewing stays in review.** Until that is over it takes no other change of the app, not even a halt. The agent can take the review back and send all of it again, which an administrator is always asked about.
 - **What is there now is read in one edit, and the change is made in the next.** So what somebody changes in the second between them isn't seen, and the agent's track, listing or product takes its place.

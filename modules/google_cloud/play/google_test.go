@@ -59,6 +59,10 @@ type play struct {
 	page    int               // how many of them Google lists at once, where that is not all
 	rows    []any             // of any vitals
 
+	in     map[string]string             // the developer account that an app is in, by the app
+	users  map[string]map[string]*member // of a developer account, by email
+	admins map[string]bool               // the developer accounts whose users [growthtest.Person] manages
+
 	reviewing bool         // Google is reviewing changes of the apps
 	no        string       // why it takes no edit
 	commits   []url.Values // how each edit was committed
@@ -108,6 +112,9 @@ func (p *play) answer(email, at string, r *http.Request, body obj) (int, any) {
 	path, is := strings.CutPrefix(strings.TrimPrefix(r.URL.Path, "/upload"), "/androidpublisher/v3/")
 	if !is {
 		p.T.Errorf("Google Play has no %s", at)
+	}
+	if at, is := strings.CutPrefix(path, "developers/"); is && email == growthtest.Person {
+		return p.managed(at, r, body)
 	}
 	path, is = strings.CutPrefix(path, "applications/")
 	if !is {
