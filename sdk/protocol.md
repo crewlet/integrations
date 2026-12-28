@@ -216,7 +216,7 @@ The definition decides what is asked:
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
-| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program` | No | 1 minute away at the most |
+| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
 | [`trip`](#trip) | `agent.access.trips` | No | 30 seconds away |
