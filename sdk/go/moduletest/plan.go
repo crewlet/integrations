@@ -86,7 +86,9 @@ type Told struct {
 // one that spends more than the company lets it ([Engine.Spend]).
 //
 // What is given back has the words as the administrator reads them, and each request as the
-// program wrote it, with the content of each file in its place and without what signs it.
+// program wrote it, with the content of each file in its place and without what signs it. An
+// id that an earlier write brings stands there by its name: {edit.id}, also in the Path of a
+// request's URL.
 func (e *Engine) Plan(agent, tool string, args map[string]any) (module.PlanAnswer, error) {
 	e.t.Helper()
 	p, err := e.plan(agent, tool, args)
@@ -101,6 +103,10 @@ func (e *Engine) Plan(agent, tool string, args map[string]any) (module.PlanAnswe
 // the agent of each is given back. The first that is not made stops the rest, unless the
 // plan says that each stands by itself.
 //
+// Of a plan that is Staged the agent reads less than this: that it was done, that nothing was
+// changed, or that it may have been done. Where the engine sends its Undo, what came of that
+// stands last. Have the vendor fail at each of the writes to see it.
+//
 // The engine makes a call of [module.ClassOperate] without asking anybody, and in the same way.
 func (e *Engine) Allow(agent, tool string, args map[string]any) ([]Told, error) {
 	e.t.Helper()
@@ -112,21 +118,24 @@ func (e *Engine) Allow(agent, tool string, args map[string]any) ([]Told, error) 
 	defer cancel()
 	r := e.making(agent, p.files)
 	all := make([]Told, 0, len(p.writes))
-	stops := false
+	ids, stops, unsaid := map[string]string{}, false, ""
 	for _, w := range p.writes {
 		told := Told{To: cmp.Or(w.To, p.To), Outcome: NotSent}
 		switch {
 		case stops:
 			told.Why = "one before it was not made"
+		case unsaid != "":
+			told.Why = unsaid
 		case ctx.Err() != nil:
 			told.Why = fmt.Sprintf("the %s that the engine takes for all of them were over", maxMaking)
 		default:
-			r.makes(ctx, w, &told)
+			r.makes(ctx, w, ids, &told)
+			unsaid = p.learns(&w, told, ids)
 		}
 		stops = stops || told.Outcome != Made && !p.Each
 		all = append(all, told)
 	}
-	return all, nil
+	return r.undoes(ctx, p, all, ids), nil
 }
 
 // making is the engine making an agent's call itself, which gave these files.
@@ -134,9 +143,9 @@ func (e *Engine) making(agent string, files map[string]File) *run {
 	return &run{Engine: e, do: "plan", about: []string{agent}, writes: true, files: files, memory: &e.memory}
 }
 
-// makes sends one request of a plan, and says what came of it.
-func (r *run) makes(ctx context.Context, w planWrite, told *Told) {
-	out, _, err := r.answered(ctx, w.request(), func(int) bool { return true })
+// makes sends one request of a plan, with these ids in it, and says what came of it.
+func (r *run) makes(ctx context.Context, w planWrite, ids map[string]string, told *Told) {
+	out, _, err := r.answered(ctx, w.request(func(of string) string { return ids[of] }), func(int) bool { return true })
 	no, isRefusal := errors.AsType[refusal](err)
 	header := func(name string) (string, bool) {
 		value, there := out.Headers[strings.ToLower(name)]
@@ -196,6 +205,7 @@ type planned struct {
 	Money   *money          `json:"money"`
 	Judged  jsontext.Value  `json:"judged"`
 	Writes  jsontext.Value  `json:"writes"`
+	Undo    *planWrite      `json:"undo"`
 	Refused *module.Refused `json:"refused"`
 
 	writes []planWrite
@@ -206,9 +216,10 @@ type planned struct {
 // planWrite is one request of a plan. It has nothing else that a request of the program's
 // own can have, so whatever else stands there is not taken.
 type planWrite struct {
+	Name    string            `json:"name"`
 	To      string            `json:"to"`
 	Method  string            `json:"method"`
-	URL     string            `json:"url"`
+	URL     whither           `json:"url"`
 	As      string            `json:"as"`
 	Where   map[string]string `json:"where"`
 	Headers map[string]string `json:"headers"`
@@ -216,14 +227,25 @@ type planWrite struct {
 	Answer  map[string]string `json:"answer"`
 }
 
-func (w *planWrite) request() request {
-	return request{Method: w.Method, URL: w.URL, As: w.As, Where: w.Where, Headers: w.Headers, Body: w.Body}
+// request is the write with an id wherever it needs one.
+func (w *planWrite) request(id func(of string) string) request {
+	body := slices.Clone(w.Body)
+	for i, p := range body {
+		if p.from != "" {
+			body[i] = piece{text: []byte(id(p.from))}
+		}
+	}
+	return request{Method: w.Method, URL: w.URL.with(id), As: w.As, Where: w.Where, Headers: w.Headers, Body: body}
 }
 
-// body is what the write sends, but for what signs it. A file is left out that is not in files.
+// body is what the write sends, but for what signs it. A file is left out that is not in files,
+// and an id stands there by its name.
 func (w *planWrite) body(files map[string]File) (all []byte) {
 	for _, p := range w.Body {
 		all = append(append(all, p.text...), files[strings.TrimPrefix(p.file, "args.")].Bytes...)
+		if p.from != "" {
+			all = append(all, gap(p.from)...)
+		}
 	}
 	return all
 }
@@ -344,8 +366,14 @@ func (r *run) takesPlan(p *planned) error {
 		w := &p.writes[i]
 		write, err := r.takesWrite(fmt.Sprintf("writes[%d]", i), w, len(p.writes) > 1)
 		all, p.PlanAnswer.Writes = append(all, err), append(p.PlanAnswer.Writes, write)
-		written += len(w.URL) + len(w.body(nil))
+		written += len(w.URL.with(gap)) + len(w.body(nil))
 	}
+	if p.Undo != nil {
+		undo, err := r.takesWrite("undo", p.Undo, true)
+		all, p.PlanAnswer.Undo = append(all, err), &undo
+		written += len(p.Undo.URL.with(gap)) + len(p.Undo.body(nil))
+	}
+	all = append(all, p.takesChain())
 	amiss(written > maxWritten, "the addresses and bodies of the writes are %d bytes long together, and the most is %d", written, maxWritten)
 	return errors.Join(all...)
 }
@@ -392,12 +420,16 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 			all = append(all, fmt.Errorf("%s.answer.%s: %w", at, name, err))
 		}
 	}
-	write := module.PlanWrite{To: w.To, As: w.As, Where: w.Where, Answer: w.Answer}
-	_, err := (&turn{run: r, agent: r.about[0]}).allows(w.request())
+	write := module.PlanWrite{Name: w.Name, To: w.To, As: w.As, Where: w.Where, Answer: w.Answer}
+	if err := w.URL.takes(); err != nil {
+		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
+	}
+	// Nobody knows its ids yet, and "0" is one that is a number too.
+	_, err := (&turn{run: r, agent: r.about[0]}).allows(w.request(func(string) string { return "0" }))
 	if _, is := errors.AsType[unfetched](err); err != nil && !is { // which waits until it is allowed
 		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
 	}
-	req, err := http.NewRequestWithContext(r.t.Context(), w.Method, w.URL, bytes.NewReader(w.body(r.files)))
+	req, err := http.NewRequestWithContext(r.t.Context(), w.Method, w.URL.with(gap), bytes.NewReader(w.body(r.files)))
 	if err != nil {
 		return write, err // which can't be, of an address and a method that the engine sends
 	}

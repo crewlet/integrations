@@ -233,7 +233,7 @@ func TestAProgramThatBreaksTheProtocol(t *testing.T) {
 		"no level":                  {[]string{`{"log":"a","level":"loud"}`}, `"loud" is no level: a line is debug, info, warn or error`},
 		"no number":                 {[]string{`{"call":"1","read":"a"}`}, `"\"1\"": json: cannot unmarshal JSON string`},
 		"a send with a word more":   {[]string{`{"call":1,"send":{"methd":"GET"}}`}, `: unknown object member name "methd"`},
-		"a body of something else":  {[]string{`{"call":1,"send":{"method":"POST","body":[{}]}}`}, `a piece of a body is a text, bytes, a file or a secret`},
+		"a body of something else":  {[]string{`{"call":1,"send":{"method":"POST","body":[{}]}}`}, `a piece of a body is a text, bytes, a file, a secret or from`},
 		"bytes as json":             {[]string{`{"call":1,"send":{"method":"POST","body":[{"bytes":"YQ==","in":"json"}]}}`}, `a piece of a body says what it is written in where it is a secret, and nowhere else`},
 		"a number twice":            {[]string{send(1), send(1)}, `it used the number 1 again before that call was over`},
 		"33 calls":                  {many(33), `it has more than 32 calls open at once`},
