@@ -24,7 +24,7 @@ import (
 type definition struct {
 	Name    string
 	Version string
-	Hosts   []template
+	Hosts   []host
 	Pages   map[string]struct{ URL template }
 	Program *struct {
 		Protocol int
@@ -233,6 +233,13 @@ func (p *party) makes(given module.Values) {
 
 // made is a new secret in this form: 32 bytes that nobody can guess.
 func made(form string) string {
+	if len(publics(form)) > 0 {
+		key, err := madeKey(form)
+		if err != nil {
+			panic(err) // a key is made of random bytes alone
+		}
+		return key
+	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key) // which never fails
 	switch form {
@@ -269,6 +276,7 @@ type setting struct {
 	Only     map[string]texts
 	Options  []option
 	Shape    *shape
+	Run      *runs
 }
 
 // shape is how a typed text has to look.
@@ -327,6 +335,10 @@ func (p *party) value(named string, given module.Values) (any, error) {
 	name, further, isFurther := strings.Cut(named, ".")
 	s, is := p.Settings[name]
 	if !is {
+		key, _ := given[name].(string)
+		if form := p.Keeps[name].Make; key != "" && slices.Contains(publics(form), further) {
+			return public(form, key, further)
+		}
 		return given[named], nil
 	}
 	if !p.asked(name, given) {
@@ -347,6 +359,8 @@ func (p *party) value(named string, given module.Values) (any, error) {
 			return nil, fmt.Errorf("%s is %v, which is no address", name, v)
 		}
 		return strings.ToLower(u.Host), nil
+	case isFurther && s.Kind != "choice":
+		return s.Shape.part(fmt.Sprint(v), further), nil
 	case s.Kind != "choice":
 		return v, nil
 	}
@@ -380,6 +394,9 @@ func (p *party) told(given module.Values) (module.Values, error) {
 	var all []error
 	for name, s := range p.Settings {
 		all = append(all, put(name, s.Kind == "secret"))
+		for _, part := range s.Shape.parts() {
+			all = append(all, put(name+"."+part, false))
+		}
 		for _, o := range s.Options {
 			for further := range o.With {
 				all = append(all, put(name+"."+further, false))
@@ -389,6 +406,9 @@ func (p *party) told(given module.Values) (module.Values, error) {
 	for name, k := range p.Keeps {
 		if k.Issued == nil { // else it is fetched when a request needs it
 			all = append(all, put(name, k.Secret))
+		}
+		for _, shown := range publics(k.Make) {
+			all = append(all, put(name+"."+shown, false))
 		}
 	}
 	return told, errors.Join(all...)
@@ -486,18 +506,6 @@ func (t *tool) amiss(args map[string]any) error {
 		}
 	}
 	return errors.Join(all...)
-}
-
-// reaches is whether a request may go to u: to one of the definition's hosts.
-func (d *definition) reaches(u *url.URL, from values) bool {
-	return slices.ContainsFunc(d.Hosts, func(h template) bool {
-		if h.alone() == "" {
-			h = append(template{{words: "https://"}}, h...)
-		}
-		// Nothing goes to one whose place is not filled yet.
-		at, err := h.address(from)
-		return err == nil && origin(at) == origin(u)
-	})
 }
 
 // leads is whether a person may be sent to u: to one of the definition's hosts, or to where

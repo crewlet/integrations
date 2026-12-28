@@ -51,7 +51,7 @@ func (e *Engine) about(handle string) (module.Agent, error) {
 	}
 	e.def.Agent.makes(a.Given)
 	settings, err := e.def.Agent.told(a.Given)
-	return module.Agent{Handle: handle, Name: called(handle), Settings: settings}, err
+	return module.Agent{Handle: handle, Name: called(handle), Short: short(handle), Settings: settings}, err
 }
 
 // asks has the run's question be about an agent, whose own credentials it may then sign
@@ -240,7 +240,8 @@ func (e *Engine) look(about []string) (map[string]module.Account, error) {
 
 // The most that the engine keeps of an agent's account.
 const (
-	maxOf      = 500 // of a scope, and of what can be chosen
+	maxOf      = 500  // of a scope, and of what can be chosen
+	maxOffered = 2000 // grants: AWS writes some 1,060 that an agent may be given
 	maxGrants  = 100
 	maxAlso    = 8
 	maxRetired = 20

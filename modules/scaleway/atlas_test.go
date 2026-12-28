@@ -76,6 +76,7 @@ func furnished(t *testing.T) *desk {
 	} {
 		d.s.rows[path] = rows
 	}
+	d.s.buckets[shop+" fr-par"], d.s.buckets[org+" fr-par"], d.s.buckets[shop+" pl-waw"] = []string{"assets", "logs"}, []string{"backups"}, []string{"assets"}
 	return d
 }
 
@@ -107,6 +108,12 @@ func TestTheAtlasHasWhatTheProjectsHold(t *testing.T) {
 		},
 		"redis": {"datastore scaleway/redis/r1", "datastore scaleway/redis/r1 belongs_to " + mainAt, "datastore scaleway/redis/r1 engine=redis",
 			"datastore scaleway/redis/r1 engine_version=7.2.5", "datastore scaleway/redis/r1 name=cache", "datastore scaleway/redis/r1 region=fr-par-1", "datastore scaleway/redis/r1 runs_on " + mainAt},
+		"buckets": {
+			"bucket scaleway/buckets/fr-par/assets", "bucket scaleway/buckets/fr-par/assets belongs_to " + shopAt, "bucket scaleway/buckets/fr-par/assets name=assets", "bucket scaleway/buckets/fr-par/assets region=fr-par",
+			"bucket scaleway/buckets/fr-par/backups", "bucket scaleway/buckets/fr-par/backups belongs_to " + mainAt, "bucket scaleway/buckets/fr-par/backups name=backups", "bucket scaleway/buckets/fr-par/backups region=fr-par",
+			"bucket scaleway/buckets/fr-par/logs", "bucket scaleway/buckets/fr-par/logs belongs_to " + shopAt, "bucket scaleway/buckets/fr-par/logs name=logs", "bucket scaleway/buckets/fr-par/logs region=fr-par",
+			"bucket scaleway/buckets/pl-waw/assets", "bucket scaleway/buckets/pl-waw/assets belongs_to " + shopAt, "bucket scaleway/buckets/pl-waw/assets name=assets", "bucket scaleway/buckets/pl-waw/assets region=pl-waw",
+		},
 		"containers": {"workload scaleway/containers/c1", "workload scaleway/containers/c1 name=mailer", "workload scaleway/containers/c1 runs_on " + shopAt},
 		"functions": {"workload scaleway/functions/f1", "workload scaleway/functions/f1 name=resize", "workload scaleway/functions/f1 runs_on " + mainAt,
 			"workload scaleway/functions/f2", "workload scaleway/functions/f2 name=stray"},
@@ -129,7 +136,7 @@ func TestTheAtlasHasWhatTheProjectsHold(t *testing.T) {
 			continue
 		}
 		slices.Sort(want)
-		if have := lines(got); !slices.Equal(have, want) {
+		if have := lines(got.Entries); !slices.Equal(have, want) {
 			t.Errorf("%s has\n%s\nwant\n%s", part, strings.Join(have, "\n"), strings.Join(want, "\n"))
 		}
 	}
@@ -141,7 +148,7 @@ func TestTheAtlasHasWhatTheProjectsHold(t *testing.T) {
 // TestAPartWithoutItsSetIsNotRead, says which set it is, and the others are read.
 func TestAPartWithoutItsSetIsNotRead(t *testing.T) {
 	parts := map[string]string{"servers": "InstancesReadOnly", "clusters": "KubernetesReadOnly", "balancers": "LoadBalancersReadOnly", "databases": "RelationalDatabasesReadOnly",
-		"redis": "RedisReadOnly", "dns": "DomainsDNSReadOnly", "containers": "ContainersReadOnly", "functions": "FunctionsReadOnly"}
+		"redis": "RedisReadOnly", "buckets": "ObjectStorageBucketsRead", "dns": "DomainsDNSReadOnly", "containers": "ContainersReadOnly", "functions": "FunctionsReadOnly"}
 	d := furnished(t)
 	whole := d.s.policies["pol-company"].rules[0].Sets
 	for part, set := range parts {
@@ -149,14 +156,14 @@ func TestAPartWithoutItsSetIsNotRead(t *testing.T) {
 		_, err := d.Atlas(part)
 		refusedWith(t, err, "lacks "+set)
 		for other := range parts {
-			if got, err := d.Atlas(other); other != part && (err != nil || len(got) == 0) {
-				t.Errorf("without %s the part %s comes to %d entries, %v", set, other, len(got), err)
+			if got, err := d.Atlas(other); other != part && (err != nil || len(got.Entries) == 0) {
+				t.Errorf("without %s the part %s comes to %d entries, %v", set, other, len(got.Entries), err)
 			}
 		}
 	}
 	d.s.holds(rule{Sets: []string{"DomainsDNSReadOnly"}, Organization: org})
 	got, err := d.Atlas("dns")
-	if have := lines(got); err != nil || !slices.Contains(have, "hostname www.example.com resolves_to host addr/192.0.2.2") {
+	if have := lines(got.Entries); err != nil || !slices.Contains(have, "hostname www.example.com resolves_to host addr/192.0.2.2") {
 		t.Errorf("with nothing that says whose an address is, it is %q, %v", have, err)
 	}
 }
@@ -175,12 +182,12 @@ func TestAPartIsReadWholeOrNotAtAll(t *testing.T) {
 			t.Fatal(err)
 		}
 		d.s.rows[path] = many
-		if got, err := d.Atlas(part); err != nil || len(got) != len(before)+len(many) {
-			t.Errorf("%s: of %d more there are %d, %v", part, len(many), len(got)-len(before), err)
+		if got, err := d.Atlas(part); err != nil || len(got.Entries) != len(before.Entries)+len(many) {
+			t.Errorf("%s: of %d more there are %d, %v", part, len(many), len(got.Entries)-len(before.Entries), err)
 		}
 		d.s.answers["GET "+path] = answer{status: http.StatusBadGateway, body: "oops"}
 		if got, err := d.Atlas(part); err == nil {
-			t.Errorf("%s: one place that is down leaves %d", part, len(got))
+			t.Errorf("%s: one place that is down leaves %d", part, len(got.Entries))
 		}
 		delete(d.s.answers, "GET "+path)
 	}
@@ -190,4 +197,28 @@ func TestAPartIsReadWholeOrNotAtAll(t *testing.T) {
 			t.Errorf("%s: a list without an end comes to %v", part, err)
 		}
 	}
+}
+
+// TestTheBucketsAreReadWholeOrNotAtAll: where one project's in one region can't be read, or the
+// projects can't, none are, and the atlas keeps what it had.
+func TestTheBucketsAreReadWholeOrNotAtAll(t *testing.T) {
+	for body, c := range map[string]struct {
+		status int
+		want   string
+	}{
+		"<Error><Code>SlowDown</Code><Message>Please reduce your request rate.</Message></Error>": {http.StatusBadRequest, "Please reduce your request rate."},
+		"<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>":                {http.StatusForbidden, "lacks ObjectStorageBucketsRead"},
+		"<html>somebody else's</html>":                       {http.StatusOK, "reading the buckets of nl-ams"},
+		"<ListAllMyBucketsResult><Buckets><Bucket><Name>cut": {http.StatusOK, "reading the buckets of nl-ams"},
+	} {
+		d := furnished(t)
+		d.s.answers["GET s3 "+backend+" nl-ams"] = answer{status: c.status, body: body}
+		if got, err := d.Atlas("buckets"); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%.30s leaves %d, %v, want %q", body, len(got.Entries), err, c.want)
+		}
+	}
+	d := furnished(t)
+	d.s.answers["GET /account/v3/projects"] = answer{status: http.StatusForbidden, body: "{}"}
+	_, err := d.Atlas("buckets")
+	refusedWith(t, err, "may not read the Organization's projects")
 }

@@ -2,7 +2,11 @@ package moduletest
 
 import (
 	"cmp"
+	"crypto/ecdsa"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"maps"
 	"net/url"
@@ -18,19 +22,27 @@ import (
 //   - https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html
 //   - https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sig-v4-header-based-auth.html
 type sigV4 struct {
-	Service string
+	Service template
 	Region  template
 	KeyID   template `yaml:"key_id"`
 	Secret  template
 	Token   template
+
+	// Certificate signs in place of the three before it, as with IAM Roles Anywhere.
+	//
+	//   - https://docs.aws.amazon.com/rolesanywhere/latest/userguide/authentication-sign-process.html
+	Certificate *certificate
 }
 
 // s3 is whether it is for S3, which signs a path as it was sent, has a slash of a key's
 // name for one like any other, and is told the hash of the body.
-func (s *sigV4) s3() bool { return s.Service == "s3" }
+func (s *sigV4) s3() bool { return len(s.Service) == 1 && s.Service[0].words == "s3" }
 
 // heads are the headers it writes.
 func (s *sigV4) heads() []string {
+	if s.Certificate != nil {
+		return []string{"Authorization", "X-Amz-Date", "X-Amz-X509"}
+	}
 	all := []string{"Authorization", "X-Amz-Date", "X-Amz-Security-Token"}
 	if s.s3() {
 		all = append(all, "X-Amz-Content-Sha256")
@@ -76,14 +88,27 @@ var (
 
 // sign signs all of o, whose address is written by now ([sigV4.addresses]).
 func (s *sigV4) sign(o *outgoing, fill func(template) (string, error), now time.Time) error {
-	var with [4]string
-	for i, t := range []template{s.Region, s.KeyID, s.Secret, s.Token} {
+	parts := []template{s.Service, s.Region, s.KeyID, s.Secret, s.Token}
+	if c := s.Certificate; c != nil {
+		parts = []template{s.Service, s.Region, c.By, c.Name}
+	}
+	with := make([]string, 5)
+	for i, t := range parts {
 		var err error
 		if with[i], err = fill(t); err != nil {
 			return err
 		}
 	}
-	region, id, secret, token := with[0], with[1], with[2], with[3]
+	service, region, id, secret, token := with[0], with[1], with[2], with[3], with[4]
+	var leaf *x509.Certificate
+	var own *ecdsa.PrivateKey
+	if c := s.Certificate; c != nil {
+		var err error
+		if leaf, own, err = c.leaf(with[2], with[3], now); err != nil {
+			return err
+		}
+		o.header.Set("X-Amz-X509", base64.StdEncoding.EncodeToString(leaf.Raw))
+	}
 
 	at, body := now.UTC().Format("20060102T150405Z"), digest(string(o.body))
 	o.header.Set("X-Amz-Date", at)
@@ -113,15 +138,27 @@ func (s *sigV4) sign(o *outgoing, fill func(template) (string, error), now time.
 
 	day := at[:len("20060102")]
 	scope, key := day, []byte("AWS4"+secret)
-	for i, part := range []string{day, region, s.Service, "aws4_request"} {
+	for i, part := range []string{day, region, service, "aws4_request"} {
 		if key = under(sha256.New, key, part); i > 0 {
 			scope += "/" + part
 		}
 	}
-	signature := hex.EncodeToString(under(sha256.New, key,
-		strings.Join([]string{"AWS4-HMAC-SHA256", at, scope, digest(strings.Join(lines, "\n"))}, "\n")))
+	algorithm := "AWS4-HMAC-SHA256"
+	if leaf != nil {
+		algorithm, id = "AWS4-X509-ECDSA-SHA256", leaf.SerialNumber.String()
+	}
+	whole := strings.Join([]string{algorithm, at, scope, digest(strings.Join(lines, "\n"))}, "\n")
+	sum := under(sha256.New, key, whole)
+	if leaf != nil {
+		hash := sha256.Sum256([]byte(whole))
+		var err error
+		if sum, err = ecdsa.SignASN1(rand.Reader, own, hash[:]); err != nil {
+			return err
+		}
+	}
+	signature := hex.EncodeToString(sum)
 	o.signed(signature)
-	o.header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+id+"/"+scope+", SignedHeaders="+list+", Signature="+signature)
+	o.header.Set("Authorization", algorithm+" Credential="+id+"/"+scope+", SignedHeaders="+list+", Signature="+signature)
 	return nil
 }
 

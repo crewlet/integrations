@@ -1,0 +1,53 @@
+# A made-up cloud that keeps no key: it trusts what a key of the company's vouches for.
+format: 1
+name: trust
+version: 1.0.0
+title: Trust Cloud
+summary: Each agent signs in as itself, and no key is stored there.
+category: cloud
+hosts:
+  - signin.trust.example
+  - {host: "{service}.{region}.trust.example", where: {service: [compute, queues], region: "[a-z]{2}-[0-9]"}}
+
+program: {protocol: 1}
+
+company:
+  settings:
+    slug: {kind: text, label: Short name, shape: {pattern: "[a-z0-9-]{1,20}", says: "small letters, digits and dashes, 20 at most"}}
+    team: {kind: text, label: Team}
+    anchor:
+      kind: text
+      label: Trust anchor
+      shape: {pattern: "trust:(?P<account>[0-9]+):(?P<id>[a-z0-9]+)(?:/(?P<profile>[a-z]+))?", says: "trust:, the account, a colon and its id"}
+      run: {by: program, label: Setup script, language: sh, from: [company.slug, company.authority]}
+  keeps:
+    authority: {secret: true, make: authority}
+    key: {secret: true, make: es256}
+
+agent:
+  keeps:
+    session: {secret: true, issued: {post: https://signin.trust.example/sessions, as: certified, parts: {id: Answer.Id, key: Answer.Key}, lasts: 1h}}
+
+auth:
+  certified:
+    headers: {X-Account: "{company.anchor.account}"}
+    sigv4: {service: signin, region: eu-1, certificate: {by: "{company.authority}", name: "crewlet-{company.slug}-seat-{agent.short}", lasts: 15m}}
+  assertion:
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt: {algorithm: ES256, key: "{company.key}", key_id: "{company.key.id}", subject: "{agent.short}", lasts: 10m}
+  files:
+    where: {project: "[a-z]{3}-[0-9]{4}", mode: [plain, "as team"]}
+    headers: {X-Mode: "{request.mode}"}
+    sigv4: {service: s3, region: eu-1, key_id: "{agent.session.id}@{request.project}", secret: "{agent.session.key}"}
+  anywhere:
+    sigv4: {service: "{host.service}", region: "{host.region}", key_id: "{agent.session.id}", secret: "{agent.session.key}"}
+
+answers:
+  gone: {status: 400, when: {"Error.Codes.Code[]": [NoSuchThing]}}
+
+tools:
+  look:
+    about: Look at a thing.
+    args: {at: {about: Its address}, as: {about: Who asks}, where: {about: What for, optional: true}}
+    by: program
+    writes: false

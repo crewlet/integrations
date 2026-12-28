@@ -29,13 +29,20 @@ type Agent struct {
 	Handle string `json:"handle"`
 	Name   string `json:"name"`
 
+	// Short is the handle in 27 characters at the most, small letters, digits and dashes,
+	// with a part of its hash, so that no two agents share one. It is for a vendor that allows
+	// few characters, and is what `{agent.short}` stands for in the definition.
+	Short string `json:"short"`
+
 	// Settings are what was answered for this agent, and what the engine keeps for it.
 	Settings Values `json:"settings"`
 }
 
 // Values are a form's answers and what is kept beside them, by the definition's name
 // for each. What has no value is left out. A choice's further values stand under its
-// name and their own, such as "region.host".
+// name and their own, such as "region.host", and so do the named groups of a text's
+// `shape.pattern`, and what a key that the engine made shows of itself: "key.jwks" and
+// "key.id", or "authority.certificate".
 //
 // A SECRET IS ONLY EVER true. The engine signs requests with it, and tells no program
 // what it is.

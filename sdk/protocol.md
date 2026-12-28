@@ -84,6 +84,7 @@ A number is free again once the call is over: when its result has been read, and
 | `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` |
 | `url` | The whole address with its query. Its host must be one of the definition's `hosts`, and no part of its path may be `.` or `..`, where a `%2F` counts as a slash and a `%2E` as a dot |
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
+| `where` | What it is signed for, by name, where the auth has [`where`](#requests) |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
 | `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, or the place of a [secret for the vendor](#webhook) |
@@ -108,7 +109,10 @@ auth:
 
 - The claim of a `jwt` is a list of one text: the method, the path, and the query's parameters in the order of their names, none of it escaped, such as `GET /v1/apps?filter[name]=a b`. `without` names the parameters that the vendor leaves out of it.
 - An `hmac` is written as `value` says, with `{hex}` or `{base64}`, in the place `{hmac}`. Its `hash` is `sha1`, `sha256` or `sha512`.
-- With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
+- **A key of the company's own** signs a `jwt` as `ES256`, where the engine makes it (`make: es256`), or vouches for the certificate that signs a request under `sigv4` (`make: authority`), as AWS's IAM Roles Anywhere takes one: `certificate: {by: "{company.authority}", name: "acme-{company.slug}-seat-{agent.short}", lasts: 15m}` in place of `key_id`, `secret` and `token`. The engine makes such a certificate for each request. The name says who signs in, so a program has no part in it.
+- **One auth signs for all the hosts of a cloud** where a program chooses a part of a host's name. The definition says what may stand there, as one of some words or by a pattern: `hosts: [{host: "{service}.{region}.example.com", where: {service: [compute, queues], region: "[a-z]{2}-[0-9]"}}]`. Then `sigv4: {service: "{host.service}", region: "{host.region}", …}` signs for what stands in the request's address.
+- **A program says what each request is signed for** where the vendor takes that in what signs it and nowhere else, such as whose project's files it lists. The definition says under the auth what may stand there, as it does for a part of a host's name: `files: {where: {project: "[a-z]{3}-[0-9]{4}"}, sigv4: {…, key_id: "{company.key_id}@{request.project}"}}`. The request brings the words: `"as": "files", "where": {"project": "abc-0001"}`. It is refused with one missing, one too many, or one that the definition does not allow. They are no secrets, and an administrator reads them beside a planned request. No request that the definition writes itself goes out as such an auth, and neither does a tool server's.
+- With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-X509` where there is a `certificate`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
 
 **A question that only looks may send only what reads.** `GET` and `HEAD` do. For any other request that changes nothing, such as a search by `POST`, the definition says so:
 
@@ -128,6 +132,8 @@ The last line is how to ask what a credential may do where the vendor has no add
 **A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts`, `change` and `trip_back` it is a `failed` as long as an earlier change is still settling at the vendor, or nobody has said yet which account is the agent's, since the credential may be good in a moment.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
+
+A path reads an answer in XML too, from the document's own element on: `AssumeRoleResponse.AssumeRoleResult.Credentials.AccessKeyId`. Elements of one name are a list, and `[]` of a single one is that one. Attributes are not read. The program itself is given the answer's text.
 
 A vendor's no keeps nothing. A yes keeps all of the request's values or none of them, and then the result has `"unkept":"…"`, which says why. The credential exists at the vendor by then, so take it back there.
 
@@ -206,13 +212,18 @@ Every question has these:
 | `connection` | What the company calls this connection |
 | `company` | What the company answered, and what is kept for it, by the definition's names |
 
-In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does.
+In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
+
+**A key that the engine makes for the company** (`make: es256` or `make: authority` under `keeps`) is `true` like any secret, and what a vendor is told to trust stands beside it: `key.jwks`, a JSON Web Key Set, with `key.id`, the key's name there, or `authority.certificate`, in PEM.
+
+**Each agent has a `short`** beside its `handle` and its `name`: the front of the handle and a part of its hash, 27 characters at the most, such as `ada-fdee43`. It is what `{agent.short}` stands for in the definition, for a vendor that allows few characters. No two agents share one, so name what you make for an agent by it, and never cut a handle yourself.
 
 The definition decides what is asked:
 
 | `do` | Asked where the definition has | May write | `until` is |
 |---|---|---|---|
 | [`company`](#company) | `company.check: {by: program}` | Yes, but not with `"test":true` | 2 minutes away, for a test 1 minute |
+| [`draw`](#draw) | `run: {by: program}` in one of the company's settings | No request at all | 10 seconds away |
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
@@ -282,6 +293,45 @@ The kinds of what is found:
 | `coverage_partial` | A connection that works, over less than it could reach |
 
 Where nothing works, answer `refused`.
+
+### `draw`
+
+Some vendors keep no key of a company's, and trust one that the company has. Somebody with the rights to has to say so there once. What is the text they run for that?
+
+```yaml
+company:
+  settings:
+    slug: {kind: text, label: Short name, shape: {pattern: "[a-z0-9-]{1,20}", says: small letters and dashes}}
+    anchor:
+      kind: text
+      label: Trust anchor
+      shape: {pattern: "acme:(?P<account>[0-9]+):(?P<id>[a-z0-9]+)", says: "acme:, the account, a colon and its id"}
+      run:
+        by: program
+        label: Setup script
+        hint: Run it in the shell of the vendor's console.
+        language: sh
+        from: [company.slug, company.authority]
+  keeps:
+    authority: {secret: true, make: authority}
+```
+
+```json
+{"setting": "anchor", "company": {"slug": "acme", "authority": true, "authority.certificate": "-----BEGIN CERTIFICATE-----\n…"}}
+```
+
+```json
+{"text": "#!/bin/sh\nacme anchors create --name crewlet-acme …\n"}
+```
+
+| Key | What it holds |
+|---|---|
+| `setting` | The setting that the text is for. What the text prints answers it |
+| `text` | All of the text, 64 KiB at the most |
+
+- **It is asked while the person types**, before anything is saved, and again whenever something it is written from changes. So it sends no request, and `company` has only what `from` names. An answer that isn't there yet is left out: say what to do first with `refused`.
+- **Somebody runs it as it is**, with all the rights they have. So it does no harm when it runs twice, and prints what the setting asks for at its end. A text with a private key in it, or with a character that nobody can see, is not taken.
+- **What a person typed is data in it.** Quote each value for the language of the text.
 
 ### `webhook`
 
@@ -406,7 +456,7 @@ What can an agent be given now, and which ad accounts can the company set limits
 | `where` | The page at the vendor on which a person acts |
 | `vendor_account` | What the company is called there |
 
-Each list has 500 entries at the most, and names none twice. `closed` says why something can't be given yet, and maybe what opens it (`fix`) and where. An entry of `grants` has:
+`grants` has 2,000 entries at the most and any other list 500, and none names one twice. `closed` says why something can't be given yet, and maybe what opens it (`fix`) and where. An entry of `grants` has:
 
 | Key | What it holds |
 |---|---|
@@ -674,7 +724,7 @@ These are the kinds. "Your own" is a key that begins with your vendor, which is 
 | `host` | A server or a virtual machine | Your own, or `addr/192.0.2.7` for one that only its address names | `address`*, `port`, `open_port`*, `containers`, `region`* |
 | `datastore` | A database or a cache | Your own | `engine`, `engine_version`, `port`, `region`* |
 | `queue` | A broker, a topic or a queue | Your own | `engine`, `engine_version`, `port`, `region`* |
-| `bucket` | Storage for objects | Your own | `region`* |
+| `bucket` | Storage for objects | Your own, or `s3/example-files` for one of Amazon S3's, by its name. The engine names the one it keeps its own files in that way too, so the two are one entry. It is for a bucket at AWS itself, whose names are unique only there | `region`* |
 | `repository` | A code repository | `github.com/acme/shop` | `default_branch`, `visibility`, `status`, `pull_mirror_of`, `push_mirror_to`, `imported_from` |
 | `pipeline` | What builds or deploys code | The key of what it builds, a hash sign and its name: `github.com/acme/shop#ci.yml` | `last_result`, `pipeline_state`, `runner`, `required` |
 | `monitor` | A monitor or an alert | Your own | `monitor_state`, `state_since` |
