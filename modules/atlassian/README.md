@@ -61,6 +61,8 @@ A role that somebody changes at Atlassian is put back. Tokens last 300 days, and
 | A page is put in the trash or deleted | Who takes part |
 | A comment is written or changed | Those it mentions, and who takes part |
 
+In Confluence an agent takes part for a week after it wrote or changed the page or the post, and for 90 days after it was mentioned there. A comment of its own doesn't count, since it often hands the page to somebody else.
+
 Where none of these is an agent, the lead of the unit that has the project or the space hears of what is new or changed, but not of what an assignee changes on their own issue. What an agent does itself does not wake it.
 
 Confluence's events have no words, and Jira's do not say who watches an issue. So Crewlet looks that up for each event, as the administrator. Where it can't, such as while Atlassian is down for longer, the event goes to those that it names itself.

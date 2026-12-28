@@ -152,7 +152,8 @@ webhook:
   proof: {kind: token, query: token, secret: "{company.hook_token}"}
   id: ["{query.event}:{comment.id}:{timestamp}", "{query.event}:{page.id}:{timestamp}", "{query.event}:{blog.id}:{timestamp}"]
   # It has no words either, so the program looks them up, and leaves out whom the version before
-  # named already.
+  # named already. An agent that writes a page or a post follows it for a week, and one that
+  # comments does not: a comment often hands the page to somebody else.
   events:
     - when: {query.event: page_created}
       fetch: {by: program}
@@ -163,6 +164,7 @@ webhook:
         - {account: "fetched.mentions[]", because: The page mentions you, waits: true}
         - {space: page.spaceKey, because: "You lead the unit of this space, and nobody here is mentioned", otherwise: true}
       by: userAccountId
+      follows: 168h
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
@@ -178,6 +180,7 @@ webhook:
         - {followers: true, because: You take part in the page}
         - {space: page.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
+      follows: 168h
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
@@ -190,6 +193,7 @@ webhook:
       for:
         - {followers: true, because: You take part in the page}
       by: userAccountId
+      follows: false
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
@@ -201,6 +205,7 @@ webhook:
       for:
         - {followers: true, because: You take part in the page}
       by: userAccountId
+      follows: false
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
@@ -214,6 +219,7 @@ webhook:
         - {account: "fetched.mentions[]", because: The post mentions you, waits: true}
         - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space, and nobody here is mentioned", otherwise: true}
       by: userAccountId
+      follows: 168h
       about: [blog.id, page.id]
       title: [blog.title, page.title]
       link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
@@ -229,6 +235,7 @@ webhook:
         - {followers: true, because: You take part in the post}
         - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space, and nobody here follows the post", otherwise: true}
       by: userAccountId
+      follows: 168h
       about: [blog.id, page.id]
       title: [blog.title, page.title]
       link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
@@ -244,6 +251,7 @@ webhook:
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
+      follows: false
       about: comment.parent.id
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
@@ -259,6 +267,7 @@ webhook:
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
+      follows: false
       about: [comment.parent.parent.id, fetched.page]
       title: [comment.parent.parent.title, comment.title]
       link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
@@ -274,6 +283,7 @@ webhook:
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
+      follows: false
       about: comment.parent.id
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
@@ -289,6 +299,7 @@ webhook:
         - {followers: true, because: You take part in the page}
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
+      follows: false
       about: [comment.parent.parent.id, fetched.page]
       title: [comment.parent.parent.title, comment.title]
       link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
