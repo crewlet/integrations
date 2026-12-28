@@ -368,13 +368,15 @@ See to it that the vendor sends its events to the engine, or that it sends them 
 
 | Key | What it holds |
 |---|---|
-| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there. Only the company's is ever to go, since an agent's goes with its account |
+| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there any more |
 | `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
-| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's |
+| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's. With `gone` it may have left the company, and `settings` then has only what the engine keeps for it |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
 | `fingerprint` | 12 letters and digits that change with the secret that proves the events of this address. It is there with `kept`, and only where the engine made that secret |
 
 **An agent's app can be there without a webhook**, or with one that leads elsewhere: it was made before the engine had a public address, or the engine has moved since. So the answer to [`change`](#change) need not wait for the webhook, and this sets it.
+
+**A webhook is to go once somebody disconnects.** So is an agent's own where a person made its account, and also when the agent is turned off or leaves the company. An account that the program makes takes its webhook along, and `gone` is never asked for it. This is the last question about the agent, just before the engine forgets what it signs in with, and holds none of that up: with `refused`, or without an answer, a person is told that the webhook may still be there. So have `refused` say where to delete it, and answer `{}` where there is none any more. Find it by its address, or by what you gave under `keep` when it was set.
 
 The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. At an agent's address both are that agent's: `keep` has names under `agent.keeps`, and what is found has no `about`. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
 
