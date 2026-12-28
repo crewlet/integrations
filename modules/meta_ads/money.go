@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"math/big"
 	"slices"
@@ -117,6 +118,10 @@ type budget struct {
 	left     int64
 	starts   time.Time
 	ends     time.Time
+
+	// more is what a change adds to a budget for the whole run: what is left of that even once all
+	// that there was before is spent.
+	more int64
 
 	// schedule is on which days of the week an ad set shows its ads, and nil for all of them.
 	schedule []time.Weekday
@@ -237,78 +242,129 @@ func (b *books) longest(sets []budget) []budget {
 	return []budget{all}
 }
 
-// share is what one budget is in a day. ONE FOR THE WHOLE RUN IS SPREAD OVER THE TIME THAT IT HAS,
-// from its start where that is still to come, and is all of it where that is a day or less.
-func (b *books) share(of budget, when run) int64 {
+// rate is what one budget comes to in a day: now, and once all of it is spent that there was before
+// the change.
+type rate struct{ now, spent *big.Rat }
+
+// share is what one budget is in a day. ONE FOR THE WHOLE RUN IS SPREAD OVER THE DAYS THAT IT HAS,
+// from its start where that is still to come. Whole days count, so a day never counts for less than
+// it comes to, and the figure stays as it is while an administrator reads it.
+func (b *books) share(of budget, when run) rate {
 	switch {
 	case !of.runs() || b.ended(of):
-		return 0
+		return rate{new(big.Rat), new(big.Rat)}
 	case of.daily > 0:
-		return of.daily
-	case when.to.IsZero():
-		return of.left
+		daily := big.NewRat(of.daily, 1)
+		return rate{daily, daily}
 	}
-	const day = 24 * time.Hour
-	var lasts time.Duration
+	to := when.to.In(b.zone)
+	if to.Hour() == 23 && to.Minute() == 59 {
+		to = midnight(to) // how the last minute of a day is often written
+	}
+	var days int64
+	var parts time.Duration // of the first day and the last
 	at := when.from.In(b.zone)
-	for n := 0; at.Before(when.to) && n < mostDays; n++ {
-		next := time.Date(at.Year(), at.Month(), at.Day()+1, 0, 0, 0, 0, b.zone)
-		if next.After(when.to) {
-			next = when.to
+	for n := 0; at.Before(to) && n < mostDays; n++ {
+		next, counts := midnight(at), when.on(at.Weekday())
+		switch whole := at.Equal(midnight(at.AddDate(0, 0, -1))); {
+		case !counts:
+		case next.After(to):
+			parts += to.Sub(at)
+		case whole:
+			days++
+		default:
+			parts += next.Sub(at)
 		}
-		if when.on(at.Weekday()) {
-			lasts += next.Sub(at)
-		}
-		at = next.In(b.zone)
+		at = next
 	}
-	if lasts <= day {
-		return of.left
-	}
-	// Rounded up, and too large a number for 64 bits on the way.
-	n := new(big.Int).Mul(big.NewInt(of.left), big.NewInt(int64(day/time.Second)))
-	whole := big.NewInt(int64(lasts / time.Second))
-	return n.Add(n, whole).Sub(n, big.NewInt(1)).Quo(n, whole).Int64()
+	days = max(days+int64(parts/(24*time.Hour)), 1) // one for a run that nobody says an end of
+	return rate{big.NewRat(of.left, days), big.NewRat(of.more, days)}
+}
+
+// midnight is when the day after at begins.
+func midnight(at time.Time) time.Time {
+	return time.Date(at.Year(), at.Month(), at.Day()+1, 0, 0, 0, 0, at.Location())
 }
 
 // mostDays is how far ahead days are counted, ten years. What lasts longer counts as that.
 const mostDays = 3660
 
-// daily is what the ad account can spend in a day.
-func (b *books) daily() (int64, error) {
-	below := map[string][]budget{}
-	for _, set := range b.adSets {
-		below[set.campaign] = append(below[set.campaign], set)
+// rates is what each budget of the ad account comes to in a day, by the ID of what has it.
+func (b *books) rates() map[string]rate {
+	below := map[string][]string{}
+	for id, set := range b.adSets {
+		below[set.campaign] = append(below[set.campaign], id)
 	}
-	var sum int64
-	add := func(n int64) error {
-		if n > math.MaxInt64-sum {
-			return errTooMuch
-		}
-		sum += n
-		return nil
-	}
+	out := map[string]rate{}
 	for id, c := range b.campaigns {
 		if !c.runs() || b.ended(c) {
 			continue
 		}
 		if c.daily > 0 || c.lifetime > 0 {
-			around := b.longest(below[id])
+			var sets []budget
+			for _, set := range below[id] {
+				sets = append(sets, b.adSets[set])
+			}
+			around := b.longest(sets)
 			when := b.runOf(c, around)
 			if len(around) > 0 {
 				when.on = b.runOf(around[0], nil).on
 			}
-			if err := add(b.share(c, when)); err != nil {
-				return 0, err
-			}
+			out[id] = b.share(c, when)
 			continue
 		}
 		for _, set := range below[id] {
-			if err := add(b.share(set, b.runOf(set, []budget{c}))); err != nil {
-				return 0, err
-			}
+			of := b.adSets[set]
+			out[set] = b.share(of, b.runOf(of, []budget{c}))
 		}
 	}
-	return sum, nil
+	return out
+}
+
+// daily is what the ad account can spend in a day.
+func daily(rates map[string]rate) (int64, error) {
+	sum := new(big.Rat)
+	for _, r := range rates {
+		sum.Add(sum, r.now)
+	}
+	return up(sum)
+}
+
+// adds is what a day comes to more with the rates then than with those now.
+//
+// ADS GO ON SPENDING WHILE AN ADMINISTRATOR READS, and Crewlet drops their yes if the change adds
+// more by then. So of each budget the larger counts: as it is, or with all of it spent.
+func adds(now, then map[string]rate) (int64, error) {
+	sum, none := new(big.Rat), rate{new(big.Rat), new(big.Rat)}
+	of := func(rates map[string]rate, id string) rate {
+		if r, there := rates[id]; there {
+			return r
+		}
+		return none
+	}
+	every := maps.Clone(now)
+	maps.Copy(every, then)
+	for id := range every {
+		was, is := of(now, id), of(then, id)
+		more, spent := new(big.Rat).Sub(is.now, was.now), new(big.Rat).Sub(is.spent, was.spent)
+		if spent.Cmp(more) > 0 {
+			more = spent
+		}
+		sum.Add(sum, more)
+	}
+	return up(sum)
+}
+
+// up is n as a whole number, rounded up.
+func up(n *big.Rat) (int64, error) {
+	whole, rest := new(big.Int).DivMod(n.Num(), n.Denom(), new(big.Int))
+	if rest.Sign() > 0 {
+		whole.Add(whole, big.NewInt(1))
+	}
+	if !whole.IsInt64() {
+		return 0, errTooMuch
+	}
+	return whole.Int64(), nil
 }
 
 // mostBooked is how many pages of campaigns, and of ad sets, are read: 10,000 of each.
@@ -356,7 +412,8 @@ func (d *desk) money(ctx context.Context, calls []*call) (*module.Money, error) 
 		return nil, told(err)
 	}
 	m := &module.Money{Currency: of.Currency, Serves: slices.Contains(serving, of.Status), State: of.state()}
-	if m.Daily, err = b.daily(); err != nil {
+	now := b.rates()
+	if m.Daily, err = daily(now); err != nil {
 		return nil, err
 	}
 	var more int64 // of a day, beside the budgets
@@ -370,14 +427,13 @@ func (d *desk) money(ctx context.Context, calls []*call) (*module.Money, error) 
 		}
 		more += n
 	}
-	then, err := b.daily()
-	if err != nil {
+	if m.Adds, err = adds(now, b.rates()); err != nil {
 		return nil, err
 	}
-	if then > math.MaxInt64-more {
+	if m.Adds > 0 && more > math.MaxInt64-m.Adds {
 		return nil, errTooMuch
 	}
-	m.Adds = then - m.Daily + more
+	m.Adds += more
 	return m, nil
 }
 
@@ -386,7 +442,14 @@ func (b *books) takes(c *call, new string) (n int64, err error) {
 	set := func(into map[string]budget, id string, was map[string]any) error {
 		is, err := budgetOf(merged(was, c.with), b.currency)
 		if is.lifetime > 0 && valueOf(c.with["lifetime_budget"]) != "" {
-			is.left = is.lifetime // nobody knows how much of it is spent
+			before, no := budgetOf(was, b.currency)
+			err = errors.Join(err, no)
+			if before.lifetime == 0 {
+				before.left = 0 // of a daily budget, which has a rest as well
+			}
+			// What is spent of it counts for the new one too.
+			is.more = max(is.lifetime-before.lifetime, 0)
+			is.left = max(before.left+is.lifetime-before.lifetime, 0)
 			if valueOf(c.with["daily_budget"]) == "" {
 				is.daily = 0 // it takes the place of that
 			}

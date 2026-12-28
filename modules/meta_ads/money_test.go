@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crewlet/integrations/modules/meta_ads/meta"
 	"github.com/crewlet/integrations/sdk/go/module"
 	"github.com/crewlet/integrations/sdk/go/moduletest"
 )
@@ -74,7 +75,9 @@ func TestWhatADayComesTo(t *testing.T) {
 		"one that has ended":                 {budget{status: active, daily: 50, ends: now}, nil, 0},
 		"its ad sets":                        {budget{status: active}, []budget{{status: active, daily: 7}, {status: paused, daily: 9}, {status: active, daily: 5}}, 12},
 		"a rest over the days, rounded up":   {budget{status: active, lifetime: 900, left: 100, ends: now.Add(3 * day)}, nil, 34},
-		"a rest over two days and an hour":   {budget{status: active, lifetime: 900, left: 100, ends: now.Add(2*day + time.Hour)}, nil, 49},
+		"a rest over two days and an hour":   {budget{status: active, lifetime: 900, left: 100, ends: now.Add(2*day + time.Hour)}, nil, 50},
+		"a rest over an hour less than two":  {budget{status: active, lifetime: 900, left: 100, ends: now.Add(2*day - time.Hour)}, nil, 100},
+		"a rest up to the last second":       {budget{status: active, lifetime: 900, left: 900, starts: now.Add(12 * time.Hour), ends: now.Add(12*time.Hour + 3*day - time.Second)}, nil, 300},
 		"a run that starts next year":        {budget{status: active, lifetime: 900, left: 900, starts: now.AddDate(1, 0, 0), ends: now.AddDate(1, 0, 3)}, nil, 300},
 		"one that starts after it ends":      {budget{status: active, lifetime: 900, left: 900, starts: now.AddDate(1, 0, 0), ends: now.AddDate(0, 1, 0)}, nil, 900},
 		"one that began":                     {budget{status: active, lifetime: 900, left: 90, starts: now.AddDate(0, -1, 0), ends: now.Add(3 * day)}, nil, 30},
@@ -97,7 +100,7 @@ func TestWhatADayComesTo(t *testing.T) {
 			set.campaign = "c"
 			b.adSets[string(rune('a'+i))] = set
 		}
-		if got, err := b.daily(); err != nil || got != c.want {
+		if got, err := daily(b.rates()); err != nil || got != c.want {
 			t.Errorf("%s comes to %d, and not %d: %v", name, got, c.want, err)
 		}
 	}
@@ -106,21 +109,65 @@ func TestWhatADayComesTo(t *testing.T) {
 // A budget for as long as a campaign runs counts by the days that are left, from what Meta answers.
 func TestALifetimeBudgetCountsByItsDays(t *testing.T) {
 	s := newGraph(t)
-	ends := time.Now().Add(10 * 24 * time.Hour).UTC().Format("2006-01-02T15:04:05-0700")
+	ends := time.Now().Add(10*24*time.Hour + time.Hour).UTC().Format("2006-01-02T15:04:05-0700")
 	s.put("campaigns", "4", acme, obj{"name": "Sale", "status": paused, "lifetime_budget": "100000", "budget_remaining": "90001", "stop_time": ends})
 	engine := acmes(t, s, "operate")
 	plan, err := engine.Plan("ada", "enable", args{"level": "campaign", "ids": []string{"4"}})
-	// The end is in whole seconds, so it is a little more.
-	if err != nil || plan.Money.Adds < 90_001_000 || plan.Money.Adds > 90_010_000 {
+	if err != nil || plan.Money.Adds != 90_001_000 {
 		t.Errorf("900.01 over ten days are %+v: %v", plan.Money, err)
 	}
 	if plan, err = engine.Plan("ada", "set_budget", args{"level": "campaign", "id": "4", "amount": "900", "kind": "lifetime"}); err != nil || plan.Class != module.ClassOperate {
 		t.Errorf("a lower one is %q: %v", plan.Class, err)
 	}
-	// Nobody knows how much of a new one Meta counts as spent, so all of it counts as left.
+	// One in place of a daily budget is all still there, whatever is left of the day's.
+	s.put("campaigns", "5", acme, obj{"name": "Daily", "status": active, "daily_budget": "1000", "budget_remaining": "700", "stop_time": ends})
+	if plan, err = engine.Plan("ada", "change", calls(campaignUpdate, "5", `{"lifetime_budget":20000}`)); err != nil || plan.Money.Adds != 10_000_000 {
+		t.Errorf("200 over ten days in place of 10 a day are %+v: %v", plan.Money, err)
+	}
+	// What is spent of it counts for the new one too, so 100 more are spread over the days.
 	s.things["4"]["status"] = active
-	if plan, err = engine.Plan("ada", "set_budget", args{"level": "campaign", "id": "4", "amount": "1100", "kind": "lifetime"}); err != nil || plan.Money.Adds < 19_999_000 || plan.Money.Adds > 20_010_000 {
-		t.Errorf("1,100 over ten days in place of 900.01 are %+v: %v", plan.Money, err)
+	if plan, err = engine.Plan("ada", "set_budget", args{"level": "campaign", "id": "4", "amount": "1100", "kind": "lifetime"}); err != nil || plan.Money.Adds != 10_000_000 {
+		t.Errorf("1,100 over ten days in place of 1,000 are %+v: %v", plan.Money, err)
+	}
+}
+
+// CREWLET DROPS AN ADMINISTRATOR'S YES IF A CHANGE ADDS MORE BY THEN, and the ads go on spending
+// while they read. So the figure is the same half an hour later, with some of the budget gone.
+func TestWhatAChangeAddsStaysWhileSomebodyReadsIt(t *testing.T) {
+	const day = 24 * time.Hour
+	now := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	at := func(in time.Duration) string { return now.Add(in).Format(time.RFC3339) }
+	for name, c := range map[string]struct {
+		with map[string]any
+		want int64 // in cents
+	}{
+		"a higher budget":                 {map[string]any{"lifetime_budget": "11000"}, 100},
+		"a higher one for a longer time":  {map[string]any{"lifetime_budget": "11000", "stop_time": at(20*day + 6*time.Hour)}, 50},
+		"a longer time":                   {map[string]any{"stop_time": at(20*day + 6*time.Hour)}, 0},
+		"a daily one in its place":        {map[string]any{"daily_budget": "500", "lifetime_budget": "0"}, 500},
+		"a higher one for a shorter time": {map[string]any{"lifetime_budget": "11000", "stop_time": at(5*day + 6*time.Hour)}, 1000},
+	} {
+		of := func(now time.Time, left string) int64 {
+			was := map[string]any{"status": active, "lifetime_budget": "10000", "budget_remaining": left, "stop_time": at(10*day + 6*time.Hour)}
+			is, err := budgetOf(was, "EUR")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := &books{currency: "EUR", zone: time.UTC, now: now, campaigns: map[string]budget{"4": is}, adSets: map[string]budget{}}
+			before := b.rates()
+			if _, err = b.takes(&call{op: meta.Operation{ID: campaignUpdate}, id: "4", was: was, with: c.with}, "0"); err != nil {
+				t.Fatal(err)
+			}
+			n, err := adds(before, b.rates())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		first, later := of(now, "8000"), of(now.Add(30*time.Minute), "7777")
+		if first != c.want*10_000 || later > first {
+			t.Errorf("%s adds %d, and %d half an hour later", name, first, later)
+		}
 	}
 }
 
