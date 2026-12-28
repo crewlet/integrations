@@ -1,0 +1,200 @@
+# Google Cloud
+
+Each agent has a **service account of its own**, at the level you choose, on the projects you choose, and signs in to it for an hour at a time. Cloud Audit Logs name the agent behind every call. With `gcloud` in its box, and through Google's own MCP servers, it reads your infrastructure and, where its level allows, changes it.
+
+**No key of an account is made or downloaded.** A project of Crewlet's own holds the accounts, and trusts what this connection signs with a key that never leaves Crewlet (Workload Identity Federation).
+
+**Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
+## Connect
+
+You need to be able to make a project, and to be an Owner of the projects that agents will work in.
+
+1. Type an **Identity project ID** for a new project, such as `crewlet-acme-4821`. The script makes it. It has to be Crewlet's alone, since whoever administers its accounts could act as each of them.
+2. Under **Projects to prepare**, name the projects that agents may work in. Under **Roles agents may ask for**, name single roles that you may want to give beside a level.
+3. To [see what the projects run in the atlas](#your-projects-in-the-atlas), turn **See more in the atlas** on first.
+4. Copy the script with its **Copy** button, paste it into [Cloud Shell](https://shell.cloud.google.com/) and press Enter. It runs for a minute or two.
+5. Paste its last line into **Provider** and press **Test**.
+
+Where it says **Crewlet setup stopped**, the rest of that line says why and what to do. It stops before it changes anything in a project that runs something or has service accounts that Crewlet didn't make.
+
+**Run the script again** whenever it changed: with another project or role, the atlas's account, or an update of this module that says so. It brings everything it makes up to date and leaves alone what is yours.
+
+### What the script makes
+
+| | Where | What it is for |
+|---|---|---|
+| `crewlet-provisioner` | the identity project | The one account that Crewlet acts as. It makes the agents' accounts and gives them roles. It may also turn on an API there, for the module's other products |
+| The pool `crewlet` with the provider `crewlet-engine` | the identity project | Trusts what this connection signs |
+| Four conditions on `crewlet-provisioner`'s **Project IAM Admin** | each project | What Crewlet may give and take there: the roles of each of the three levels, and those under **Roles agents may ask for** |
+| The role `crewletOperator` | each project | Restart and scale, and nothing else |
+| `crewlet-atlas` and the role `crewletAtlasReader` | the identity project and each project | List what a project runs, where you turned that on |
+
+**The conditions are what holds Crewlet.** Google refuses it any other role on your projects, whatever it asks for. Crewlet reads a project's whole allow policy to change its own lines in it, so it sees who else has access.
+
+**The test** signs in and looks at all of it, and changes nothing. A project that isn't set up to the letter is not offered to agents, and the test says what it lacks.
+
+### A project of somebody else's
+
+An Owner of a project who has no part in the identity project can prepare it with this. Put your identity project in `PROV`, their project after `for P in`, and what roles agents may ask for there in `GRANTS`, which may be empty:
+
+```sh
+(
+set -uo pipefail
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1
+DIR="$(mktemp -d)"
+trap 'rm -rf "$DIR"' EXIT
+stop() { echo "Crewlet setup stopped: $*" >&2; exit 1; }
+fail() { stop "could not $*"; }
+# Google can take a minute or two to know a new service account, so a grant that names one is
+# tried for up to three.
+grant() {
+  local OUT
+  for _ in $(seq 18); do
+    OUT="$("$@" 2>&1)" && return 0
+    case "$OUT" in *"does not exist"*) sleep 10 ;; *) break ;; esac
+  done
+  echo "$OUT" >&2
+  return 1
+}
+# custom makes a project's own role, or brings it back to what it should allow.
+custom() {
+  if gcloud iam roles describe "$2" --project="$1" >/dev/null 2>&1; then
+    gcloud iam roles update "$2" --project="$1" --permissions="$5" --format=none
+  else
+    gcloud iam roles create "$2" --project="$1" --title="$3" --description="$4" --stage=GA --permissions="$5" --format=none
+  fi
+}
+
+PROV=crewlet-provisioner@crewlet-acme-4821.iam.gserviceaccount.com
+
+# only lets the provisioner change who has these roles on a project, and no other role. What an
+# earlier run said under the same title goes, and with no roles there is none.
+only() {
+  local P="$1" TITLE="$2" ABOUT="$3" ROLES="$4" IS="" OLD
+  local ADMIN=(--member="serviceAccount:$PROV" --role=roles/resourcemanager.projectIamAdmin --condition-from-file="$DIR/condition.yaml" --format=none)
+  condition() { printf 'title: %s\ndescription: %s\nexpression: "%s"\n' "$TITLE" "$ABOUT" "$1" > "$DIR/condition.yaml"; }
+  if [ -n "$ROLES" ]; then
+    IS="api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly([$ROLES])"
+    condition "$IS"
+    grant gcloud projects add-iam-policy-binding "$P" "${ADMIN[@]}" || return 1
+  fi
+  gcloud projects get-iam-policy "$P" --flatten=bindings --filter="bindings.condition.title=\"$TITLE\"" \
+    --format='value(bindings.condition.expression)' > "$DIR/conditions" || return 1
+  while IFS= read -r OLD <&3; do
+    if [ -n "$OLD" ] && [ "$OLD" != "$IS" ]; then
+      condition "$OLD"
+      gcloud projects remove-iam-policy-binding "$P" "${ADMIN[@]}" || return 1
+    fi
+  done 3< "$DIR/conditions"
+}
+# prepare lets agents be given a project: what each level adds is a list of its own that Crewlet
+# may change there, and so are the roles that agents may ask for.
+prepare() {
+  gcloud services enable cloudresourcemanager.googleapis.com --project="$1" --format=none &&
+    custom "$1" crewletOperator "Crewlet Operator" \
+      "Restart and scale only, for Crewlet agents at the Operator level. Do not add permissions." "$OPERATOR" &&
+    only "$1" "Crewlet Viewer roles only" "Crewlet may grant or revoke only the roles of the Viewer level." \
+      "'roles/browser', 'roles/cloudsql.viewer', 'roles/compute.viewer', 'roles/container.viewer', 'roles/dns.reader', 'roles/logging.viewer', 'roles/mcp.toolUser', 'roles/monitoring.viewer', 'roles/run.viewer', 'roles/storage.bucketViewer'" &&
+    only "$1" "Crewlet Operator roles only" "Crewlet may grant or revoke only the roles that the Operator level adds." \
+      "'roles/monitoring.editor', 'roles/run.jobsExecutor', 'roles/storage.objectUser', 'projects/$1/roles/crewletOperator'" &&
+    only "$1" "Crewlet Administer roles only" "Crewlet may grant or revoke only the roles that the Administer level adds." \
+      "'roles/cloudsql.admin', 'roles/compute.instanceAdmin.v1', 'roles/compute.networkAdmin', 'roles/compute.securityAdmin', 'roles/container.clusterAdmin', 'roles/dns.admin', 'roles/storage.admin'" &&
+    only "$1" "Crewlet grants list" "Crewlet may grant or revoke only these roles, one agent at a time, on request." "$GRANTS" &&
+    for ROLE in roles/serviceusage.serviceUsageViewer roles/iam.roleViewer; do
+      grant gcloud projects add-iam-policy-binding "$1" --member="serviceAccount:$PROV" \
+        --role="$ROLE" --condition=None --format=none || return 1
+    done
+}
+OPERATOR=cloudsql.instances.restart,compute.instanceGroupManagers.update,compute.instances.reset,compute.instances.resume,compute.instances.start,compute.instances.stop,compute.instances.suspend,container.deployments.updateScale,container.pods.delete,container.pods.evict,container.replicaSets.updateScale,container.statefulSets.updateScale
+GRANTS="'roles/pubsub.editor'"
+for P in acme-prod; do
+  prepare "$P" && echo "Agents may use $P" >&2 ||
+    echo "$P could not be prepared (Google says why above): an Owner of $P can run this again" >&2
+done
+)
+```
+
+## Turn an agent on
+
+Choose its level and its projects. Everything else is done for you.
+
+| Level | Google's roles, on each of its projects |
+|---|---|
+| Viewer | Browser, Cloud SQL Viewer, Compute Viewer, Kubernetes Engine Viewer, DNS Reader, Logs Viewer, MCP Tool User, Monitoring Viewer, Cloud Run Viewer, Storage Bucket Viewer |
+| Operator | Viewer's, and Monitoring Editor, Cloud Run Jobs Executor, Storage Object User and Crewlet Operator |
+| Administer | Operator's, and Cloud SQL Admin, Compute Instance Admin (v1), Compute Network Admin, Compute Security Admin, Kubernetes Engine Cluster Admin, DNS Administrator, Storage Admin |
+
+- **Cloud Run Viewer reads a service's environment variables.** Keep secrets in Secret Manager.
+- **Operator reads and writes every object** in the project's buckets. Keep Terraform's state and exported keys out of the projects that agents work in.
+- **What Administer leaves outlives its token**: SSH keys and startup scripts, database users and certificates, and the policies of buckets and DNS zones. Look for them when you take the level away.
+- **No agent can**, whatever its level: act as another account or make a key, give access to a project, read a secret, or touch billing. No level writes objects inside a Kubernetes cluster, beyond deleting pods and scaling, since that could run as any account bound there. Bind an agent's account to a role of the cluster yourself if it should.
+- **Google changes its roles.** Crewlet reads what each one allows, and closes a level whose roles allow more than it may.
+
+The account is `ca-` and the agent's short name, and says `Made by Crewlet for its agent` and its handle. Crewlet knows it by its unique ID. It takes none for an agent's by its name.
+
+Later:
+
+- **Another level, or other projects.** Google takes up to 10 minutes to apply a role, and mostly one or two.
+- **Turned off.** The account is turned off first, which stops the agent at once, and then its roles are taken away. The account stays, so the audit logs go on naming it. One that somebody turned off at Google is not turned on again unasked.
+- **Removed.** The account is deleted.
+- **Changed at Google.** A role that Crewlet may give is put right. Any other one is not Crewlet's to take: the agent's row names it.
+- **Disconnected.** The agents' accounts are deleted. What the script made is yours: delete the identity project, and on each other project the bindings of `crewlet-provisioner`.
+
+A project has 100 service accounts unless you ask Google for more, and each agent takes one.
+
+### One more role
+
+An agent can also be given a single role beside its level, for a time or for good: `roles/pubsub.editor` for four hours, for example. When Google refuses it something, it can ask you for the role that it lacks. It can be given on a project only where **Roles agents may ask for** had it when the script last ran.
+
+**No agent is ever given** a role that makes credentials, acts as somebody else, gives access or reads secrets. A project whose list has one is not offered to agents until it is gone.
+
+## What an agent can do
+
+`gcloud` in its box is signed in as the agent, with its first project as the default: `gcloud run services list` needs no option. It reads the next token by itself before the last one ends.
+
+These servers of Google's work as the same account. Each has a switch in the connection's settings, for all agents:
+
+| | What it is about |
+|---|---|
+| Cloud Monitoring | Metrics, alerting policies, dashboards and uptime checks |
+| Cloud Logging | Log entries, log buckets and sinks |
+| Compute Engine | VMs, disks, networks, firewall rules and load balancers |
+| Kubernetes Engine | Clusters and node pools, and the workloads they run |
+| Cloud Run | Services, revisions and jobs |
+| Cloud SQL | Instances, databases and backups |
+| Cloud Storage | Buckets and the objects in them |
+| Resource Manager | Projects and folders, and their allow policies |
+
+The box needs the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install). Install it with a setup step of the sandbox, or in its image.
+
+| It says | Do this |
+|---|---|
+| `403 PERMISSION_DENIED`, naming a permission | Choose a higher level for the agent, or give it the role that has the permission |
+| `SERVICE_DISABLED` | The API is off in the project. Turn it on there |
+| `do not belong to a permitted customer` | Your organization lets in no accounts from outside. Add the identity project's organization to `iam.allowedPolicyMemberDomains` |
+| `gcloud: command not found` | Install it in the box |
+
+## Your projects in the atlas
+
+The atlas shows every project that Crewlet's provisioner can read, and what the APIs that are on there say it is used for. With **See more in the atlas** on, and the script run again, it also lists what each project runs. An account of its own searches that in Cloud Asset Inventory, and can do nothing else:
+
+| At Google | In the atlas |
+|---|---|
+| Compute Engine instance | A server: its name, region and addresses |
+| Cloud SQL, Memorystore for Redis, AlloyDB, Spanner | A database: its name, region and, but for Cloud SQL, its engine |
+| Cloud Run service or function | Something that runs on the project: its name |
+| Cloud Storage bucket | A bucket: its name and location |
+| Pub/Sub topic | A queue: its name |
+
+It asks for no configuration, label, description, environment or data. To undo it, turn it off and delete `crewlet-atlas` in the identity project.
+
+## A check
+
+An agent can have Crewlet wait until an API is on, or off, in one of the projects (`api_enabled`).
+
+## What it does not do
+
+- **No events.** An alert wakes nobody by itself. An agent reads Cloud Monitoring when it is asked to.
+- **No deploys as a workload.** A revision or a VM that runs as a service account needs Service Account User on that account, which Crewlet never gives. Give it to the agent's account yourself, on that one account.
+- **No billing.** No level reads costs or budgets.
