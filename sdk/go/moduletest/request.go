@@ -263,6 +263,12 @@ func (t *turn) place(name string) (any, error) {
 		return called(t.agent), nil
 	case "agent.short":
 		return short(t.agent), nil
+	case "agent.scope.first":
+		v, err := t.def.Agent.Access.first(t.Agents[t.agent])
+		if t.fetch != nil {
+			t.fetch.asked[name] = v
+		}
+		return v, err
 	}
 	of, inHalf := t.def.half(name)
 	if of == nil {

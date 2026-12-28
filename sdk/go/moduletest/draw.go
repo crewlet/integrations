@@ -18,8 +18,28 @@ const maxDrawn = 64 << 10
 // runs is what of a setting says that a person answers it with what a text prints, which
 // the program writes.
 type runs struct {
-	By   string
-	From []string // the settings and the one key, as company.<name>
+	By, Label, Language string
+	From                []string // the settings and the one key, as company.<name>
+}
+
+// languages are what a text can be written in, as the form colours it. The last is for one in
+// none, such as a public key.
+var languages = []string{"sh", "json", "yaml", "sql", "text"}
+
+// settled is why the engine would not take it.
+func (r *runs) settled() error {
+	for _, of := range []struct {
+		key string
+		has bool
+	}{{"by", r.By != ""}, {"label", r.Label != ""}, {"language", r.Language != ""}, {"from", len(r.From) > 0}} {
+		if !of.has {
+			return fmt.Errorf("needs %s", of.key)
+		}
+	}
+	if !slices.Contains(languages, r.Language) {
+		return fmt.Errorf("has the language %q, and it is one of %s", r.Language, strings.Join(languages, ", "))
+	}
+	return nil
 }
 
 // holdsKey is how a private key looks in a text.

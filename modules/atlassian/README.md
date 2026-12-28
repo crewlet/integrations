@@ -1,0 +1,91 @@
+# Atlassian
+
+Each agent works in [Jira](https://www.atlassian.com/software/jira) and [Confluence](https://www.atlassian.com/software/confluence) as a **service account of its own**, with the role you choose for it. It is assigned issues, moves them along and comments. It writes pages and answers comments on them. Atlassian names it as the author, and what happens to it there wakes it.
+
+It works with Atlassian Cloud, at an address of `atlassian.net`. It does not work with Data Center.
+
+> **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
+>
+> - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
+> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and mentions are looked for in both.
+
+## Connect
+
+You connect your site once, and then Jira, Confluence or both. You need:
+
+- The address of your **site**, as in `https://acme.atlassian.net`.
+- Your **organization's ID** and an **API key without scopes**, from an organization admin. Crewlet makes the agents' service accounts with it. A key with scopes can't.
+- The email address of somebody who **administers Jira and Confluence**, and an **API token without scopes** of theirs. Crewlet gives the agents their roles with it, and keeps the webhooks.
+
+**Test** only reads. It says whose token it is and what the site has.
+
+Then name the **projects** at Jira, and the **spaces** at Confluence, that agents may be given. Left empty, these are the ones that your units name. Test says which of them Atlassian does not show.
+
+The key and the token stay with Crewlet and never reach an agent.
+
+Atlassian gives an organization five service accounts for free, and more with Atlassian Guard.
+
+## Turn an agent on
+
+At each product, choose a role and the projects or spaces the agent may work in, or none for all that the connection names.
+
+- **Jira**: the roles are your site's project roles. What one of them may do is up to each project's permission scheme.
+- **Confluence**: the roles are your site's space roles. A site that does not have those yet offers three sets of permissions: view, write and administer.
+- **The product alone** gives an agent a seat at Jira or Confluence and no role. It then has what everybody on the site has.
+
+| You do | At Atlassian |
+|---|---|
+| Turn an agent on | A service account named after it, the product, its role, and an API token for that product |
+| Turn it on at the other product too | The same account gets that product, a role there, and a second token |
+| Choose another role, or other projects or spaces | It gets the new ones first, then it loses the others |
+| Turn it off | It loses its roles at that product and the token is revoked. The account stays, since Atlassian can't block one |
+| Turn it on again | The same account, with a new token |
+| Remove it | The account is deleted once no product uses it. Atlassian keeps what it wrote |
+
+A role that somebody changes at Atlassian is put back. Tokens last 300 days, and a new one comes before the old one ends.
+
+## What wakes an agent
+
+| What happens in Jira | Who hears of it |
+|---|---|
+| An issue is created | Its assignee, and those its description mentions |
+| An issue is assigned | The new assignee, the one before, who takes part, and who watches it |
+| An issue is changed | Its assignee, who takes part, and who watches it |
+| An issue is deleted | Its assignee, and who takes part |
+| A comment is written, changed or deleted | Those it mentions, the assignee, who takes part, and who watches the issue |
+
+| What happens in Confluence | Who hears of it |
+|---|---|
+| A page or a blog post is created | Those it mentions |
+| One is changed | Those it mentions now and did not before, and who takes part |
+| A page is put in the trash or deleted | Who takes part |
+| A comment is written or changed | Those it mentions, and who takes part |
+
+Where none of these is an agent, the lead of the unit that has the project or the space hears of what is new or changed, but not of what an assignee changes on their own issue. What an agent does itself does not wake it.
+
+Confluence's events have no words, and Jira's do not say who watches an issue. So Crewlet looks that up for each event, as the administrator. Where it can't, such as while Atlassian is down for longer, the event goes to those that it names itself.
+
+Crewlet makes the webhooks itself. Jira signs what it sends. Confluence signs nothing, so its webhooks have a secret in their address.
+
+## What an agent can do
+
+- **Jira**: read and search issues, create and change them, assign them, move them to another status, and read and write comments.
+- **Confluence**: search, read pages as Markdown, create and change them, add to the end of one, and read and write comments. A page is not overwritten if somebody saved it since the agent read it. What Markdown can't hold, such as a picture or a macro, is named, and goes only if the agent says that it may.
+
+It does all of this with its own account.
+
+## People
+
+Give each person's Atlassian account ID on their seat. Agents then know who wrote and who asked, and how to mention them.
+
+## Calls that Atlassian does not document
+
+Crewlet makes three kinds of calls that Atlassian's own admin pages or older products use and that its public documentation does not describe. Atlassian may change them without notice.
+
+- Making and listing service accounts, and giving one a product.
+- Making an API token for a service account.
+- Keeping webhooks in Confluence.
+
+## The atlas
+
+It gets the organization's sites, and which of them have Jira and Confluence. It gets no issue, no page and nobody's name.

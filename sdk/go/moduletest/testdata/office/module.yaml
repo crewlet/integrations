@@ -43,6 +43,6 @@ auth:
 tools:
   meetings:
     about: Read the meetings of a day.
-    args: {day: {about: The day, such as 2026-12-27.}}
+    args: {day: {about: "The day, such as 2026-12-27."}}
     get: https://{company.region.host}.office.example.com/v1/meetings
     query: {day: "{args.day}"}

@@ -170,6 +170,23 @@ func readDefinition(file []byte) (*definition, error) {
 
 // settled is why a definition asks for what the engine would not take.
 func (d *definition) settled() error {
+	for _, name := range slices.Sorted(maps.Keys(d.Company.Settings)) {
+		if run := d.Company.Settings[name].Run; run != nil {
+			if err := run.settled(); err != nil {
+				return fmt.Errorf("company.settings.%s.run %w", name, err)
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Checks)) {
+		if err := d.Checks[name].settled(d.Company.checks); err != nil {
+			return fmt.Errorf("checks.%s %w", name, err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Atlas.Parts)) {
+		if key := d.Atlas.Parts[name].lacks(); key != "" {
+			return fmt.Errorf("atlas.parts.%s needs %s", name, key)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Tools)) {
 		switch t := d.Tools[name]; {
 		case t == nil:
@@ -230,6 +247,9 @@ type party struct {
 	Check    struct{ By string }
 	Access   access // an agent's alone
 
+	// checks is whether it has a check, by a request or by the program.
+	checks bool
+
 	// credential is what an agent signs in with, where the program makes that: the first
 	// secret that it can bring again, or else the first that it brings.
 	credential string
@@ -241,6 +261,13 @@ type keep struct {
 	Make   string
 	Once   bool    // the vendor gives it out a single time
 	Issued *issued // nil for one that no request fetches
+	SignIn *signIn `yaml:"sign_in"` // nil for one that nobody signs in for
+}
+
+// signIn is how a person of the company signs in at the vendor. The engine does all of it,
+// and this kit begins where somebody did.
+type signIn struct {
+	Optional bool // some of the module works without
 }
 
 // issued is a value that a request fetches. One that is several values has each as a
@@ -289,6 +316,7 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 		return err
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
+		p.checks = p.checks || n.Content[i].Value == "check"
 		if n.Content[i].Value != "keeps" {
 			continue
 		}
@@ -513,6 +541,8 @@ func (p *party) wrong(given module.Values) error {
 			all = append(all, fmt.Errorf("%s is several values: give each by its name, such as %s.%s", name, name, parts[0]))
 		case !asked && !kept:
 			all = append(all, fmt.Errorf("%s is no name of the definition's", name))
+		case p.Keeps[name].SignIn != nil && given.Text(name) == "":
+			all = append(all, fmt.Errorf("%s is no token: give the one that a sign-in brought, or leave it out where nobody signed in", name))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Settings)) {
@@ -531,9 +561,16 @@ func (p *party) wrong(given module.Values) error {
 	return errors.Join(all...)
 }
 
-// unanswered is what somebody has to answer yet, before the engine goes on.
+// unanswered is what somebody has to answer yet, or to sign in for, before the engine
+// goes on.
 func (p *party) unanswered(given module.Values) error {
-	return p.lacking(given, func(string) bool { return true })
+	all := []error{p.lacking(given, func(string) bool { return true })}
+	for _, name := range slices.Sorted(maps.Keys(p.Keeps)) {
+		if in := p.Keeps[name].SignIn; in != nil && !in.Optional && !given.Has(name) {
+			all = append(all, fmt.Errorf("nobody has signed in for %s", name))
+		}
+	}
+	return errors.Join(all...)
 }
 
 // unsigned is what is unanswered of the secrets alone.
@@ -660,10 +697,19 @@ func (d *definition) writes(method string, u *url.URL, body []byte, from values)
 	return method != "GET" && method != "HEAD" && !slices.ContainsFunc(d.Program.Reads, func(r reading) bool {
 		at, err := r.at.address(from)
 		return err == nil && r.method == method && origin(at) == origin(u) &&
-			slices.EqualFunc(strings.Split(at.EscapedPath(), "/"), strings.Split(u.EscapedPath(), "/"), func(want, got string) bool {
-				return want == got || want == "*" && got != ""
-			}) && r.when.holds(asMessage(u, body)) && (r.body == "" || r.body == string(body))
+			slices.EqualFunc(strings.Split(at.EscapedPath(), "/"), strings.Split(u.EscapedPath(), "/"), stands) && r.when.holds(asMessage(u, body)) && (r.body == "" || r.body == string(body))
 	})
+}
+
+// stands is whether a part of a path is the one that a line of `program.reads` has there: the
+// same, any one for a *, and any one with that verb for a * with a verb behind it.
+func stands(want, got string) bool {
+	if want == got {
+		return true
+	}
+	verb, starred := strings.CutPrefix(want, "*")
+	name, ends := strings.CutSuffix(got, verb)
+	return starred && ends && name != "" && (verb == "" || !strings.Contains(name, ":"))
 }
 
 // asMessage is a request as `reads` tells one from another. A field that is there twice

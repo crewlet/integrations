@@ -36,6 +36,10 @@ type Engine struct {
 	// What the definition has `issued:` by a request stands here too: this kit sends no
 	// request but the program's and those that use something up, with `next:`. One with
 	// `parts:` has a name for each, such as `session.key`.
+	//
+	// What a person signs in for (`sign_in:`) is the token that the engine has by that now.
+	// Leave it out for a company where nobody signed in. This kit renews none, so another
+	// token here is another sign-in.
 	Given module.Values
 
 	// Agents are the company's, by their handles.
@@ -171,7 +175,7 @@ func (d *definition) fits(p module.Program) error {
 		}
 	}
 	each("checks.*", "Checks[*].Read", named(d.Checks, func(c *check) bool { return c.By == byProgram }), reads)
-	each("checks.*.holds", "Checks[*].Holds", named(d.Checks, func(c *check) bool { return c.Holds.By == byProgram }), holds)
+	each("checks.*.holds", "Checks[*].Holds", named(d.Checks, func(c *check) bool { return c.holdsBy() == byProgram }), holds)
 	each("atlas.parts.*", "Atlas[*]", named(d.Atlas.Parts, func(a *atlasPart) bool { return a.By == byProgram }),
 		named(p.Atlas, func(a module.AtlasPart) bool { return a != nil }))
 	tools := slices.AppendSeq(slices.AppendSeq(slices.Collect(maps.Keys(d.Tools)), maps.Keys(p.Tools)), maps.Keys(p.Plans))
