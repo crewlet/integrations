@@ -14,13 +14,68 @@ import (
 
 // check is one thing that a plan can wait for.
 type check struct {
-	By   string
-	Args map[string]struct {
-		Shape    *shape
-		Optional bool
+	By, About, Needs string
+	Args             map[string]checkArg
+	Fields           fields
+	Holds            *struct{ By string } // nil where the company's own check says it
+}
+
+// checkArg is one argument of a check: one of what the company has, or a text of a shape.
+type checkArg struct {
+	From struct {
+		Setting, Atlas string
 	}
-	Fields fields
-	Holds  struct{ By string }
+	Shape    *shape
+	Optional bool
+}
+
+// bound is whether the argument is one of what the company has.
+func (a checkArg) bound() bool { return a.From.Setting != "" || a.From.Atlas != "" }
+
+// holdsBy is who says whether the check may be made, "" where it has no holds.
+func (c *check) holdsBy() string {
+	if c.Holds == nil {
+		return ""
+	}
+	return c.Holds.By
+}
+
+// lacks is a key that the engine needs of a check and this one has not, and "" for none.
+func (c *check) lacks() string {
+	switch {
+	case c == nil || c.About == "":
+		return "about"
+	case c.Needs == "":
+		return "needs"
+	case len(c.Args) == 0:
+		return "args"
+	case len(c.Fields) == 0:
+		return "fields"
+	}
+	return ""
+}
+
+// settled is why the engine would not take a check, in a definition whose company has a
+// check of its own or not.
+func (c *check) settled(companys bool) error {
+	if key := c.lacks(); key != "" {
+		return fmt.Errorf("needs %s", key)
+	}
+	own := false
+	for _, name := range slices.Sorted(maps.Keys(c.Args)) {
+		arg := c.Args[name]
+		if arg.bound() == (arg.Shape != nil) {
+			return fmt.Errorf("has an argument %s, which needs one of from, where the company named what it may be, and shape", name)
+		}
+		own = own || arg.bound() && !arg.Optional
+	}
+	switch {
+	case !own:
+		return errors.New("asks about nothing the company named: one argument that is not optional needs from")
+	case c.Holds == nil && !companys:
+		return errors.New("needs holds, which says whether the credential may make it: there is no company.check that would")
+	}
+	return nil
 }
 
 // fields are the names of what a check reads.
@@ -102,7 +157,7 @@ func (c *check) wrong(args map[string]string) error {
 // agents' where the program looks as them. A refusal is a no, and so is that no agent is on.
 func (e *Engine) Holds(name string) (bool, error) {
 	e.t.Helper()
-	if c := e.def.Checks[name]; c == nil || c.Holds.By != byProgram {
+	if c := e.def.Checks[name]; c == nil || c.holdsBy() != byProgram {
 		return false, fmt.Errorf("the definition has no check %q with holds: {by: program}", name)
 	}
 	asks := map[string]any{"check": name}

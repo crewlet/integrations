@@ -170,7 +170,7 @@ func (d *definition) fits(p module.Program) error {
 		}
 	}
 	each("checks.*", "Checks[*].Read", named(d.Checks, func(c *check) bool { return c.By == byProgram }), reads)
-	each("checks.*.holds", "Checks[*].Holds", named(d.Checks, func(c *check) bool { return c.Holds.By == byProgram }), holds)
+	each("checks.*.holds", "Checks[*].Holds", named(d.Checks, func(c *check) bool { return c.holdsBy() == byProgram }), holds)
 	each("atlas.parts.*", "Atlas[*]", named(d.Atlas.Parts, func(a *atlasPart) bool { return a.By == byProgram }),
 		named(p.Atlas, func(a module.AtlasPart) bool { return a != nil }))
 	tools := slices.AppendSeq(slices.AppendSeq(slices.Collect(maps.Keys(d.Tools)), maps.Keys(p.Tools)), maps.Keys(p.Plans))

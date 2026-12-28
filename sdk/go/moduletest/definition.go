@@ -170,6 +170,23 @@ func readDefinition(file []byte) (*definition, error) {
 
 // settled is why a definition asks for what the engine would not take.
 func (d *definition) settled() error {
+	for _, name := range slices.Sorted(maps.Keys(d.Company.Settings)) {
+		if run := d.Company.Settings[name].Run; run != nil {
+			if err := run.settled(); err != nil {
+				return fmt.Errorf("company.settings.%s.run %w", name, err)
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Checks)) {
+		if err := d.Checks[name].settled(d.Company.checks); err != nil {
+			return fmt.Errorf("checks.%s %w", name, err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Atlas.Parts)) {
+		if key := d.Atlas.Parts[name].lacks(); key != "" {
+			return fmt.Errorf("atlas.parts.%s needs %s", name, key)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Tools)) {
 		switch t := d.Tools[name]; {
 		case t == nil:
@@ -229,6 +246,9 @@ type party struct {
 	Keeps    map[string]keep
 	Check    struct{ By string }
 	Access   access // an agent's alone
+
+	// checks is whether it has a check, by a request or by the program.
+	checks bool
 
 	// credential is what an agent signs in with, where the program makes that: the first
 	// secret that it can bring again, or else the first that it brings.
@@ -296,6 +316,7 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 		return err
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
+		p.checks = p.checks || n.Content[i].Value == "check"
 		if n.Content[i].Value != "keeps" {
 			continue
 		}
