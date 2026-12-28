@@ -10,6 +10,11 @@ hosts:
   - iam.googleapis.com
   - iamcredentials.googleapis.com
   - serviceusage.googleapis.com
+# Google named the month alone, so this is its first day.
+retires: {what: Google Ads API v26, day: 2027-11-01}
+# An agent with Google's own server goes around its level, its ad accounts and the spending limits.
+replaces:
+  - {title: Google's Google Ads MCP server, package: google-ads-mcp}
 
 program:
   reads:
