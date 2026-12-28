@@ -29,6 +29,7 @@ var forAtlas = []struct{ set, shows string }{
 	{"LoadBalancersReadOnly", "Load Balancers"},
 	{"RelationalDatabasesReadOnly", "databases"},
 	{"RedisReadOnly", "Redis clusters"},
+	{bucketsRead, "Object Storage buckets"},
 	{"DomainsDNSReadOnly", "DNS zones"},
 	{"ContainersReadOnly", "Serverless Containers"},
 	{"FunctionsReadOnly", "Serverless Functions"},
