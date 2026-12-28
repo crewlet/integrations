@@ -370,6 +370,7 @@ company:
 - **It is asked while the person types**, before anything is saved, and again whenever something it is written from changes. So it sends no request, and `company` has only what `from` names. An answer that isn't there yet is left out: say what to do first with `refused`.
 - **Somebody runs it as it is**, with all the rights they have. So it does no harm when it runs twice, and prints what the setting asks for at its end. A text with a private key in it, or with a character that nobody can see, is not taken.
 - **What a person typed is data in it.** Quote each value for the language of the text.
+- **`language` is what the form colours it as**: `sh`, `json`, `yaml` or `sql`, and `text` for one in none of them, such as a public key that somebody pastes.
 
 ### `webhook`
 

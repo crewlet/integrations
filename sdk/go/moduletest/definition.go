@@ -165,6 +165,13 @@ func readDefinition(file []byte) (*definition, error) {
 
 // settled is why a definition asks for what the engine would not take.
 func (d *definition) settled() error {
+	for _, name := range slices.Sorted(maps.Keys(d.Company.Settings)) {
+		if run := d.Company.Settings[name].Run; run != nil {
+			if err := run.settled(); err != nil {
+				return fmt.Errorf("company.settings.%s.run %w", name, err)
+			}
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Checks)) {
 		if err := d.Checks[name].settled(d.Company.checks); err != nil {
 			return fmt.Errorf("checks.%s %w", name, err)

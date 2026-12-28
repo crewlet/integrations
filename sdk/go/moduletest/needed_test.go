@@ -1,6 +1,7 @@
 package moduletest_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -48,6 +49,34 @@ func TestAKeyThatTheEngineNeeds(t *testing.T) {
 				t.Errorf("it says\n%s\nwant\n%s", said, c.want)
 			}
 		})
+	}
+}
+
+// THE SAME GOES FOR A TEXT THAT A PERSON RUNS, which may be in no language at all.
+func TestAKeyThatATextToRunNeeds(t *testing.T) {
+	const all = "{by: program, label: Setup script, language: sh, from: [company.slug, company.authority]}"
+	p := module.Program{Draw: draws, Tools: map[string]module.Tool{"look": func(context.Context, *module.Run, module.ToolQuestion) (any, error) { return "", nil }}}
+	for now, want := range map[string]string{
+		"{label: Setup script, language: sh, from: [company.authority]}":                      "needs by",
+		"{by: program, language: sh, from: [company.authority]}":                              "needs label",
+		"{by: program, label: Setup script, from: [company.authority]}":                       "needs language",
+		"{by: program, label: Setup script, language: sh}":                                    "needs from",
+		"{by: program, label: Setup script, language: basic, from: [company.authority]}":      `has the language "basic", and it is one of sh, json, yaml, sql, text`,
+		"{by: program, label: Public key, language: text, from: [company.authority]}":         "",
+		"{by: program, label: Policy to paste in, language: json, from: [company.authority]}": "",
+	} {
+		at := definedFrom(t, "testdata/trust.yaml", all, now)
+		failed := make(chan string, 1)
+		go func() {
+			defer close(failed)
+			moduletest.New(&fatal{TB: t, said: failed}, at, p, nil)
+		}()
+		if want != "" {
+			want = at + ": company.settings.anchor.run " + want
+		}
+		if said := <-failed; said != want {
+			t.Errorf("for %s it says\n%s\nwant\n%s", now, said, want)
+		}
 	}
 }
 
