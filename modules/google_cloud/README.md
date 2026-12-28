@@ -203,7 +203,7 @@ Each is a product of its own on the same page: connect Google Cloud first, then 
 
 An agent signs in to all of these as one Google account, `cg-` and its short name, which is in the identity project and says `Made by Crewlet for its agent` and its handle. It is not the account that it has for Google Cloud. The first of the products that you turn the agent on for makes it. It is turned off once the agent is on at none of them, and deleted once none has it. No key is made here either: the engine signs in as it for an hour at a time, with the least that each call needs.
 
-**A person adds the account at Google**, since none of these lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself.
+**A person adds the account at Google**, since none of these lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself. In Google Analytics an Administrator can sign in once instead, and [Crewlet adds it](#google-analytics).
 
 Crewlet turns the products' APIs on in the identity project, and makes one more account there, `crewlet-reader`, which says `Made by Crewlet to read for the company.` Add it as well and the form lists what there is to choose from. Without it you type that.
 
@@ -271,7 +271,12 @@ It works as AdMob does: Google Cloud first, one person who signs in for the comp
 | Operate | Editor | All that, and change properties, data streams and custom definitions |
 | Administer | Editor, or Administrator to change access | All that, and ask you about access, links to other products, how long data is kept, and whatever can't be undone |
 
-- **Google doesn't show which role an account has.** Crewlet sees which properties an agent reaches, and holds the agent to its level itself. A new level is a sentence for you to act on, and nothing waits for it.
+**Sign in with Google** on this product's form as an Administrator, and Crewlet does a person's part itself: it adds an agent's account to its properties with the role in the table, changes the role with the level, and takes the account out where the agent no longer has the property or is turned off. It needs the OAuth client that [AdMob's section](#admob) says how to make, steps 2 and 3, with this product's redirect URI. That sign-in may look after users alone, and no agent's call is made with it.
+
+- **Marketer is a person's to give all the same**: Google's API can't. So is whatever Google doesn't let the one who signed in do, and the agent's row says it in Google's words.
+- **What a role hides stays hidden.** Google's **No Cost Metrics** and **No Revenue Metrics** stay beside any role that Crewlet gives.
+- **A role that an account has by the whole Analytics account** isn't changed or taken away, since it is about more than the agent's properties.
+- **Without that sign-in** Google doesn't show which role an account has. Crewlet sees which properties an agent reaches, and holds the agent to its level itself. A new level is a sentence for you to act on, and nothing waits for it.
 - **An agent reaches its own properties and no others**, even where somebody added its account to more. That holds for what a call names in its body too, such as an audience or a property that a roll-up takes in. An account is the agent's to read where all of its properties are.
 - **Secrets stay at Google.** The secret of a data stream for the Measurement Protocol is taken out of every answer, so an agent can make one and can't send events with it.
 - **Reports** say the property's time zone and currency, whether Google held rows back or sampled, and what is left of Google's quota for the property.

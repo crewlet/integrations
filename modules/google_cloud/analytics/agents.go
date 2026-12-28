@@ -18,11 +18,13 @@ const home = "https://analytics.google.com/analytics/web/"
 // has. ONLY A PERSON CAN GIVE Marketer: Google's API has no name for it.
 var gives = map[string]string{"read": viewer, "market": marketer, "operate": editor, "administer": editor}
 
-var identity = growth.Identity{At: "Google Analytics", Reaches: reaches, Asks: asks}
+var identity = growth.Identity{At: "Google Analytics", Reaches: reaches, Asks: asks,
+	Users: &growth.Users{Keep: asAdministrator, Gives: putIn, Takes: takeOut, Entries: "properties", Undo: undo}}
 
 // reaches is which properties the agent's account is a user of. It can't read its own role
-// there, since only an administrator of a property reads who has which.
-func reaches(ctx context.Context, run *module.Run, _ module.Question, _ module.Member) (map[string]string, error) {
+// there, since only an administrator of a property reads who has which. So the level that it comes
+// to is there only while one is signed in for the company.
+func reaches(ctx context.Context, run *module.Run, q module.Question, m module.Member) (map[string]string, error) {
 	all, err := known(ctx, run.HTTP(asReader))
 	if err != nil {
 		return nil, err
@@ -31,19 +33,32 @@ func reaches(ctx context.Context, run *module.Run, _ module.Question, _ module.M
 	for id := range all {
 		out[id] = ""
 	}
-	return out, nil
+	if !q.Company.Has(asAdministrator) {
+		return out, nil
+	}
+	return out, levels(ctx, run, q, m, all, out)
 }
 
 // asks is what a person does at the first of these properties, and at which others.
 func asks(email string, m module.Member, entries []string) module.Waits {
-	at := "property " + entries[0]
-	if n := len(entries); n > 1 {
-		at = "the properties " + strings.Join(entries[:min(n, 10)], ", ")
-		if n > 10 {
-			at += " and the others"
-		}
+	return module.Waits{For: "Give " + email + " the role " + gives[m.Level] + " at " + these(entries), URL: usersOf(entries[0])}
+}
+
+// undo is what a person does at properties that the agent is no longer to have.
+func undo(email string, entries []string) module.Waits {
+	return module.Waits{For: "Take " + email + " out of " + these(entries), URL: usersOf(entries[0])}
+}
+
+// these are properties in a sentence.
+func these(entries []string) string {
+	n := len(entries)
+	switch {
+	case n == 1:
+		return "property " + entries[0]
+	case n > 10:
+		return "the properties " + strings.Join(entries[:10], ", ") + " and the others"
 	}
-	return module.Waits{For: "Give " + email + " the role " + gives[m.Level] + " at " + at, URL: usersOf(entries[0])}
+	return "the properties " + strings.Join(entries, ", ")
 }
 
 // usersOf is the page of a property's users. Google adds which account it is in.
