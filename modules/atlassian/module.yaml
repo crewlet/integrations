@@ -1,0 +1,80 @@
+# Atlassian Cloud: the company's site, on which Jira and Confluence rest. Each is a product
+# with agents, tools and events of its own. An agent works in both as one service account.
+format: 1
+name: atlassian
+version: 0.1.0
+title: Atlassian
+summary: The company's Atlassian site, on which Jira and Confluence rest.
+category: work
+products: [atlassian_jira, atlassian_confluence]
+hosts: ["{company.site}", api.atlassian.com]
+
+program:
+  protocol: 1
+  reads:
+    # The sites of the organization are asked for with a post.
+    - {post: "https://api.atlassian.com/admin/v2/orgs/*/workspaces"}
+
+company:
+  steps:
+    - "Open [your organization](https://admin.atlassian.com) as an organization admin. Its id stands in the address, after **/o/**."
+    - "Under **API keys**, create an [API key without scopes](https://support.atlassian.com/organization-administration/docs/manage-an-organization-with-the-admin-apis/). One with scopes can't make the agents' accounts."
+    - "As an administrator of Jira and Confluence, create an [API token without scopes](https://id.atlassian.com/manage-profile/security/api-tokens)."
+    - "Fill them in here and test them. Then connect Jira, Confluence or both."
+  settings:
+    site:
+      kind: url
+      label: Site address
+      hint: Where your people open Jira and Confluence.
+      example: https://acme.atlassian.net
+    org_id:
+      kind: text
+      label: Organization ID
+      hint: "In the address of your organization's admin pages, after **/o/**."
+      example: 1a2b3c4d-1111-2222-3333-444455556666
+      shape: {pattern: "[A-Za-z0-9-]+", says: "letters, digits and hyphens"}
+    org_key:
+      kind: secret
+      label: Organization API key
+      hint: "Created **without scopes**."
+      more: "Crewlet makes and looks after the agents' service accounts with it. It never reaches an agent. Atlassian gives five service accounts for free, and more with Atlassian Guard."
+    email:
+      kind: text
+      label: Administrator's email address
+      hint: The Atlassian account of somebody who administers Jira and Confluence.
+      example: ops@acme.example
+      shape: {pattern: "[^\\s@:]+@[^\\s@:]+", says: "an email address"}
+    token:
+      kind: secret
+      label: Administrator's API token
+      hint: "Of that account, and without scopes too."
+      more: "Crewlet gives the agents their roles with it, and keeps the webhooks. It never reaches an agent."
+  keeps:
+    cloud_id: {label: Cloud ID, by: program}
+  check: {by: program}
+
+auth:
+  organization:
+    headers: {Authorization: "Bearer {company.org_key}"}
+  company:
+    basic: {user: "{company.email}", password: "{company.token}"}
+
+answers:
+  says: [message, "errors[].title", "errorMessages[]"]
+
+pages:
+  home:
+    label: Atlassian
+    url: "{company.site}/"
+    paths: true
+  organization: {label: Your organization, url: "https://admin.atlassian.com/o/{company.org_id}/overview"}
+  tokens: {label: [Account settings, Security, API tokens], url: "https://id.atlassian.com/manage-profile/security/api-tokens"}
+
+atlas:
+  account: "{company.site}"
+  parts:
+    products:
+      by: program
+      label: Sites and products
+      needs: "the organization's API key"
+      holds: {kind: vendor_account}
