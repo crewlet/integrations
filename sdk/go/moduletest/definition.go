@@ -175,7 +175,25 @@ type keep struct {
 
 // issued is a value that a request fetches. One that is several values has each as a
 // part, which a place names after it.
-type issued struct{ Parts map[string]yaml.Node }
+type issued struct {
+	Parts map[string]yaml.Node
+	by    *renewal // nil where the request uses nothing up, which this kit does not send
+}
+
+func (i *issued) UnmarshalYAML(n *yaml.Node) error {
+	var of struct {
+		Parts map[string]yaml.Node
+		Next  yaml.Node
+	}
+	if err := n.Decode(&of); err != nil {
+		return err
+	}
+	if i.Parts = of.Parts; of.Next.IsZero() {
+		return nil
+	}
+	i.by = &renewal{}
+	return n.Decode(i.by)
+}
 
 // kept is what the party keeps under a name, which names the part of one that has any.
 func (p *party) kept(name string) (k keep, is bool) {

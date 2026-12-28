@@ -35,7 +35,8 @@ type Engine struct {
 	// it is, since requests are signed with it. The program is told that there is one.
 	//
 	// What the definition has `issued:` by a request stands here too: this kit sends no
-	// request but the program's. One with `parts:` has a name for each, such as `session.key`.
+	// request but the program's and those that use something up, with `next:`. One with
+	// `parts:` has a name for each, such as `session.key`.
 	Given module.Values
 
 	// Agents are the company's, by their handles.
@@ -55,8 +56,9 @@ type Engine struct {
 	program Program
 	vendor  http.Handler
 	memory  memory
+	renews  map[string]*renewed // what the engine renews of the company's, by its name
 
-	mu sync.Mutex // held in a run, where Given, Agents or the memory is used
+	mu sync.Mutex // held in a run, where Given, Agents, the memory or what is renewed is used
 }
 
 // New plays the engine for the program of the definition in file, a module.yaml. The
@@ -76,9 +78,15 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 			t.Fatalf("%s: %v", file, err)
 		}
 	}
+	renews := map[string]*renewed{}
+	for name, k := range def.Company.Keeps {
+		if k.Issued != nil && k.Issued.by != nil {
+			renews[name] = &renewed{by: k.Issued.by, asking: make(chan struct{}, 1), spent: map[string]bool{}}
+		}
+	}
 	const at = "https://crewlet.example.com"
 	return &Engine{
-		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor,
+		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor, renews: renews,
 		Addresses: module.Addresses{Back: at + "/trips/" + def.Name, Webhook: at + "/webhooks/" + def.Name},
 	}
 }
@@ -172,12 +180,19 @@ func named[T any](of map[string]T, is func(T) bool) (names []string) {
 
 // Company asks whether what the company gave works, as the engine does again and again.
 // What the program finds is then in [Engine.Given]. With test it only looks, as for a
-// person who tries what stands in the form.
+// person who tries what stands in the form. That form has no test where the definition has a
+// value with `next:`, since the test would use up what it is fetched with.
 func (e *Engine) Company(test bool) (module.CompanyAnswer, error) {
 	e.t.Helper()
 	r := &run{Engine: e, do: "company", writes: true, keeping: true, within: 2 * time.Minute, memory: &e.memory}
 	if test {
 		r = &run{Engine: e, do: "company", within: time.Minute, memory: &memory{}}
+		if len(e.renews) > 0 {
+			return module.CompanyAnswer{}, errors.New("the engine does not ask this: the form has no test, which would use up what works once")
+		}
+	}
+	if err := r.tries(); err != nil {
+		return module.CompanyAnswer{}, err
 	}
 	var answer struct {
 		module.CompanyAnswer

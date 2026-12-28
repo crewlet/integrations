@@ -390,7 +390,8 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 		}
 	}
 	write := module.PlanWrite{To: w.To, As: w.As, Where: w.Where, Answer: w.Answer}
-	if _, err := (&turn{r, r.about[0]}).allows(w.request()); err != nil {
+	_, err := (&turn{run: r, agent: r.about[0]}).allows(w.request())
+	if _, is := errors.AsType[unfetched](err); err != nil && !is { // which waits until it is allowed
 		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
 	}
 	req, err := http.NewRequestWithContext(r.t.Context(), w.Method, w.URL, bytes.NewReader(w.body()))

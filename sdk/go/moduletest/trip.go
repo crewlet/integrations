@@ -98,7 +98,7 @@ func (e *Engine) Trip(agent, trip string) (module.TripAnswer, error) {
 	case answer.Refused != nil, !leads, to.Open != "" && to.Send != nil:
 		return module.TripAnswer{}, untaken("it says one of open, send and refused")
 	}
-	if err := (&turn{r, agent}).leads(to, state); err != nil {
+	if err := (&turn{run: r, agent: agent}).leads(to, state); err != nil {
 		return module.TripAnswer{}, err
 	}
 	return *to, nil
