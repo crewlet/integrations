@@ -37,6 +37,12 @@ func build(t *testing.T) *wasm {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	return compiled(t, at)
+}
+
+// compiled is the program in the file at.
+func compiled(t *testing.T, at string) *wasm {
+	t.Helper()
 	binary, err := os.ReadFile(at)
 	if err != nil {
 		t.Fatal(err)
