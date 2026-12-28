@@ -50,7 +50,7 @@ webhook:
       do: Answer them.
       for:
         - {account: mentioned, because: They named you}
-      by: {id: who.id, name: who.name}
+      by: who.id
       about: room
       title: room
       text: words

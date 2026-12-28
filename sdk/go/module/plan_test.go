@@ -79,6 +79,19 @@ func TestTheLeastOfAPlan(t *testing.T) {
 		`{"answer":{"class":"operate","to":"tag it","writes":[{"method":"GET","url":"` + apps + `","as":"key"}]}}`)
 }
 
+// WHAT A CALL SPENDS LOSES NO DIGIT on its way, and stands there where it is nothing.
+func TestThePlanOfACallThatSpends(t *testing.T) {
+	for money, want := range map[module.Money]string{
+		{Currency: "EUR", Adds: 5_000_000, Daily: 9_007_199_254_740_993, Serves: true}: `{"currency":"EUR","adds":"5000000","daily":"9007199254740993","serves":true,"state":""}`,
+		{Currency: "JPY", Adds: -1, State: "PAUSED"}:                                   `{"currency":"JPY","adds":"-1","daily":"0","serves":false,"state":"PAUSED"}`,
+	} {
+		p := plans(func(context.Context, *module.Run, module.PlanQuestion) (module.PlanAnswer, error) {
+			return module.PlanAnswer{Class: module.ClassSpend, To: "raise it", Account: module.PlanAccount{ID: "act_7"}, Money: &money}, nil
+		})
+		asks(t, p, planned).ends(`{"answer":{"class":"spend","to":"raise it","account":{"id":"act_7"},"money":` + want + `}}`)
+	}
+}
+
 // NOTHING OF A PLAN STANDS BESIDE A REFUSAL, and a tool that is planned nowhere is an error.
 func TestACallThatIsNotPlanned(t *testing.T) {
 	half := module.PlanAnswer{Class: module.ClassPublic, To: "release it", Notes: []string{"a"}}

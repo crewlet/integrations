@@ -82,6 +82,14 @@
 //
 // Nobody is asked here, so what an administrator would read is in the plan alone.
 //
+// Where the definition has `spend`, a plan that spends is held to what the test's company
+// lets its agents spend:
+//
+//	engine.Spend["act_7"] = moduletest.Limits{Currency: "EUR", PerChange: 50_000_000, Daily: 500_000_000}
+//
+// The program is asked anew for each call. So of two that fit when they are planned, the
+// second is refused where the first has left no room for it in the day.
+//
 // # The company's code
 //
 // [Engine.CodeChange], [Engine.CodeMerge] and the four beside them ask what the engine asks
