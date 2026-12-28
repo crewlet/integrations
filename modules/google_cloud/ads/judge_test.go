@@ -138,13 +138,35 @@ func TestARaiseSpends(t *testing.T) {
 		"a target return lowered":       {campaigns, roas("3"), asks, spend},
 		"a target return raised":        {campaigns, roas("5"), asks, operate},
 		"an end put off":                {campaigns, updating(running, "endDateTime", `"endDateTime": "2027-02-01 00:00:00"`), now{running: `"endDateTime": "2027-01-01 00:00:00"`}, spend},
-		"an end brought forward":        {campaigns, updating(running, "endDateTime", `"endDateTime": "2026-12-31"`), now{running: `"endDateTime": "2027-01-01 00:00:00"`}, operate},
-		"an end where there was none":   {campaigns, updating(running, "endDateTime", `"endDateTime": "2027-02-01"`), now{running: `"status": "ENABLED"`}, operate},
+		"an end brought forward":        {campaigns, updating(running, "endDateTime", `"endDateTime": "2026-12-31"`), now{running: `"endDateTime": "2027-01-01 00:00:00", "campaignBudget": "` + large + `"`, large: `"amountMicros": "5"`}, operate},
+		"an end where there was none":   {campaigns, updating(running, "endDateTime", `"endDateTime": "2027-02-01"`), now{running: `"campaignBudget": "` + large + `"`, large: `"amountMicros": "5"`}, operate},
 		"an end taken away":             {campaigns, updating(running, "endDateTime", ""), now{running: `"endDateTime": "2027-01-01 00:00:00"`}, spend},
 		"a start brought forward":       {campaigns, updating(running, "startDateTime", `"startDateTime": "2026-12-31"`), now{running: `"startDateTime": "2027-01-01"`}, spend},
 		"one more limit on how often":   {campaigns, updating(running, "frequencyCaps", `"frequencyCaps": [{"cap": 3}, {"cap": 9}]`), now{running: `"frequencyCaps": [{"cap": 3}]`}, operate},
 		"another limit on how often":    {campaigns, updating(running, "frequencyCaps", `"frequencyCaps": [{"cap": 5}, {"cap": 9}]`), now{running: `"frequencyCaps": [{"cap": 3}]`}, spend},
 		"a filter switched off":         {groups, updating(group, "excludeDemographicExpansion", `"excludeDemographicExpansion": false`), now{group: `"excludeDemographicExpansion": true`}, spend},
+	})
+}
+
+// A SHORTER TIME PUTS A TOTAL BUDGET INTO FEWER DAYS, so an administrator is asked for it, and for
+// one of a budget that nobody could read. A budget for each day stays what it is.
+func TestATotalBudgetInLessTime(t *testing.T) {
+	is := func(budget string) now {
+		out := now{running: `"startDateTime": "2027-01-01 00:00:00", "endDateTime": "2027-12-31 00:00:00", "campaignBudget": "` + large + `"`}
+		if budget != "" {
+			out[large] = budget
+		}
+		return out
+	}
+	end := updating(running, "endDateTime", `"endDateTime": "2027-01-02 00:00:00"`)
+	start := updating(running, "startDateTime", `"startDateTime": "2027-12-30 00:00:00"`)
+	hold(t, map[string]verdict{
+		"an earlier end of a total":        {campaigns, end, is(`"totalAmountMicros": "9000000"`), spend},
+		"a later start of a total":         {campaigns, start, is(`"totalAmountMicros": "9000000"`), spend},
+		"an earlier end of a daily one":    {campaigns, end, is(`"amountMicros": "5000000"`), operate},
+		"a later start of a daily one":     {campaigns, start, is(`"amountMicros": "5000000"`), operate},
+		"an earlier end of nobody knows":   {campaigns, end, is(""), spend},
+		"another name of one with a total": {campaigns, updating(running, "name", `"name": "y"`), is(`"totalAmountMicros": "9000000"`), operate},
 	})
 }
 
