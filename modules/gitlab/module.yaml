@@ -109,6 +109,8 @@ agent:
     env:
       GITLAB_TOKEN: "{agent.token}"
       GITLAB_HOST: "{company.url}"
+    # GitLab takes any name beside a personal access token.
+    git: {host: "{company.url}", user: oauth2, password: "{agent.token}"}
 
 people:
   label: GitLab username

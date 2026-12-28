@@ -52,7 +52,7 @@ Crewlet makes the webhook itself, with a key of its own that GitLab signs with. 
 
 ## What an agent can do
 
-It reads and writes issues, merge requests, comments and approvals, and reads pipelines and their logs, all with its own account. In its box `GITLAB_TOKEN` and `GITLAB_HOST` are set, as GitLab's own `glab` reads them.
+It reads and writes issues, merge requests, comments and approvals, and reads pipelines and their logs, all with its own account. In its box git is signed in at your GitLab with its token, so it clones and pushes over HTTPS as itself, where its role may. `GITLAB_TOKEN` and `GITLAB_HOST` are set as well, as GitLab's own `glab` reads them.
 
 ## People
 
