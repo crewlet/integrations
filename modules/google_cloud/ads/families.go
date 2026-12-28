@@ -55,7 +55,9 @@ func schemeSwitched(typeField string) func(mutation, live) growth.Class {
 func campaignFamily() family {
 	switched := schemeSwitched("bidding_strategy_type")
 	f := family{create: made(spend), remove: fixed(admin), other: admin,
-		update: func(m mutation, l live) growth.Class { return max(switched(m, l), budgetRepointed(m, l)) }}
+		update: func(m mutation, l live) growth.Class {
+			return max(switched(m, l), budgetRepointed(m, l), windowMoved(m, l))
+		}}
 	f.fields = append(f.fields, statusRule(spend),
 		rule{path: "campaign_budget", how: always, hi: read},  // budgetRepointed judges it
 		rule{path: "bidding_strategy", how: always, hi: read}, // schemeSwitched does
@@ -109,6 +111,20 @@ func budgetRepointed(m mutation, l live) growth.Class {
 	most := pick(totalBudget(to), to["total_amount_micros"], to["amount_micros"])
 	return rule{how: raise, hi: spend, lo: operate}.classOf(from["amount_micros"], most, false)
 }
+
+// windowMoved is a campaign that starts or ends at another time. A SHORTER TIME PUTS A TOTAL BUDGET
+// INTO FEWER DAYS, so whether it narrows is for the fields' own rules only where the budget was
+// read and is one for each day.
+func windowMoved(m mutation, l live) growth.Class {
+	if !slices.ContainsFunc(window, func(field string) bool { return slices.Contains(m.mask, field) }) {
+		return read
+	}
+	of := l[str(l[m.name]["campaign_budget"])]
+	return pick(of == nil || totalBudget(of), spend, read)
+}
+
+// window are the fields of a campaign that say when it runs.
+var window = []string{"start_date_time", "end_date_time"}
 
 // soleUse reports whether a budget as read is one campaign's alone.
 func soleUse(budget map[string]any) bool {

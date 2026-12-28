@@ -14,16 +14,21 @@ import (
 )
 
 // What an account can spend in a day is the daily budget of every campaign that is enabled and
-// has not ended: one that several share once, and of a total budget what is left for each day to
-// its end. A bid or a target adds nothing to a day, since the budget still caps it, and takes an
+// has not ended: one that several share once, and of a total budget what is left for each day from
+// its start, or from today, to its end. A bid or a target adds nothing to a day, since the budget still caps it, and takes an
 // administrator all the same.
 
 type budget struct{ daily, total int64 }
 
 type campaign struct {
 	status, budget string
-	ends           time.Time // zero for never
+	starts, ends   time.Time // zero for before today, and for never
 	spent          int64
+}
+
+// from is the first day that the campaign can still spend on.
+func (c campaign) from(today time.Time) time.Time {
+	return pick(c.starts.After(today), c.starts, today)
 }
 
 // books are what of an account says what it can spend.
@@ -47,7 +52,7 @@ func (b books) day() (int64, error) {
 		of := b.budgets[c.budget]
 		n := of.daily
 		if of.total > 0 {
-			n = perDay(of.total-c.spent, c.ends, b.today)
+			n = perDay(of.total-c.spent, c.from(b.today), c.ends)
 		}
 		if n > 0 && sum > math.MaxInt64-n {
 			return 0, growth.Refuse("The budgets come to more than anybody can count.")
@@ -57,16 +62,16 @@ func (b books) day() (int64, error) {
 	return sum, nil
 }
 
-// perDay is what is left for each day to the end, rounded up. Without an end all of it may go
-// today.
-func perDay(left int64, ends, today time.Time) int64 {
+// perDay is what is left for each day of a time, rounded up. Without an end all of it may go on the
+// first.
+func perDay(left int64, from, ends time.Time) int64 {
 	switch {
 	case left <= 0:
 		return 0
 	case ends.IsZero():
 		return left
 	}
-	days := max(int64(ends.Sub(today).Hours()/24)+1, 1)
+	days := max(int64(ends.Sub(from).Hours()/24)+1, 1)
 	return (left-1)/days + 1
 }
 
@@ -103,6 +108,13 @@ func (b books) after(all []mutation) (books, error) {
 			if v, set := m.sets("campaign_budget"); set && str(v) != "" {
 				is.budget = str(v)
 			}
+			if v, set := m.sets("start_date_time"); set {
+				from, read := when(v)
+				if !read && str(v) != "" {
+					return out, growth.Refuse("The start %q is no time as Google Ads writes one, such as \"2027-01-31 00:00:00\", so nobody can tell what a day comes to.", growth.Line(shown(v), 40))
+				}
+				is.starts = from
+			}
 			if v, set := m.sets("end_date_time"); set {
 				is.ends, _ = when(v)
 			}
@@ -129,7 +141,7 @@ func (m mutation) amount(field string, was int64) (int64, error) {
 // WHOLE, OR THERE ARE NONE: an amount that can't be read is an error, and never nothing.
 func (d *desk) booksOf(ctx context.Context, customer string, budgets []string, today time.Time) (books, error) {
 	out := books{campaigns: map[string]campaign{}, budgets: map[string]budget{}, today: today}
-	found, err := d.search(ctx, customer, "SELECT campaign.resource_name, campaign.status, campaign.end_date_time, campaign.campaign_budget, "+
+	found, err := d.search(ctx, customer, "SELECT campaign.resource_name, campaign.status, campaign.start_date_time, campaign.end_date_time, campaign.campaign_budget, "+
 		"campaign_budget.resource_name, campaign_budget.amount_micros, campaign_budget.total_amount_micros, metrics.cost_micros "+
 		"FROM campaign WHERE campaign.status != 'REMOVED'")
 	if err != nil {
@@ -137,12 +149,13 @@ func (d *desk) booksOf(ctx context.Context, customer string, budgets []string, t
 	}
 	for _, row := range found {
 		of := object(row["campaign"])
+		starts, _ := when(of["start_date_time"])
 		ends, _ := when(of["end_date_time"])
 		var spent int64
 		if spent, err = amount(row, "metrics.cost_micros"); err != nil {
 			return out, err
 		}
-		out.campaigns[str(of["resource_name"])] = campaign{status: str(of["status"]), budget: str(of["campaign_budget"]), ends: ends, spent: spent}
+		out.campaigns[str(of["resource_name"])] = campaign{status: str(of["status"]), budget: str(of["campaign_budget"]), starts: starts, ends: ends, spent: spent}
 		if err = out.keep(row); err != nil {
 			return out, err
 		}

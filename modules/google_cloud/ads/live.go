@@ -183,12 +183,12 @@ func comparing(call *growth.Call, all []mutation) (names []string, masks map[str
 	return append(names, subject(call)), masks
 }
 
-// around are what the things as they are point at: the budget that a campaign leaves for another,
-// and the one that a recommendation is about.
+// around are what the things as they are point at: the budget that a campaign leaves for another or
+// spends in another time, and the one that a recommendation is about.
 func around(op growth.Operation, all []mutation, body map[string]any, l live) []string {
 	var out []string
 	for _, m := range all {
-		if m.of == "campaign" && slices.Contains(m.mask, "campaign_budget") {
+		if m.of == "campaign" && slices.ContainsFunc(m.mask, func(field string) bool { return field == "campaign_budget" || slices.Contains(window, field) }) {
 			out = append(out, str(l[m.name]["campaign_budget"]))
 		}
 	}

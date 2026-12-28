@@ -129,6 +129,35 @@ func TestADayIsTheAccountsOwn(t *testing.T) {
 	})
 }
 
+// A CAMPAIGN WITH A TOTAL BUDGET SPENDS MORE A DAY WHERE IT RUNS FOR LESS TIME, and the company's
+// limit holds that. One with a budget for each day does not, and is changed at once.
+func TestLessTimeForATotalBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // which begins on 1 January 2000
+		e, g := working(t, "operate")
+		g.things[running]["startDateTime"], g.things[running]["endDateTime"] = "2000-01-01 00:00:00", "2000-01-10 23:59:59"
+		ends := func(day string) map[string]any {
+			return mutate("campaigns", updating(running, "endDateTime", `"endDateTime": "2000-01-`+day+` 23:59:59"`))
+		}
+		plan, err := e.Plan("ada", "change", ends("02"))
+		if err != nil || plan.Class != module.ClassOperate || plan.Money != nil {
+			t.Errorf("with a daily budget an earlier end is planned as %+v, %v", plan, err)
+		}
+		g.has(large, obj{"name": "Spring", "totalAmountMicros": "100000000", "referenceCount": "1"})
+		plan, err = e.Plan("ada", "change", ends("02"))
+		if err != nil || plan.Class != module.ClassSpend || plan.Money == nil || plan.Money.Daily != 10_000_000 || plan.Money.Adds != 40_000_000 {
+			t.Errorf("with a total budget an earlier end is planned as %+v with %+v, %v", plan, plan.Money, err)
+		}
+		if _, err = e.Plan("ada", "change", ends("01")); err == nil {
+			t.Error("a day past the company's limit is planned")
+		}
+		g.things[running]["startDateTime"] = "2000-01-06 00:00:00"
+		plan, err = e.Plan("ada", "change", ends("09"))
+		if err != nil || plan.Money == nil || plan.Money.Daily != 20_000_000 || plan.Money.Adds != 5_000_000 {
+			t.Errorf("one that starts later is planned with %+v, %v", plan.Money, err)
+		}
+	})
+}
+
 // WHAT AN AGENT IS GIVEN AND LOSES COUNTS AT ONCE, though the ways to its ad accounts are
 // remembered.
 func TestTheAccountsThatAnAgentHasNow(t *testing.T) {

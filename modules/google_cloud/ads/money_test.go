@@ -50,10 +50,38 @@ func TestWhatADayComesTo(t *testing.T) {
 	}
 }
 
+// A TOTAL IS SPENT IN THE DAYS THAT THE CAMPAIGN RUNS, so one that starts later has fewer of them,
+// and so has one that is made to start later or to end earlier.
+func TestAShorterTimeSpendsMoreADay(t *testing.T) {
+	b := books{today: today, budgets: map[string]budget{"total": {total: 100}},
+		campaigns: map[string]campaign{"c": {status: "ENABLED", budget: "total", starts: today.AddDate(0, 0, -30), ends: today.AddDate(0, 0, 9)}}}
+	moved := func(field string, days int) mutation {
+		return mutation{of: "campaign", deed: update, name: "c", object: map[string]any{field: today.AddDate(0, 0, days).Format(time.DateTime)}, mask: []string{field}}
+	}
+	for name, one := range map[string]struct {
+		all  []mutation
+		want int64
+	}{
+		"as it is":          {nil, 10},
+		"an earlier end":    {[]mutation{moved("end_date_time", 1)}, 50},
+		"a later start":     {[]mutation{moved("start_date_time", 5)}, 20},
+		"both":              {[]mutation{moved("start_date_time", 5), moved("end_date_time", 5)}, 100},
+		"a start long past": {[]mutation{moved("start_date_time", -5)}, 10},
+		"no start":          {[]mutation{{of: "campaign", deed: update, name: "c", object: map[string]any{}, mask: []string{"start_date_time"}}}, 10},
+	} {
+		if after, err := b.after(one.all); err != nil || dayOf(t, after) != one.want {
+			t.Errorf("%s: a day comes to %d, want %d, %v", name, dayOf(t, after), one.want, err)
+		}
+	}
+	if _, err := b.after([]mutation{{of: "campaign", deed: update, name: "c", object: map[string]any{"start_date_time": "next year"}, mask: []string{"start_date_time"}}}); err == nil {
+		t.Error("a start that nobody can read is counted")
+	}
+}
+
 // What is left of a total is spread over the days to its end, and rounded up.
 func TestWhatIsLeftForADay(t *testing.T) {
 	for _, one := range []struct{ left, days, want int64 }{{10, 3, 4}, {9, 3, 3}, {1, 5, 1}, {0, 5, 0}, {-3, 5, 0}, {7, 1, 7}} {
-		if got := perDay(one.left, today.AddDate(0, 0, int(one.days)-1), today); got != one.want {
+		if got := perDay(one.left, today, today.AddDate(0, 0, int(one.days)-1)); got != one.want {
 			t.Errorf("%d over %d days is %d a day, want %d", one.left, one.days, got, one.want)
 		}
 	}
