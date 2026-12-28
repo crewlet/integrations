@@ -52,7 +52,7 @@ func TestAPlanAndItsRequests(t *testing.T) {
 			}, {About: "The icon"}},
 			Notes: []string{"The key may not read the target."}, Judged: map[string]any{"build": "42"}, Each: true,
 			Writes: []module.PlanWrite{
-				{To: "release it", As: "key", Request: release, Answer: map[string]string{"id": "data.id"}},
+				{To: "release it", As: "key", Where: map[string]string{"team": "7"}, Request: release, Answer: map[string]string{"id": "data.id"}},
 				{To: "change the icon", As: module.Nobody, Request: icon},
 			},
 		}, nil
@@ -63,7 +63,7 @@ func TestAPlanAndItsRequests(t *testing.T) {
 			`"changes":[{"about":"Version 2.1","to":"release it","fields":[{"name":"state","label":"State","before":"Pending release","after":"On sale"},` +
 			`{"name":"note"}],"text":"Faster search","at_most":4000,"answers":{"excerpt":"It is slow","rating":2,"author":"Bo"}},{"about":"The icon"}],` +
 			`"notes":["The key may not read the target."],"judged":{"build":"42"},"each":true,` +
-			`"writes":[{"to":"release it","method":"POST","url":"` + apps + `?notify=true","as":"key",` +
+			`"writes":[{"to":"release it","method":"POST","url":"` + apps + `?notify=true","as":"key","where":{"team":"7"},` +
 			`"headers":{"Content-Type":"application/json"},"body":["{\"to\":\"<all> & more\"}"],"answer":{"id":"data.id"}},` +
 			`{"to":"change the icon","method":"PUT","url":"` + apps + `/icon","as":"nobody","body":[{"bytes":"Yf9i"}]}]}}`)
 }
@@ -150,6 +150,8 @@ func TestARequestThatIsNoPlans(t *testing.T) {
 		}(), "its Request is to keep what the answer brings, and the engine keeps nothing for a plan"},
 		"it holds a secret": {request(t.Context(), "POST", apps, strings.NewReader("a"+module.Secret("company.hook_secret"))),
 			"its Request holds a Secret, and the engine writes none into a plan"},
+		"it has a file in its address": {request(t.Context(), "POST", apps+"?a="+module.FileBytes("args.picture"), nil),
+			"a FileBytes stands in the body of a request alone, and this one has it in its address or in a header"},
 		"it goes to another host than its address's": {post(func(r *http.Request) { r.Host = "b.example.com" }),
 			"a request goes to the host of its address, and can't name another one (b.example.com)"},
 		"its body breaks off":       {post(func(r *http.Request) { r.Body, r.GetBody = io.NopCloser(broken{}), nil }), "broke off"},

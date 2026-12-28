@@ -1,6 +1,7 @@
 package moduletest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -82,6 +83,7 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 	type shapes struct{ question, answer any }
 	of := map[string]shapes{
 		"company": {module.CompanyQuestion{}, module.CompanyAnswer{}},
+		"draw":    {module.DrawQuestion{}, module.DrawAnswer{}},
 		"webhook": {module.WebhookQuestion{}, module.WebhookAnswer{}},
 		"missed": {module.MissedQuestion{}, struct {
 			Tries []module.Try `json:"tries"`
@@ -108,10 +110,14 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		"tool": {module.ToolQuestion{}, struct {
 			Output any `json:"output"`
 		}{}},
-		"plan": {module.PlanQuestion{}, struct {
+		"plan": {struct {
+			module.PlanQuestion
+			Picture module.File `json:"picture"` // which is among the arguments
+		}{}, struct {
 			module.PlanAnswer
 			Writes []planWrite `json:"writes"`
 		}{}},
+		"chat_thread": {module.ChatThreadQuestion{}, module.ChatThreadAnswer{}},
 		"code_change": {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
 		"code_checks": {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
 		"code_contains": {module.CodeContainsQuestion{}, struct {
@@ -214,7 +220,8 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if err := errors.Join(json.Unmarshal([]byte(found[0]), &call), answer.Compact()); err != nil {
 		t.Fatal(err)
 	}
-	engine := &Engine{Given: module.Values{}, Agents: map[string]*Agent{"ada": {}}, t: t, def: def, program: theAnswer(answer)}
+	engine := newEngine(t, def, theAnswer(answer), nil)
+	engine.Agents["ada"] = &Agent{}
 	if plan, err := engine.Plan("ada", call.Tool, call.Args); err != nil || len(plan.Changes) != 2 || len(plan.Writes) != 2 {
 		t.Errorf("the engine does not take the page's plan: %+v, %v", plan, err)
 	}
@@ -227,10 +234,36 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if answer = jsontext.Value(found[2]); answer.Compact() != nil {
 		t.Fatalf("the page's plan that spends is no JSON: %s", answer)
 	}
-	engine = &Engine{Given: module.Values{}, Agents: engine.Agents, t: t, def: spends, program: theAnswer(answer),
-		Spend: map[string]Limits{"act_1234567890": {Currency: "EUR", PerChange: 10_000_000, Daily: 330_000_000}}}
+	engine = newEngine(t, spends, theAnswer(answer), nil)
+	engine.Agents["ada"] = &Agent{}
+	engine.Spend["act_1234567890"] = Limits{Currency: "EUR", PerChange: 10_000_000, Daily: 330_000_000}
 	if plan, err := engine.Plan("ada", "set_budget", nil); err != nil || plan.Money.Adds != 10_000_000 {
 		t.Errorf("the engine does not take the page's plan that spends: %+v, %v", plan, err)
+	}
+
+	// The page's file is one of 48,000 zeros.
+	mug := File{Name: "mug.png", Type: "image/png", Bytes: make([]byte, 48_000)}
+	sends, err := readDefinition([]byte("program: {protocol: 1}\nhosts: [api.example.com]\nauth: {company: {headers: {X-Key: a}}}\n" + all(defined, section)[2]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer = jsontext.Value(found[4])
+	call.Args = nil
+	if err := errors.Join(json.Unmarshal([]byte(found[3]), &call), answer.Compact()); err != nil {
+		t.Fatal(err)
+	}
+	_, heard, err := sends.Tools[call.Tool].files(map[string]any{"product": "p-12", "picture": mug})
+	if kit := decoded([]byte(asJSON(heard))); err != nil || !reflect.DeepEqual(decoded([]byte(asJSON(call.Args))), kit) {
+		t.Errorf("the page's program hears %v, and the kit's %v, %v", call.Args, kit, err)
+	}
+	engine = newEngine(t, sends, theAnswer(answer), nil)
+	engine.Agents["ada"] = &Agent{}
+	plan, err := engine.Plan("ada", call.Tool, map[string]any{"product": "p-12", "picture": mug})
+	if err != nil {
+		t.Fatalf("the engine does not take the page's plan with a file: %v", err)
+	}
+	if sent, err := io.ReadAll(plan.Writes[0].Request.Body); err != nil || !bytes.Equal(sent, mug.Bytes) {
+		t.Errorf("the page's write sends %d bytes, %v", len(sent), err)
 	}
 
 	var listed []module.Class

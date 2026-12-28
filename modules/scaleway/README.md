@@ -4,6 +4,8 @@ Each agent has an **IAM application of its own** in your Organization at [Scalew
 
 Crewlet makes each application, policy and key, renews the key before it ends, and deletes all three when you turn the agent off. You make one API key that lets it do so.
 
+**Nobody has tried this version with a real Organization yet.** It is tested against what Scaleway documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 1. In the Scaleway console, open [IAM > Applications](https://console.scaleway.com/iam/applications) and create an application named `crewlet-provisioner`. An application goes on working when the person who made it leaves.
@@ -105,6 +107,7 @@ The atlas shows each project as an account. With more read-only sets in the poli
 | `LoadBalancersReadOnly` | Each Load Balancer as a server: its name, zone and addresses |
 | `RelationalDatabasesReadOnly` | Each managed database: its name, region, engine and version |
 | `RedisReadOnly` | Each Redis cluster: its name, zone and version |
+| `ObjectStorageBucketsRead` | Each bucket in Paris, Amsterdam and Warsaw: its name and region, and no object |
 | `DomainsDNSReadOnly` | Each DNS zone, and what its A, AAAA and CNAME records point at |
 | `ContainersReadOnly` | Each Serverless Container, by its name |
 | `FunctionsReadOnly` | Each Serverless Function, by its name |
@@ -120,5 +123,4 @@ Ask Crewlet can send a person to the console, the Organization's settings, proje
 ## What it does not do
 
 - **No events.** An alert at Scaleway wakes nobody by itself. An agent reads Cockpit when it is asked to.
-- **No buckets in the atlas.** Object Storage has an interface of its own, which this version doesn't read.
 - **No objects, secrets or changes to DNS.** No level and no single permission reaches them.

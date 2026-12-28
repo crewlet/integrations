@@ -34,7 +34,8 @@ type Engine struct {
 	// it is, since requests are signed with it. The program is told that there is one.
 	//
 	// What the definition has `issued:` by a request stands here too: this kit sends no
-	// request but the program's. One with `parts:` has a name for each, such as `session.key`.
+	// request but the program's and those that use something up, with `next:`. One with
+	// `parts:` has a name for each, such as `session.key`.
 	Given module.Values
 
 	// Agents are the company's, by their handles.
@@ -54,13 +55,16 @@ type Engine struct {
 	program Program
 	vendor  http.Handler
 	memory  memory
+	renews  map[string]*renewed // what the engine renews of the company's, by its name
 
 	// products play the connections to the module's products, by their names, and base the
 	// one that a product's rests on.
 	products map[string]*Engine
 	base     *Engine
 
-	mu sync.Mutex // held in a run, where Given, Agents or the memory is used
+	// mu is held in a run, where Given, Agents, the memory or what is renewed is used. A
+	// product's is that of its base, which it renews for.
+	mu *sync.Mutex
 }
 
 // New plays the engine for the program of the definition in file, a module.yaml. The
@@ -81,15 +85,21 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 	e.products = map[string]*Engine{}
 	for name, of := range def.products {
 		e.products[name] = newEngine(t, of, program, vendor)
-		e.products[name].base = e
+		e.products[name].base, e.products[name].mu = e, e.mu
 	}
 	return e
 }
 
 func newEngine(t testing.TB, def *definition, program Program, vendor http.Handler) *Engine {
+	renews := map[string]*renewed{}
+	for name, k := range def.Company.Keeps {
+		if k.Issued != nil && k.Issued.by != nil {
+			renews[name] = &renewed{by: k.Issued.by, asking: make(chan struct{}, 1), spent: map[string]bool{}}
+		}
+	}
 	const at = "https://crewlet.example.com"
 	return &Engine{
-		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor,
+		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor, renews: renews, mu: &sync.Mutex{},
 		Addresses: module.Addresses{Back: at + "/trips/" + def.Name, Webhook: at + "/webhooks/" + def.Name},
 	}
 }
@@ -97,7 +107,7 @@ func newEngine(t testing.TB, def *definition, program Program, vendor http.Handl
 // Product plays the engine for the company's connection to one of the module's products,
 // by its name in the definition. It is an engine like this one, with answers, agents and
 // limits of its own, and asks the same program. This one is its base, whose [Engine.Given]
-// is what `{base.…}` stands for there.
+// is what `{base.…}` stands for there, and what it renews it renews for all of them.
 func (e *Engine) Product(name string) *Engine {
 	e.t.Helper()
 	of := e.products[name]
@@ -134,6 +144,8 @@ func (d *definition) fits(p module.Program) error {
 		}
 	}
 	one(d.Company.Check.By == byProgram, p.Company != nil, "company.check", "Company")
+	one(slices.ContainsFunc(slices.Collect(maps.Values(d.Company.Settings)), func(s setting) bool { return s.Run != nil }),
+		p.Draw != nil, "a run in company.settings", "Draw")
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
 	one(d.Webhook.Missed.By == byProgram, p.Missed != nil, "webhook.missed", "Missed")
 	one(d.Webhook.Missed.By == byProgram, p.Resend != nil, "webhook.missed", "Resend")
@@ -142,6 +154,7 @@ func (d *definition) fits(p module.Program) error {
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
 	one(len(d.Agent.Access.Trips) > 0, p.Trip != nil, "agent.access.trips", "Trip")
 	one(len(d.Agent.Access.Trips) > 0, p.TripBack != nil, "agent.access.trips", "TripBack")
+	one(d.Jobs.Chat.threads(), p.ChatThread != nil, "jobs.chat.thread", "ChatThread")
 	var reads, holds []string
 	for name, c := range p.Checks {
 		if c.Read != nil {
@@ -213,12 +226,19 @@ func named[T any](of map[string]T, is func(T) bool) (names []string) {
 
 // Company asks whether what the company gave works, as the engine does again and again.
 // What the program finds is then in [Engine.Given]. With test it only looks, as for a
-// person who tries what stands in the form.
+// person who tries what stands in the form. That form has no test where the definition has a
+// value with `next:`, since the test would use up what it is fetched with.
 func (e *Engine) Company(test bool) (module.CompanyAnswer, error) {
 	e.t.Helper()
 	r := &run{Engine: e, do: "company", writes: true, keeping: true, within: 2 * time.Minute, memory: &e.memory}
 	if test {
 		r = &run{Engine: e, do: "company", within: time.Minute, memory: &memory{}}
+		if len(e.renews) > 0 {
+			return module.CompanyAnswer{}, errors.New("the engine does not ask this: the form has no test, which would use up what works once")
+		}
+	}
+	if err := r.tries(); err != nil {
+		return module.CompanyAnswer{}, err
 	}
 	var answer struct {
 		module.CompanyAnswer
@@ -252,7 +272,7 @@ func asValues(kept map[string]string) module.Values {
 // `asks` in the definition is for [Engine.Plan] and [Engine.Allow].
 func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	e.t.Helper()
-	question, err := e.calls(agent, tool, args, false)
+	question, _, err := e.calls(agent, tool, args, false)
 	if err != nil {
 		return "", err
 	}
@@ -278,41 +298,45 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	return output, nil
 }
 
-// calls is an agent's call of a tool as the program is asked about it, and an error where
-// the engine would not ask. plans is whether it is to be planned.
-func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map[string]any, error) {
+// calls is an agent's call of a tool as the program is asked about it, with the files that
+// it gives, and an error where the engine would not ask. plans is whether it is to be planned.
+func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (question map[string]any, files map[string]File, err error) {
 	def := e.def.Tools[tool]
 	switch {
 	case def == nil || def.By != byProgram:
-		return nil, fmt.Errorf("the definition has no tool %q by: program", tool)
+		return nil, nil, fmt.Errorf("the definition has no tool %q by: program", tool)
 	case def.Asks != nil && !plans:
-		return nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
+		return nil, nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
 	case def.Asks == nil && plans:
-		return nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
+		return nil, nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
 	}
 	who, err := e.turnedOn(agent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !e.has(who, def) {
-		return nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
+		return nil, nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
 	}
 	about, err := e.about(agent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	text, err := jsonv2.Marshal(args)
+	files, heard, err := def.files(args)
 	if err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
+	}
+	text, err := jsonv2.Marshal(heard)
+	if err != nil {
+		return nil, nil, err
 	}
 	var plain map[string]any
 	if err = jsonv2.Unmarshal(text, &plain); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err = def.amiss(plain); err != nil {
-		return nil, fmt.Errorf("the engine does not make this call: %w", err)
+		return nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
-	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, nil
+	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, files, nil
 }
 
 // turnedOn is an agent that the connection is on for, with all it takes to be used.
@@ -354,11 +378,13 @@ func called(handle string) string {
 type run struct {
 	*Engine
 	do      string
-	about   []string // the agents whose question it is, none for the company's
-	writes  bool     // whether a request may change something at the vendor
-	own     bool     // whether one that does has to be signed with the agent's own
-	keeping bool     // whether what a request brings is kept
-	told    string   // the place of the one secret that a body may have, if any
+	about   []string        // the agents whose question it is, none for the company's
+	writes  bool            // whether a request may change something at the vendor
+	own     bool            // whether one that does has to be signed with the agent's own
+	keeping bool            // whether what a request brings is kept
+	told    string          // the place of the one secret that a body may have, if any
+	files   map[string]File // those that a body may have, by the argument of the call; nil where it may have none
+	from    []string        // what alone is told of the company, and then no request may go out
 	within  time.Duration
 	memory  *memory
 	brought []string // the secrets that requests have brought
@@ -371,18 +397,21 @@ type run struct {
 // ask has the program answer the question, and reads what it says into answer.
 func (r *run) ask(question map[string]any, answer any) error {
 	r.t.Helper()
-	company, err := r.gave()
+	company, err := r.setUp(r.from != nil)
 	if err != nil {
 		return fmt.Errorf("the engine asks nothing yet: %w", err)
 	}
 	name, with := r.def.Name, fmt.Sprint(r.Given)
 	if r.base != nil {
 		var base module.Values
-		if base, err = r.base.gave(); err != nil {
+		if base, err = r.base.setUp(false); err != nil {
 			return fmt.Errorf("the engine asks nothing yet, as the connection to %s is not set up: %w", r.base.def.Name, err)
 		}
 		question["product"], question["base"] = name, base
 		name, with = r.base.def.Name, with+fmt.Sprint(r.base.Given)
+	}
+	if r.from != nil {
+		only(company, r.from)
 	}
 	now := time.Now().UTC()
 	maps.Copy(question, map[string]any{
@@ -423,10 +452,14 @@ func (r *run) ask(question map[string]any, answer any) error {
 	return nil
 }
 
-// gave is what the company gave at a connection, as a question says it, and why the
-// connection can't be used yet.
-func (e *Engine) gave() (module.Values, error) {
-	if err := errors.Join(e.def.Company.wrong(e.Given), e.def.Company.unanswered(e.Given)); err != nil {
+// setUp is what the company gave at a connection, as a question says it, and why the
+// connection can't be used yet. While somebody types, not every answer is there.
+func (e *Engine) setUp(typing bool) (module.Values, error) {
+	err := e.def.Company.wrong(e.Given)
+	if !typing {
+		err = errors.Join(err, e.def.Company.unanswered(e.Given))
+	}
+	if err != nil {
 		return nil, err
 	}
 	e.def.Company.makes(e.Given)

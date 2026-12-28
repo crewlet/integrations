@@ -32,7 +32,7 @@ func plans(plan module.Plan) module.Program {
 			return module.OptionsAnswer{}, nil
 		},
 		Tools: map[string]module.Tool{"look": tool, "archive": tool},
-		Plans: map[string]module.Plan{"publish": plan, "buy": plan, "access": plan},
+		Plans: map[string]module.Plan{"publish": plan, "illustrate": plan, "buy": plan, "access": plan},
 	}
 }
 
@@ -91,8 +91,8 @@ func TestACallSaysWhatItsAgentMay(t *testing.T) {
 	if err := errors.Join(looked, planned, first); err != nil {
 		t.Fatal(err)
 	}
-	ada := module.Caller{Agent: module.Agent{Handle: "ada", Name: "Ada", Settings: module.Values{"token": true}}, Access: given}
-	bo := module.Caller{Agent: module.Agent{Handle: "bo", Name: "Bo", Settings: module.Values{"token": true}}, Access: module.Access{Level: "read"}}
+	ada := module.Caller{Agent: module.Agent{Handle: "ada", Name: "Ada", Short: "ada-fdee43", Settings: module.Values{"token": true}}, Access: given}
+	bo := module.Caller{Agent: module.Agent{Handle: "bo", Name: "Bo", Short: "bo-3d099d", Settings: module.Values{"token": true}}, Access: module.Access{Level: "read"}}
 	if want := []module.Caller{ada, ada, ada, bo}; !reflect.DeepEqual(heard, want) {
 		t.Errorf("the program hears of\n%+v\nwant\n%+v", heard, want)
 	}
@@ -323,7 +323,11 @@ func TestWhatNoPlanHolds(t *testing.T) {
 		"what to keep":     {write: `,"keeps":{"company.org":"id"}`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "keeps" within "/0"`},
 		"another agent":    {write: `,"agent":"bob"`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "agent" within "/0"`},
 		"a secret's place": {write: `,"body":[{"secret":"company.key","in":"json"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no secret to write into a body`},
-		"a file":           {write: `,"body":[{"file":"image"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no file for a body`},
+		"a file of none":   {write: `,"body":[{"file":"args.version"}]`, begins: untaken + "plan: ", ends: `writes[0]: "args.version" is no file of this call, and a body names one by its argument, such as args.picture, or by its place in a list, such as args.shots[0]`},
+		"a part of a file": {write: `,"body":[{"file":"args.version","from":7}]`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "from" within "/0/body/0"`},
+		"a nameless file":  {write: `,"body":[{"file":""}]`, begins: untaken + "writes of the answer: ", ends: `a piece of a body is a text, bytes, a file or a secret`},
+		"a file as json": {write: `,"body":[{"file":"args.picture","in":"json"}]`, begins: untaken + "writes of the answer: ",
+			ends: `a piece of a body says what it is written in where it is a secret, and nowhere else`},
 		"another key":      {beside: `,"costs":1`, begins: untaken + "answer: ", ends: `: unknown object member name "costs"`},
 		"64 KiB of spaces": {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-2) + `]`},
 		"one space more":   {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-1) + `]`, begins: untaken + "plan: ", ends: "judged is 65537 bytes long, and the most is 65536"},
@@ -756,6 +760,14 @@ func TestTheToolsThatAsk(t *testing.T) {
 			want: "tools.buy asks for spend, and the definition has no spend, which says of what accounts the company limits that"},
 		"no such level": {program: plans(plan), old: "asks: {for: public}\n    from: operate", now: "asks: {for: public}\n    from: write",
 			want: `tools.publish is from "write", and agent.access.levels has no such level`},
+		"a file that no plan sends": {program: plans(plan), old: "    asks:\n      for: public\n", now: "    writes: true\n",
+			want: "tools.illustrate takes a file, and only what a program plans can send one: it needs by: program and asks"},
+		"a file that a request sends": {program: plans(plan), old: "    by: program\n    asks:\n      for: public\n",
+			now:  "    post: https://api.shop.example.com/v1/pictures\n    asks: {for: admin, to: show it}\n",
+			want: "tools.illustrate takes a file, and only what a program plans can send one: it needs by: program and asks"},
+		"a list of files that no plan sends": {program: plans(plan), old: "tools:\n",
+			now:  "tools:\n  hang:\n    about: Hang them up.\n    args: {shots: {about: What to hang up., kind: files}}\n    by: program\n    writes: true\n",
+			want: "tools.hang takes a file, and only what a program plans can send one: it needs by: program and asks"},
 		"an empty tool": {program: plans(plan), old: "tools:\n", now: "tools:\n  nothing:\n", want: "tools.nothing says nothing"},
 		"no path to the vendor's words": {program: plans(plan), old: "says: [\"errors[0].detail\", error]", now: "says: errors[0",
 			want: `line 40: "errors[0" is no path: it has a bracket that holds no number`},

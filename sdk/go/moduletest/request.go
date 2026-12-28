@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 )
@@ -33,6 +34,7 @@ type request struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	As      string            `json:"as"`
+	Where   map[string]string `json:"where"`
 	Agent   string            `json:"agent"`
 	Headers map[string]string `json:"headers"`
 	Body    []piece           `json:"body"`
@@ -42,8 +44,8 @@ type request struct {
 // piece is a part of a request's body.
 type piece struct {
 	text   []byte
-	file   bool   // it names a file in place of its bytes
-	secret string // or the place of a secret
+	file   string // or the place of a file
+	secret string // or that of a secret
 	in     string // how that is written, "json" or "form"
 }
 
@@ -57,9 +59,6 @@ func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 	var o struct {
 		Bytes  *[]byte `json:"bytes"`
 		File   *string `json:"file"`
-		From   int64   `json:"from"`
-		Length int64   `json:"length"`
-		Base64 bool    `json:"base64"`
 		Secret *string `json:"secret"`
 		In     string  `json:"in"`
 	}
@@ -67,10 +66,12 @@ func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 		return err
 	}
 	switch {
+	case o.Secret == nil && o.In != "":
+		return errors.New("a piece of a body says what it is written in where it is a secret, and nowhere else")
 	case o.Bytes != nil && o.File == nil && o.Secret == nil:
 		p.text = *o.Bytes
-	case o.Bytes == nil && o.File != nil && o.Secret == nil:
-		p.file = true
+	case o.Bytes == nil && o.File != nil && *o.File != "" && o.Secret == nil:
+		p.file = *o.File
 	case o.Bytes == nil && o.File == nil && o.Secret != nil:
 		if p.secret, p.in = *o.Secret, o.In; p.in != "json" && p.in != "form" {
 			return fmt.Errorf("a secret is written into a body as json or as a form, and not as %q", o.In)
@@ -116,27 +117,34 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 	if err != nil {
 		return out, false, err
 	}
-	t := &turn{r, agent}
-	o, err := t.allows(q)
-	if err != nil {
-		return out, false, err
-	}
-	if o.writes {
-		r.wrote.Store(true)
-	}
-	status, headers, body, err := r.goes(ctx, o)
-	if err != nil {
-		return out, o.writes, err
+	t := &turn{run: r, agent: agent}
+	var o *outgoing
+	var headers http.Header
+	var body []byte
+	var answer message
+	for more := false; ; more = true {
+		o, err = t.ready(ctx, func() (*outgoing, error) { return t.allows(q) })
+		if no, is := errors.AsType[*unissued](err); is {
+			r.t.Logf("%s %s is not sent: %s", q.Method, q.URL, no)
+			return no.reads, false, nil
+		}
+		if err != nil {
+			return out, false, err
+		}
+		if o.writes {
+			r.wrote.Store(true)
+		}
+		if out.Status, headers, body, err = r.goes(ctx, o); err != nil {
+			return out, o.writes, err
+		}
+		answer = read(headers, body)
+		if out.Outcome = r.def.Answers.outcome(out.Status, answer); out.Outcome != module.OutcomeRefused || more || !t.again() {
+			break
+		}
 	}
 	if !holds(len(body)) {
 		return out, o.writes, fmt.Errorf("the answers that this run has not read to their end come to more than %d MiB: read each, or close it", maxHeld>>20)
 	}
-	header := func(name string) (string, bool) {
-		all := headers.Values(name)
-		return strings.Join(all, ", "), len(all) > 0
-	}
-	answer := message{body: decoded(body), header: header}
-	out.Status, out.Outcome = status, r.def.Answers.outcome(status, answer)
 	if out.Outcome == module.OutcomeYes && len(q.Keeps) > 0 {
 		out.Unkept = t.keep(q, answer)
 	}
@@ -148,6 +156,14 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 		}
 	}
 	return out, o.writes, nil
+}
+
+// read is an answer as the definition reads it.
+func read(headers http.Header, body []byte) message {
+	return message{body: answered(body), header: func(name string) (string, bool) {
+		all := headers.Values(name)
+		return strings.Join(all, ", "), len(all) > 0
+	}}
 }
 
 // shows is what a program reads of an answer: "[withheld]" stands for what signed the
@@ -197,6 +213,7 @@ type outgoing struct {
 	url    *url.URL
 	header http.Header
 	body   []byte
+	where  map[string]string // what it is signed for, by name
 
 	writes  bool     // whether it may change something there
 	bound   bool     // whether what signs it is good for its one address
@@ -216,6 +233,13 @@ func (o *outgoing) signed(with string) {
 type turn struct {
 	*run
 	agent string
+
+	fetched map[string]bool      // the places of what was fetched for it of what the engine renews
+	signed  map[string]time.Time // those of what signs it of that, and from when each is
+
+	// Where the engine makes the request itself, to fetch such a value.
+	fetch  *fetch
+	asking []string // the places of the values that wait for one another, it last
 }
 
 // whose is the agent that a request is for: the one it names, or the one that the
@@ -237,12 +261,26 @@ func (t *turn) place(name string) (any, error) {
 		return t.agent, nil
 	case "agent.name":
 		return called(t.agent), nil
+	case "agent.short":
+		return short(t.agent), nil
 	}
 	of, inHalf := t.def.half(name)
 	if of == nil {
 		return nil, fmt.Errorf("{%s} is no place of the definition's", name)
 	}
-	return of.value(inHalf, t.given(of))
+	if t.fetch != nil && name == t.fetch.uses {
+		return t.fetch.with, nil
+	}
+	if of != &t.def.Agent {
+		if v, is, err := t.renewed(name); is {
+			return v, err
+		}
+	}
+	v, err := of.value(inHalf, t.given(of))
+	if t.fetch != nil {
+		t.fetch.asked[name] = v
+	}
+	return v, err
 }
 
 // given is what was given for the company, or for the agent whose request it is.
@@ -290,6 +328,9 @@ func (t *turn) allows(q request) (*outgoing, error) {
 	case bodiless && len(q.Body) > 0:
 		return nil, refuse("a %s has no body", q.Method)
 	}
+	if t.from != nil {
+		return nil, refuse("%q is answered without a request: it is asked while somebody types", t.do)
+	}
 	o := &outgoing{method: q.Method, header: http.Header{}}
 	if err := o.heads(q.Headers); err != nil {
 		return nil, err
@@ -305,16 +346,34 @@ func (t *turn) allows(q request) (*outgoing, error) {
 			strings.Join(slices.Sorted(maps.Keys(t.def.Auth)), ", "), module.Nobody, q.As)
 	case a != nil && a.ofAgent() && t.agent == "":
 		return nil, refuse("%q signs with an agent's own, and the request names no agent", q.As)
+	case a == nil && len(q.Where) > 0:
+		return nil, refuse("a request that goes out as %q is signed for nothing, and this one has words under where", q.As)
 	case a != nil && bodiless && len(a.Form)+len(a.JSON) > 0:
 		return nil, refuse("%q adds to a body, and a %s has none", q.As, q.Method)
+	case a != nil && len(a.Form)+len(a.JSON) > 0 && slices.ContainsFunc(q.Body, func(p piece) bool { return p.file != "" }):
+		return nil, refuse("%q adds to a body, and to none with a file in it", q.As)
+	}
+	if a != nil {
+		if err := a.takes(q.Where, q.As); err != nil {
+			return nil, err
+		}
+		o.where = q.Where
 	}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	files := 0
 	for _, p := range q.Body {
 		switch {
-		case p.file:
-			return nil, refuse("the question %q has no file for a body", t.do)
+		case p.file != "":
+			f, err := t.file(p.file)
+			if err != nil {
+				return nil, err
+			}
+			if files += len(f.Bytes); files > maxSent {
+				return nil, refuse("the files in one request come to %d MiB at the most, and these to more", maxSent>>20)
+			}
+			p.text = f.Bytes
 		case p.in != "":
 			told, err := t.tells(&p)
 			if err != nil {

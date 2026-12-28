@@ -12,7 +12,7 @@ var program = module.Program{
 	Change:   change,
 	Atlas: map[string]module.AtlasPart{
 		"projects": projectsPart, "servers": serversPart, "clusters": clustersPart, "balancers": balancersPart,
-		"databases": databasesPart, "redis": redisPart, "dns": dnsPart, "containers": containersPart, "functions": functionsPart,
+		"databases": databasesPart, "redis": redisPart, "buckets": bucketsPart, "dns": dnsPart, "containers": containersPart, "functions": functionsPart,
 	},
 }
 

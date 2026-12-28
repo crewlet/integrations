@@ -1,0 +1,260 @@
+package moduletest_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crewlet/integrations/sdk/go/module"
+	"github.com/crewlet/integrations/sdk/go/moduletest"
+)
+
+// THE WEBHOOK OF EACH AGENT'S OWN APP IS THE PROGRAM'S TOO. It is read and set with that
+// agent's credential, follows the engine to another address, and has the secret that the
+// engine made for this agent. What is kept of it is kept for this agent.
+func TestAnAgentsWebhookIsSetAsTheAgent(t *testing.T) {
+	const app = "https://api.board.example.com/v1/app/hook"
+	type hook struct{ ID, URL, Mark, Secret string }
+	var (
+		stand   = map[string]hook{}
+		changed []string
+		asked   []module.WebhookQuestion
+	)
+	p := boards(nothingMissed, nothingSent)
+	p.Webhook = func(_ context.Context, run *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
+		asked = append(asked, q)
+		as, place := "company", "company.hook_secret"
+		if q.Agent != nil {
+			as, place = "agent", "agent.app_secret"
+		}
+		resp, err := run.HTTP(as).Get(app)
+		if err != nil {
+			return module.WebhookAnswer{}, err
+		}
+		defer resp.Body.Close()
+		var there hook
+		if err = json.NewDecoder(resp.Body).Decode(&there); err != nil || there.URL == q.Address && there.Mark == q.Fingerprint {
+			return module.WebhookAnswer{}, err
+		}
+		if q.Test {
+			return module.WebhookAnswer{Found: []module.Found{{Kind: module.IngressPending, Title: "It leads elsewhere", Said: "It is set the next time."}}}, nil
+		}
+		body, err := json.Marshal(map[string]string{"url": q.Address, "mark": q.Fingerprint, "secret": module.Secret(place)})
+		if err != nil {
+			return module.WebhookAnswer{}, err
+		}
+		set, err := run.HTTP(as).Post(app, "application/json", strings.NewReader(string(body)))
+		if err != nil {
+			return module.WebhookAnswer{}, err
+		}
+		defer set.Body.Close()
+		said, err := io.ReadAll(set.Body)
+		if !strings.Contains(string(said), `"Secret":"[withheld]"`) {
+			t.Errorf("the program reads %s", said)
+		}
+		return module.WebhookAnswer{Keep: map[string]string{"switched_on": "today"}}, err
+	}
+	engine := moduletest.New(t, agentsOwn(t, "make: token"), p, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		who := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.Method == http.MethodPost {
+			var set hook
+			_ = json.NewDecoder(r.Body).Decode(&set)
+			stand[who], changed = set, append(changed, who)
+			_ = json.NewEncoder(w).Encode(set)
+			return
+		}
+		shown := stand[who]
+		shown.Secret = ""
+		_ = json.NewEncoder(w).Encode(shown)
+	}))
+	engine.Given["key"] = "company-key"
+	for _, handle := range []string{"ada", "bob"} {
+		engine.Agents[handle] = &moduletest.Agent{Given: module.Values{"token": handle + "s-token"}}
+	}
+	sees := func(what, handle, address string, test bool, want ...string) module.WebhookAnswer {
+		t.Helper()
+		changed = nil
+		answer, err := engine.Webhook(handle, module.WantKept, address, test)
+		if err != nil || !slices.Equal(changed, want) {
+			t.Errorf("%s: the webhooks of %q are set, %v, want %q", what, changed, err, want)
+		}
+		return answer
+	}
+	if answer := sees("a look", "ada", events+"/ada", true); len(answer.Found) != 1 {
+		t.Errorf("a look finds %+v", answer.Found)
+	}
+	sees("the first time", "ada", events+"/ada", false, "adas-token")
+	sees("the next time", "ada", events+"/ada", false)
+	sees("another's", "bob", events+"/bob", false, "bobs-token")
+	sees("the company's", "", events, false, "company-key")
+	sees("once the engine moved", "ada", "https://new.example.com/ada", false, "adas-token")
+	before := asked[len(asked)-1]
+	engine.Agents["ada"].Given["app_secret"] = "another-one-for-ada"
+	sees("with another secret", "ada", "https://new.example.com/ada", false, "adas-token")
+
+	last := asked[len(asked)-1]
+	if a := last.Agent; a == nil || a.Handle != "ada" || a.Name != "Ada" || a.Settings["app_secret"] != true || a.Settings.Text("switched_on") != "today" {
+		t.Errorf("the program is asked about %+v", a)
+	}
+	if len(last.Fingerprint) != 12 || last.Fingerprint == before.Fingerprint {
+		t.Errorf("another secret has the fingerprint %q, and the first %q", last.Fingerprint, before.Fingerprint)
+	}
+	if company := asked[4]; company.Agent != nil || company.Address != events || len(company.Fingerprint) != 12 || company.Fingerprint == asked[3].Fingerprint {
+		t.Errorf("for the company's the program is asked %+v", company)
+	}
+	for who, given := range map[string]module.Values{"adas-token": engine.Agents["ada"].Given, "bobs-token": engine.Agents["bob"].Given} {
+		if stand[who].Secret == "" || stand[who].Secret != given["app_secret"] || given["switched_on"] != "today" {
+			t.Errorf("the vendor has %+v for %s, and the engine %v", stand[who], who, given)
+		}
+	}
+	if stand["company-key"].Secret != engine.Given["hook_secret"] {
+		t.Errorf("the vendor has %+v for the company, and the engine %v", stand["company-key"], engine.Given)
+	}
+}
+
+func nothingMissed(context.Context, *module.Run, module.MissedQuestion) ([]module.Try, error) {
+	return nil, nil
+}
+
+func nothingSent(context.Context, *module.Run, module.ResendQuestion) (module.ResendAnswer, error) {
+	return module.ResendAnswer{}, nil
+}
+
+// agentsOwn is the board's definition where the secret of an agent's app comes this way.
+func agentsOwn(t *testing.T, brought string) string {
+	t.Helper()
+	const app = "app_secret: {label: Webhook secret of its app, secret: true, "
+	return definedFrom(t, board, app+"by: program}", app+brought+"}")
+}
+
+// WHAT THE ENGINE NEVER ASKS IS AN ERROR: about an address that there is not, or that a
+// person gives the vendor, and as an agent that can't sign in.
+func TestWhichWebhooksTheEngineAsksFor(t *testing.T) {
+	const register = "  register: {by: program}\n"
+	byHand := func(whose string) string { return register + "  steps: {" + whose + ": [Paste the address.]}\n" }
+	for name, c := range map[string]struct {
+		agent    string
+		old, now string // what is another way in the definition
+		want     module.Want
+		address  string
+		change   func(ada *moduletest.Agent)
+		says     string
+	}{
+		"an agent's":                        {agent: "ada"},
+		"the company's":                     {},
+		"an agent's, the other by a person": {agent: "ada", old: register, now: byHand("company")},
+		"an agent's, by a person": {agent: "ada", old: register, now: byHand("agent"),
+			says: "webhook.steps has a person give the vendor this address, so the engine does not ask for it"},
+		"the company's, by a person": {old: register, now: byHand("company"),
+			says: "webhook.steps has a person give the vendor this address, so the engine does not ask for it"},
+		"the company's, the other by a person": {old: register, now: byHand("agent")},
+		"where only the company has one": {agent: "ada", old: "address: [agent, company]", now: "address: company",
+			says: "webhook.address has no agent, so nothing is delivered there"},
+		"where only the agents have one": {old: "address: [agent, company]", now: "address: agent",
+			says: "webhook.address has no company, so nothing is delivered there"},
+		"nobody's of the name": {agent: "bob", says: `there is no agent "bob"`},
+		"of an agent that is off": {agent: "ada", change: func(ada *moduletest.Agent) { ada.Off = true },
+			says: "the connection is turned off for ada, so nothing is done there as this agent"},
+		"of an agent without an account": {agent: "ada", change: func(ada *moduletest.Agent) { delete(ada.Given, "token") },
+			says: "ada has no token yet, so nothing is done there as this agent"},
+		"of an agent with one of two tokens":  {agent: "ada", old: "    app_secret:", now: "    second: {label: Second, secret: true, by: program}\n    app_secret:"},
+		"of an app that was made without one": {agent: "ada", change: func(ada *moduletest.Agent) { delete(ada.Given, "app_secret") }},
+		"an agent's to go":                    {agent: "ada", want: module.WantGone, says: "the engine has no agent's webhook go: that goes with the account"},
+		"an agent's, nowhere":                 {agent: "ada", address: "-", says: "the engine asks for no webhook without a public address"},
+	} {
+		p := boards(nothingMissed, nothingSent)
+		asked := 0
+		p.Webhook = func(context.Context, *module.Run, module.WebhookQuestion) (module.WebhookAnswer, error) {
+			asked++
+			return module.WebhookAnswer{}, nil
+		}
+		engine := moduletest.New(t, definedFrom(t, board, c.old, c.now), p, http.HandlerFunc(nobody))
+		ada := &moduletest.Agent{Given: module.Values{"token": "adas-token", "app_secret": "adas-hook"}}
+		engine.Given["key"], engine.Agents["ada"] = "company-key", ada
+		if c.change != nil {
+			c.change(ada)
+		}
+		if c.want == "" {
+			c.want = module.WantKept
+		}
+		address := events
+		if c.address == "-" {
+			address = ""
+		}
+		_, err := engine.Webhook(c.agent, c.want, address, false)
+		if (err == nil) != (c.says == "") || err != nil && err.Error() != c.says {
+			t.Errorf("%s: %v, want %q", name, err, c.says)
+		}
+		if (asked == 1) != (c.says == "") {
+			t.Errorf("%s: the program is asked %d times", name, asked)
+		}
+	}
+}
+
+// WHAT IS SAID AT AN AGENT'S ADDRESS IS OF THAT AGENT: its own ids, no setting of the
+// company's, and no secret but the one that the engine made for its app.
+func TestWhatIsSaidOfAnAgentsWebhook(t *testing.T) {
+	var (
+		answer  module.WebhookAnswer
+		refuses error
+		tells   string // the place of the secret that a request has in its body, if any
+	)
+	p := boards(nothingMissed, nothingSent)
+	p.Webhook = func(_ context.Context, run *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
+		if tells != "" {
+			resp, err := run.HTTP("agent").Post(hooks, "application/x-www-form-urlencoded", strings.NewReader("secret="+module.Secret(tells)))
+			if err != nil {
+				return module.WebhookAnswer{}, err
+			}
+			_ = resp.Body.Close()
+		}
+		if q.Fingerprint != "" != (tells != "") {
+			return module.WebhookAnswer{}, fmt.Errorf("the fingerprint is %q", q.Fingerprint)
+		}
+		return answer, refuses
+	}
+	found := func(about string) []module.Found {
+		return []module.Found{{Kind: module.DeliveriesMissed, Title: "Events are lost", Said: "It was off.", About: about}}
+	}
+	for name, c := range map[string]struct {
+		brought string // how the secret of its app comes
+		tells   string
+		answer  module.WebhookAnswer
+		refuses error
+		says    string
+	}{
+		"found":       {answer: module.WebhookAnswer{Found: found("")}},
+		"about a key": {answer: module.WebhookAnswer{Found: found("key")}, says: "the engine does not take the answer: it finds something about a setting of the company's, and was asked about an agent's address: leave about out"},
+		"a secret":    {answer: module.WebhookAnswer{Keep: map[string]string{"token": "x"}}, says: `"token" is a secret, which the request that brings it has kept`},
+		"a name of the company's": {answer: module.WebhookAnswer{Keep: map[string]string{"hook_secret": "x"}},
+			says: `the engine keeps no "hook_secret" for the program: write by: program where the definition keeps it`},
+		"refused":                         {answer: module.WebhookAnswer{Keep: map[string]string{"switched_on": "today"}}, refuses: &module.Refused{Said: "The app is suspended."}, says: "The app is suspended."},
+		"the secret that the engine made": {brought: "make: token", tells: "agent.app_secret"},
+		"the company's secret": {brought: "make: token", tells: "company.hook_secret",
+			says: `"company.hook_secret" is written into no body: only agent.app_secret is, which the engine made for the vendor`},
+		"a secret that the program brought": {tells: "agent.app_secret", says: `the question "webhook" has no secret to write into a body`},
+	} {
+		if c.brought == "" {
+			c.brought = "by: program"
+		}
+		engine := moduletest.New(t, agentsOwn(t, c.brought), p, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		ada := &moduletest.Agent{Given: module.Values{"token": "adas-token", "app_secret": "adas-hook"}}
+		engine.Given["key"], engine.Agents["ada"] = "company-key", ada
+		answer, refuses, tells = c.answer, c.refuses, c.tells
+		got, err := engine.Webhook("ada", module.WantKept, events+"/ada", false)
+		if (err == nil) != (c.says == "") || err != nil && !strings.HasSuffix(err.Error(), c.says) {
+			t.Errorf("%s: %v, want %q", name, err, c.says)
+		}
+		if err == nil && len(got.Found) != len(c.answer.Found) {
+			t.Errorf("%s: it finds %+v", name, got.Found)
+		}
+		if kept := c.answer.Keep["switched_on"]; ada.Given.Text("switched_on") != kept || engine.Given["switched_on"] != nil {
+			t.Errorf("%s: kept is %v for ada and %v for the company, want %q for ada", name, ada.Given["switched_on"], engine.Given["switched_on"], kept)
+		}
+	}
+}

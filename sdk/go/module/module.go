@@ -24,6 +24,10 @@ type Program struct {
 	// Company looks at what the company gave, for `company.check`.
 	Company func(ctx context.Context, run *Run, q CompanyQuestion) (CompanyAnswer, error)
 
+	// Draw writes the text that a person runs at the vendor to answer one of the company's
+	// settings, for each `run` in `company.settings`. It sends no request.
+	Draw func(ctx context.Context, run *Run, q DrawQuestion) (DrawAnswer, error)
+
 	// Webhook keeps the webhook that brings the vendor's events, for `webhook.register`.
 	Webhook func(ctx context.Context, run *Run, q WebhookQuestion) (WebhookAnswer, error)
 
@@ -61,6 +65,10 @@ type Program struct {
 	// Plans answer the calls that an administrator may have to allow, each by the name of
 	// its tool. One that has `asks` in the definition has its handler here, and none in Tools.
 	Plans map[string]Plan
+
+	// ChatThread reads what was said in a thread of the company's chat, for
+	// `jobs.chat.thread`. The agent that is shown it waits meanwhile, five seconds at the most.
+	ChatThread func(ctx context.Context, run *Run, q ChatThreadQuestion) (ChatThreadAnswer, error)
 
 	// Code answers for the company's code, for `jobs.code_host`.
 	Code Code
@@ -137,6 +145,8 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 	switch do {
 	case "company":
 		return ask(ctx, run, do, question, p.Company)
+	case "draw":
+		return ask(ctx, run, do, question, orRefuses(p.Draw))
 	case "webhook":
 		return ask(ctx, run, do, question, p.Webhook)
 	case "missed":
@@ -217,6 +227,8 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 			}
 			return answer.planned()
 		})
+	case "chat_thread":
+		return ask(ctx, run, do, question, orRefuses(p.ChatThread))
 	}
 	return p.Code.ask(ctx, run, do, question)
 }
@@ -245,7 +257,8 @@ func (p Program) part(ctx context.Context, run *Run, q AtlasQuestion) (part, err
 	return part{Entries: answer.Entries, Unread: answer.Unread, More: answer.More}, err
 }
 
-// orRefuses is handler with nothing of its answer beside a refusal: nobody goes anywhere then.
+// orRefuses is handler with nothing of its answer beside a refusal, for a question whose answer
+// is then of no use to anybody.
 func orRefuses[Q, A any](handler func(context.Context, *Run, Q) (A, error)) func(context.Context, *Run, Q) (A, error) {
 	if handler == nil {
 		return nil

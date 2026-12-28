@@ -85,6 +85,16 @@
 // An agent that is at several of them is a [module.Beside] at each of the others, so a test
 // goes through what becomes of an account that they share.
 //
+// # A text that a person runs
+//
+// [Engine.Draw] has the program write the text for a setting with `run`, by what stands in
+// [Engine.Given] so far, with the key that the engine made:
+//
+//	got, err := engine.Draw("anchor")
+//	if err != nil || !strings.Contains(got.Text, "BEGIN CERTIFICATE") {
+//		t.Fatalf("somebody runs %q, %v", got.Text, err)
+//	}
+//
 // # A call that an administrator allows
 //
 // [Engine.Plan] is what an agent's call of a tool with `asks` would change. The program is
@@ -99,6 +109,11 @@
 //
 // Nobody is asked here, so what an administrator would read is in the plan alone.
 //
+// A file that the agent gives stands among the arguments as a [File]. The plan's requests come
+// back with its content in them, and the vendor gets them like that:
+//
+//	args := map[string]any{"picture": moduletest.File{Name: "mug.png", Type: "image/png", Bytes: mug}}
+//
 // Where the definition has `spend`, a plan that spends is held to what the test's company
 // lets its agents spend:
 //
@@ -106,6 +121,16 @@
 //
 // The program is asked anew for each call. So of two that fit when they are planned, the
 // second is refused where the first has left no room for it in the day.
+//
+// # The company's chat
+//
+// [Engine.ChatThread] asks what was said in a thread, as an agent that was woken there. The
+// rest of `jobs.chat` is the definition's alone, and nothing here plays it.
+//
+//	got, err := engine.ChatThread("ada", "C-1", "2.0")
+//	if err != nil || len(got.Messages) != 3 || got.Messages[0].By != "u-7" {
+//		t.Errorf("the thread is %+v, %v", got, err)
+//	}
 //
 // # The company's code
 //
@@ -117,6 +142,21 @@
 //		t.Errorf("the change stands like this: %+v, %v", got, err)
 //	}
 //
+// # What works once
+//
+// Where a value of the company's is `issued:` with `next:`, the kit asks the vendor for it, by
+// the request that the definition writes, and signs with what comes until shortly before its
+// end. It keeps what the next is asked for with, as the engine does:
+//
+//	engine.Given["refresh_token"] = "rt-1" // what a person pasted, which one request uses up
+//	vendor.HandleFunc("POST api.tracker.example.com/oauth/rotate", func(w http.ResponseWriter, r *http.Request) {
+//		fmt.Fprint(w, `{"token":"t-1","refresh_token":"rt-2","expires_in":43200}`)
+//	})
+//
+// A test that pastes one again that was used up has made an error, and so has a vendor whose
+// answer brings no next one. [Engine.Company] with test is one as well: the form has no test
+// where that would use something up. A value that a test gives itself is used as it is.
+//
 // # Time
 //
 // The time a program is told is the test's. In a bubble of [testing/synctest] a sleep of
@@ -127,7 +167,8 @@
 // Its handler sees a request as the vendor would, with the whole address in r.URL. One
 // that panics with [http.ErrAbortHandler] breaks off without an answer. The engine asks
 // a vendor again that is busy or down, before it tells the program, and sends a plan's
-// request again to one that is busy. Here the handler is asked once.
+// request again to one that is busy. Here the handler is asked once, and once more where it
+// refuses a request that a value signed which the engine renews.
 //
 // # What it does not play
 //

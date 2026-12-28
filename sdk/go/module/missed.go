@@ -80,7 +80,7 @@ type ResendAnswer struct {
 	//
 	// NO LOG HAS WHAT A VENDOR DID NOT SEND through a webhook that was switched off. So keep
 	// when it was switched on, and say for some days that events are lost
-	// ([DeliveriesMissed]) where the engine asks for the webhook ([WebhookQuestion]), which
-	// is that of the company's address.
+	// ([DeliveriesMissed]) where the engine asks for the webhook of that address
+	// ([WebhookQuestion]).
 	Keep map[string]string `json:"keep,omitempty"`
 }

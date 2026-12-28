@@ -129,7 +129,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"no method":          {`"url":"` + people + `","as":"nobody"`, "a request's method is one of GET, HEAD, POST, PUT, PATCH, DELETE"},
 		"a GET with a body":  {`"method":"GET","url":"` + people + `","as":"nobody","body":["x"]`, "a GET has no body"},
 		"a body of pieces":   {`"method":"POST","url":"` + people + `","as":"nobody","body":["a ",{"bytes":"Yg=="}]`, "POST " + people + " a b"},
-		"a file":             {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"file":"a"}]`, `the question "tool" has no file for a body`},
+		"a file":             {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"file":"args.a"}]`, "a file is sent by the writes of a plan alone, and never by the program"},
 		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret to write into a body`},
 		"as nobody it names": {`"method":"GET","url":"` + people + `"`,
 			`a request goes out as one of the definition's auths (agent, app, basic, company, form, grant, json, query, session, ticket) or as "nobody", and this one as ""`},

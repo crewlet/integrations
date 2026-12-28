@@ -14,7 +14,7 @@ import (
 
 // message is what a path reads: a vendor's answer, or a request of the program's.
 type message struct {
-	body          any // decoded JSON
+	body          any // decoded JSON, or an [xmlBody]
 	header, query func(name string) (string, bool)
 }
 
@@ -37,6 +37,14 @@ func decoded(text []byte) any {
 type path struct {
 	in    string // header, query, or empty for the body
 	steps []step
+	text  string // as it was written
+}
+
+func (p *path) UnmarshalYAML(n *yaml.Node) (err error) {
+	if *p, err = parsePath(n.Value); err != nil {
+		err = fmt.Errorf("line %d: %w", n.Line, err)
+	}
+	return err
 }
 
 // step goes to a key, to an item, or to every item.
@@ -57,14 +65,14 @@ func parsePath(s string) (path, error) {
 			if name == "" || strings.ContainsAny(name, " []\"") {
 				return wrong("names no " + in)
 			}
-			return path{in: in, steps: []step{{key: name, item: aKey}}}, nil
+			return path{in: in, steps: []step{{key: name, item: aKey}}, text: s}, nil
 		}
 	}
 	rest := s
 	if after, is := strings.CutPrefix(s, "body"); is && after != "" && (after[0] == '.' || after[0] == '[') {
 		rest = strings.TrimPrefix(after, ".")
 	}
-	var p path
+	p := path{text: s}
 	for begins := true; rest != ""; begins = false {
 		next := step{item: aKey}
 		switch {
@@ -142,10 +150,17 @@ func (p path) there(m message) bool {
 
 // leadsTo is all that stands at the path in a body, in order.
 func (p path) leadsTo(body any) []any {
+	document, isXML := body.(xmlBody)
+	if isXML {
+		body = map[string]any(document)
+	}
 	at := []any{body}
 	for _, s := range p.steps {
 		var next []any
 		for _, v := range at {
+			if _, isList := v.([]any); isXML && !isList && s.item != aKey {
+				v = []any{v} // XML has no lists: a single element is all there was to list
+			}
 			switch v := v.(type) {
 			case map[string]any:
 				if inner, there := v[s.key]; there && s.item == aKey {

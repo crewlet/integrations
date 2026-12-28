@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/aws
+versions:
+  0.1.0:
+    published: 2026-12-28
+    digest: "sha256:09e26450e783c1cd00a124bbee752fb69c661dcdc0b975fa01c16ba9dcab812c"

@@ -24,8 +24,9 @@ type PlanQuestion struct {
 	// Tool is the tool's name in the definition.
 	Tool string `json:"tool"`
 
-	// Args are what the agent gave, as in [ToolQuestion.Args]. The reason that it gives the
-	// administrator is not among them.
+	// Args are what the agent gave, as in [ToolQuestion.Args], with a [File] for each
+	// argument of `kind: file`, and a list of them for one of `kind: files`. The reason that it
+	// gives the administrator is not among them.
 	Args json.RawMessage `json:"args"`
 
 	Agent Caller `json:"agent"`
@@ -38,7 +39,8 @@ type PlanQuestion struct {
 // calls, whenever somebody opens the call, and twice more once it is allowed. Where one
 // word is another by then, it sends nothing. So leave out of it
 //
-//   - the time, and anything random, such as the boundary that mime/multipart makes up;
+//   - the time, and anything random, such as the boundary that mime/multipart makes up
+//     ([Multipart] makes one that stays the same);
 //   - the order in which Go goes through a map: sort what you read out of one;
 //   - what moves by itself, such as a counter of views.
 //
@@ -210,8 +212,13 @@ type PlanWrite struct {
 	// that signs with an agent's own signs as the agent who calls.
 	As string
 
+	// Where is what it is signed for, where that auth has `where` in the definition, as in
+	// [Run.HTTPFor]. An administrator reads it beside the request.
+	Where map[string]string
+
 	// Request is made as one for [Run.HTTP] is, with a body of JSON or of anything else,
-	// and THE PROGRAM DOES NOT SEND IT. It keeps nothing ([Keep]) and holds no [Secret].
+	// and THE PROGRAM DOES NOT SEND IT. It keeps nothing ([Keep]) and holds no [Secret]. Its
+	// body, and no other, may have a file that the agent gave ([FileBytes]).
 	Request *http.Request
 
 	// Answer is what the agent reads of the vendor's answer: the path to each value by a
@@ -265,7 +272,7 @@ func (w PlanWrite) request() (request, error) {
 			return request{}, err
 		}
 	}
-	r, err := requestOf(&req, w.As)
+	r, err := requestOf(&req, w.As, w.Where)
 	if err != nil {
 		return request{}, err
 	}

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/crewlet/integrations/sdk/go/module"
 )
 
 // template is a text with places in braces: `Bearer {agent.token}`.
@@ -99,6 +101,22 @@ func (t template) text(from values) (string, bool, error) {
 		return "", false, nil
 	}
 	return s, err == nil, err
+}
+
+// all is the template filled, with each text of a list where it is the place of one, and none
+// where it is a place alone with nothing in it.
+func (t template) all(from values) ([]string, error) {
+	if place := t.alone(); place != "" {
+		v, err := from(place)
+		if list := (module.Values{"": v}).List(""); err != nil || list != nil {
+			return list, err
+		}
+	}
+	s, there, err := t.text(from)
+	if !there {
+		return nil, err
+	}
+	return []string{s}, nil
 }
 
 // filled is the text of a template that nothing is signed without, so it can't be empty.
