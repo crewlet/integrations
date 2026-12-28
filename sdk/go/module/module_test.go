@@ -40,6 +40,30 @@ func TestAQuestionAndItsAnswer(t *testing.T) {
 		`ada Ada ada@example.com true eu api.example.com true true true [ada bob] true false false false true true\n"}}`)
 }
 
+// A QUESTION ABOUT A PRODUCT GOES TO THAT PRODUCT'S PROGRAM, and none of the module's own
+// answers in its place.
+func TestAProductsQuestion(t *testing.T) {
+	says := func(who string) module.Program {
+		return tool(func(_ context.Context, _ *module.Run, q module.ToolQuestion) (any, error) {
+			return fmt.Sprintf("%s for %q, with %v and %v", who, q.Product, q.Company, q.Base), nil
+		})
+	}
+	p := says("the module")
+	p.Products = map[string]module.Program{"tracker_mail": says("the mail"), "tracker_forms": {}}
+	about := func(what string) string {
+		return `{"do":"tool",` + what + `"company":{"domain":"acme.example"},"tool":"t","args":{},"agent":{"handle":"ada","name":"Ada","settings":{}}}`
+	}
+	for name, c := range map[string]struct{ asked, want string }{
+		"the module's own": {about(""), `{"answer":{"output":"the module for \"\", with map[domain:acme.example] and map[]"}}`},
+		"a product's": {about(`"product":"tracker_mail","base":{"key":true,"region":"eu"},`),
+			`{"answer":{"output":"the mail for \"tracker_mail\", with map[domain:acme.example] and map[key:true region:eu]"}}`},
+		"one that has no such tool": {about(`"product":"tracker_forms","base":{},`), `{"failed":"the program has no tool \"t\""}`},
+		"one that is none":          {about(`"product":"tracker_fax","base":{},`), `{"failed":"the program has no product \"tracker_fax\""}`},
+	} {
+		t.Run(name, func(t *testing.T) { asks(t, p, c.asked).ends(c.want) })
+	}
+}
+
 // What a tool returns reaches the agent as it is: a text as a text, anything else as
 // JSON, and nothing as no output at all.
 func TestWhatAToolReturns(t *testing.T) {

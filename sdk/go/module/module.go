@@ -36,6 +36,9 @@ type Program struct {
 	Missed func(ctx context.Context, run *Run, q MissedQuestion) ([]Try, error)
 	Resend func(ctx context.Context, run *Run, q ResendQuestion) (ResendAnswer, error)
 
+	// Fetch looks up what an event leaves out, for `fetch` in one of `webhook.events`.
+	Fetch func(ctx context.Context, run *Run, q FetchQuestion) (FetchAnswer, error)
+
 	// Accounts reads what each agent has at the vendor: for `agent.check`, where a person
 	// makes an agent's account, and for `agent.access`, where Change does.
 	Accounts func(ctx context.Context, run *Run, q AccountsQuestion) (AccountsAnswer, error)
@@ -77,6 +80,11 @@ type Program struct {
 
 	// Code answers for the company's code, for `jobs.code_host`.
 	Code Code
+
+	// Products answer about the definition's `products`, each by its name: a question about
+	// one goes to its program here, and to none of the handlers above. One whose file hands
+	// the program nothing needs none, and none has products itself.
+	Products map[string]Program
 }
 
 // memory is how much Go may hold before it collects harder. A program has 64 MiB in all,
@@ -113,8 +121,9 @@ func (p Program) answer(ctx context.Context, t *talk) error {
 		return err
 	}
 	var asked struct {
-		Do    string    `json:"do"`
-		Until time.Time `json:"until"`
+		Do      string    `json:"do"`
+		Product string    `json:"product"`
+		Until   time.Time `json:"until"`
 	}
 	if err = json.Unmarshal(question, &asked); err != nil {
 		return fmt.Errorf("reading the question: %w", err)
@@ -123,6 +132,13 @@ func (p Program) answer(ctx context.Context, t *talk) error {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, asked.Until.Add(-spare(time.Until(asked.Until))))
 		defer cancel()
+	}
+	if asked.Product != "" {
+		product, has := p.Products[asked.Product]
+		if !has {
+			return t.finish(nil, fmt.Errorf("the program has no product %q", asked.Product))
+		}
+		p = product
 	}
 	answer, err := p.ask(ctx, &Run{talk: t, over: ctx.Done()}, asked.Do, question)
 	return t.finish(answer, err)
@@ -219,6 +235,8 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 			}
 			return answer.planned()
 		})
+	case "fetch":
+		return ask(ctx, run, do, question, orRefuses(p.Fetch))
 	case "chat_thread":
 		return ask(ctx, run, do, question, orRefuses(p.ChatThread))
 	case "tracker_projects":

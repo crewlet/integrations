@@ -232,8 +232,9 @@ Every question has these:
 | `module` | The program's own name and version, as the definition has them |
 | `connection` | What the company calls this connection |
 | `company` | What the company answered, and what is kept for it, by the definition's names |
+| `product`, `base` | Of which of the module's products the question is, and what `company` is at the connection that the product's rests on. Both are left out where it is of the module itself |
 
-In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
+In `company` and `base`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
 
 **A key that the engine makes for the company** (`make: es256` or `make: authority` under `keeps`) is `true` like any secret, and what a vendor is told to trust stands beside it: `key.jwks`, a JSON Web Key Set, with `key.id`, the key's name there, or `authority.certificate`, in PEM.
 
@@ -248,6 +249,7 @@ The definition decides what is asked:
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
+| [`fetch`](#fetch) | `fetch: {by: program}` in one of `webhook.events` | No | 30 seconds away |
 | [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
@@ -279,6 +281,21 @@ program:
 ```
 
 Each request names the one whose credential signs it, in `agent`. What one agent's account does not reach, another's may. The vendor can turn one of them away while the others are fine, so go on without that one, and say in the answer what is missing for it.
+
+**A module may have products, which a company connects one by one.** They work with one account of the company's, and each has settings, agents and tools of its own. `module.yaml` is about that account and names them, and each has a definition of its own in `products/<name>.yaml`:
+
+```yaml
+products: [tracker_mail, tracker_forms]
+```
+
+One program answers for all of them, and a question says of which it is:
+
+```json
+{"do": "tool", "module": {"name": "tracker", "version": "1.2.0"}, "product": "tracker_mail", "connection": "tracker_mail",
+ "company": {"domain": "acme.example"}, "base": {"region": "eu", "region.host": "api.eu.example.com", "api_token": true}}
+```
+
+A product's definition can sign its requests with what the company gave for the account (`{base.api_token}`), and names its own hosts. What a request about a product brings is kept at the product's connection, and never in `base`.
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -369,13 +386,15 @@ See to it that the vendor sends its events to the engine, or that it sends them 
 
 | Key | What it holds |
 |---|---|
-| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there. Only the company's is ever to go, since an agent's goes with its account |
+| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there any more |
 | `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
-| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's |
+| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's. With `gone` it may have left the company, and `settings` then has only what the engine keeps for it |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
 | `fingerprint` | 12 letters and digits that change with the secret that proves the events of this address. It is there with `kept`, and only where the engine made that secret |
 
 **An agent's app can be there without a webhook**, or with one that leads elsewhere: it was made before the engine had a public address, or the engine has moved since. So the answer to [`change`](#change) need not wait for the webhook, and this sets it.
+
+**A webhook is to go once somebody disconnects.** So is an agent's own where a person made its account, and also when the agent is turned off or leaves the company. An account that the program makes takes its webhook along, and `gone` is never asked for it. This is the last question about the agent, just before the engine forgets what it signs in with, and holds none of that up: with `refused`, or without an answer, a person is told that the webhook may still be there. So have `refused` say where to delete it, and answer `{}` where there is none any more. Find it by its address, or by what you gave under `keep` when it was set.
 
 The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. At an agent's address both are that agent's: `keep` has names under `agent.keeps`, and what is found has no `about`. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
 
@@ -456,6 +475,44 @@ Both can be left out, and then the answer is `{}`.
 - **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question for that address find `deliveries_missed` for some days after.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
+### `fetch`
+
+What does this event leave out? Some vendors tell that a comment was written, and not what it says or whom it mentions. The event says so, and reads the rest from `fetched`:
+
+```yaml
+webhook:
+  events:
+    - when: {event: comment.created}
+      fetch: {by: program}
+      did: Somebody commented on a page
+      for: {account: "fetched.mentions[]", waits: true, because: You were mentioned}
+      by: author.id
+      text: fetched.text
+```
+
+The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does `by`: without it nobody could tell an agent's own act, and the agent would wake itself. And `tells` is taken before the program is asked.
+
+```json
+{"event": 0,
+ "delivery": {"headers": {"X-Tracker-Event": "comment"}, "query": {"site": "acme"},
+              "body": {"event": "comment.created", "author": {"id": "u-7"}, "comment": {"id": "7"}}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `event` | Which one it is, by its place under `webhook.events`, from 0 |
+| `delivery` | What the vendor sent: its `body`, its `query`, and those of its `headers` that the definition reads. What proves it is left out |
+
+```json
+{"fetched": {"text": "Ada, can you look at this?", "mentions": ["u-ada"]}}
+```
+
+`fetched` is an object of at most 64 KiB, so shorten a long text yourself.
+
+- **The engine routes nothing else meanwhile**, so ask for no more than the event reads. A program that fails is asked again, for some ten minutes in all, and is left alone in between for longer the more time it took.
+- **With `refused`, or once those tries are over**, the event is judged by what the delivery itself says, with nothing under `fetched`. So refuse where the vendor won't tell, such as for a comment that is gone by now.
+- **Nothing of it is kept.** An event that the vendor sends again is looked up again.
+
 ### `options`
 
 What can an agent be given now, and which ad accounts can the company set limits for? The question has no keys of its own, but for the `agents` of a program that [looks as them](#questions). With nobody on yet it is not asked, and a person names the first agent's scope and the ad accounts themselves. While one that is on can't sign in, the engine takes the `scope` as `open`.
@@ -510,6 +567,7 @@ What does each of these agents have at the vendor? Where the program makes the a
 | `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
 | `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
 | `tried` | When a `create` went out whose end nobody knows, or somebody came back from a [trip](#trip_back) |
+| `beside` | Where else among the module's products the agent is, the module itself by its own name: `[{"name":"tracker_forms","on":true}]`. It is there where it is `on`, or where the engine knows of an account or has a `tried` |
 
 ```json
 {"agents": {
@@ -531,7 +589,8 @@ What does each of these agents have at the vendor? Where the program makes the a
 
 Where a credential is `gone` or `ends` soon, the engine asks for a `mint`, or the person who gave it for another one.
 
-- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, look for the mark that your program puts on the accounts it makes.
+- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, or something `beside`, look for the mark that your program puts on the accounts it makes.
+- **Products may share one account of the agent's**, with a right in it for each. The first one makes it, and the next finds it by the mark and gives it its own right. It is `there` for a product where the question has it under `account` or it has that product's right, and `on` only with the right. Turn the account itself off only where nothing beside is `on`, and delete it only where there is nothing `beside`. Else take away the product's own right alone.
 - **What goes wrong with one agent is that one's alone**: `{"refused":{…}}` where a person can do something about it, and else `{"failed":"…"}` with a sentence. An agent you leave out counts as failed, never as one without an account.
 
 ### `change`

@@ -3,11 +3,13 @@ package moduletest_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -134,6 +136,51 @@ func TestWhatWorksOnceIsUsedOnce(t *testing.T) {
 		time.Sleep(2 * time.Minute)
 		uses(t, engine, &got, listed, second)
 		s.saw(t, "pasted-1 refresh-001", "access-001 access-001 access-001 access-001 access-002 access-002")
+	})
+}
+
+// WHAT ONE CONNECTION RENEWS IT RENEWS FOR EACH THAT RESTS ON IT: a product that asked for a
+// token of its own would end the one that the others sign with.
+func TestAProductUsesWhatItsBaseRenews(t *testing.T) {
+	file, err := os.ReadFile(depot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := t.TempDir()
+	whole := strings.Replace(string(file), "category: work\n", "category: work\nproducts: [depot_yard]\n", 1)
+	const yard = `title: Acme Yard
+summary: Parts outside.
+category: work
+hosts: ["{base.url}"]
+auth: {company: {headers: {Authorization: "Bearer {base.access}"}}}
+tools: {shelves: {about: List the shelves., by: program, writes: false}}
+`
+	err = errors.Join(os.WriteFile(at+"/module.yaml", []byte(whole), 0o600), os.Mkdir(at+"/products", 0o700),
+		os.WriteFile(at+"/products/depot_yard.yaml", []byte(yard), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		s, got := &issuer{good: []string{"pasted-1"}}, []string(nil)
+		engine := atDepot(t, at+"/module.yaml", asks(&got, list), s)
+		product := engine.Product("depot_yard")
+		product.Agents["ada"] = &moduletest.Agent{}
+		uses(t, product, &got, listed)
+		uses(t, engine, &got, listed)
+		s.saw(t, "pasted-1", "access-001 access-001")
+
+		time.Sleep(59 * time.Minute)
+		uses(t, product, &got, listed)
+		uses(t, engine, &got, listed)
+		s.saw(t, "pasted-1 refresh-001", "access-001 access-001 access-002 access-002")
+
+		time.Sleep(time.Minute)
+		s.token = "none" // the depot ended it
+		uses(t, product, &got, listed)
+		s.saw(t, "pasted-1 refresh-001 refresh-002", "access-001 access-001 access-002 access-002 access-002 access-003")
+
+		s.good, engine.Given["refresh_token"] = nil, "pasted-2"
+		uses(t, product, &got, `{"result":1,"status":401,"headers":{"content-type":"application/json"},"outcome":"refused","body":"{\"error\":\"[withheld] was used already\"}"}`)
 	})
 }
 
