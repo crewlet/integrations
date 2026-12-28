@@ -31,6 +31,9 @@ const nobodysProject = "-"
 
 // issueLooked is what Jira's events leave out.
 type issueLooked struct {
+	// Watchers are who watches the issue BUT FOR WHOEVER ACTED. Jira has everybody who files one
+	// or comments on it watch it, and an issue that only its own writer watches is nobody's yet:
+	// its lead is to hear of it.
 	Watchers []string `json:"watchers,omitempty"`
 
 	// Project is the issue's, whose lead hears of what nobody else here does. IT IS
@@ -69,7 +72,8 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 		return module.FetchAnswer{}, err
 	}
 	out := issueLooked{Project: d.Issue.Fields.Project.Key, Changed: changesIn(d.Log.Items)}
-	if owner := d.Issue.Fields.Assignee.ID; owner != "" && owner == cmp.Or(d.User.ID, d.Comment.By.ID) {
+	actor := cmp.Or(d.User.ID, d.Comment.By.ID)
+	if owner := d.Issue.Fields.Assignee.ID; owner != "" && owner == actor {
 		out.Project = nobodysProject
 	}
 	if d.Issue.ID != "" {
@@ -82,7 +86,9 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 			return module.FetchAnswer{}, err
 		}
 		for _, w := range found.Watchers {
-			out.Watchers = append(out.Watchers, w.ID)
+			if w.ID != actor {
+				out.Watchers = append(out.Watchers, w.ID)
+			}
 		}
 	}
 	return module.FetchAnswer{Fetched: out}, nil
