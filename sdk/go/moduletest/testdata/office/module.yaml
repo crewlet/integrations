@@ -1,0 +1,48 @@
+# A made-up vendor with products that a company connects one by one. They work with one
+# account of the company's, which is what this file is about, and an agent has one account
+# for all of them. The kit's tests hold a program with products to this.
+format: 1
+name: office
+version: 0.1.0
+title: Acme Office
+summary: The company's account at Acme, and the calendar that comes with it.
+category: work
+products: [office_mail, office_forms]
+hosts: ["{company.region.host}.office.example.com"]
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    tenant: {kind: text, label: Tenant}
+    region:
+      kind: choice
+      label: Region
+      options:
+        - {value: europe, label: Europe, with: {host: eu}}
+        - {value: america, label: United States, with: {host: us}}
+    key: {kind: secret, label: Key}
+  keeps:
+    owner: {label: Owner, by: program}
+  check: {by: program}
+
+agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
+  access:
+    by: program
+    levels:
+      - {value: read, label: Read}
+      - {value: write, label: Write}
+
+auth:
+  company: {headers: {Authorization: "Bearer {company.key}"}}
+  agent: {headers: {Authorization: "Bearer {agent.token}"}}
+
+tools:
+  meetings:
+    about: Read the meetings of a day.
+    args: {day: {about: "The day, such as 2026-12-27."}}
+    get: https://{company.region.host}.office.example.com/v1/meetings
+    query: {day: "{args.day}"}

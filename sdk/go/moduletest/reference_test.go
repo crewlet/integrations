@@ -89,6 +89,7 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			Tries []module.Try `json:"tries"`
 		}{}},
 		"resend":   {module.ResendQuestion{}, module.ResendAnswer{}},
+		"fetch":    {module.FetchQuestion{}, module.FetchAnswer{}},
 		"options":  {module.Question{}, module.OptionsAnswer{}},
 		"accounts": {module.AccountsQuestion{}, module.AccountsAnswer{}},
 		"change": {module.ChangeQuestion{}, struct {
@@ -220,7 +221,8 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if err := errors.Join(json.Unmarshal([]byte(found[0]), &call), answer.Compact()); err != nil {
 		t.Fatal(err)
 	}
-	engine := &Engine{Given: module.Values{}, Agents: map[string]*Agent{"ada": {}}, t: t, def: def, program: theAnswer(answer)}
+	engine := newEngine(t, def, theAnswer(answer), nil)
+	engine.Agents["ada"] = &Agent{}
 	if plan, err := engine.Plan("ada", call.Tool, call.Args); err != nil || len(plan.Changes) != 2 || len(plan.Writes) != 2 {
 		t.Errorf("the engine does not take the page's plan: %+v, %v", plan, err)
 	}
@@ -233,8 +235,9 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if answer = jsontext.Value(found[2]); answer.Compact() != nil {
 		t.Fatalf("the page's plan that spends is no JSON: %s", answer)
 	}
-	engine = &Engine{Given: module.Values{}, Agents: engine.Agents, t: t, def: spends, program: theAnswer(answer),
-		Spend: map[string]Limits{"act_1234567890": {Currency: "EUR", PerChange: 10_000_000, Daily: 330_000_000}}}
+	engine = newEngine(t, spends, theAnswer(answer), nil)
+	engine.Agents["ada"] = &Agent{}
+	engine.Spend["act_1234567890"] = Limits{Currency: "EUR", PerChange: 10_000_000, Daily: 330_000_000}
 	if plan, err := engine.Plan("ada", "set_budget", nil); err != nil || plan.Money.Adds != 10_000_000 {
 		t.Errorf("the engine does not take the page's plan that spends: %+v, %v", plan, err)
 	}
@@ -254,7 +257,8 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if kit := decoded([]byte(asJSON(heard))); err != nil || !reflect.DeepEqual(decoded([]byte(asJSON(call.Args))), kit) {
 		t.Errorf("the page's program hears %v, and the kit's %v, %v", call.Args, kit, err)
 	}
-	engine = &Engine{Given: module.Values{}, Agents: engine.Agents, t: t, def: sends, program: theAnswer(answer)}
+	engine = newEngine(t, sends, theAnswer(answer), nil)
+	engine.Agents["ada"] = &Agent{}
 	plan, err := engine.Plan("ada", call.Tool, map[string]any{"product": "p-12", "picture": mug})
 	if err != nil {
 		t.Fatalf("the engine does not take the page's plan with a file: %v", err)

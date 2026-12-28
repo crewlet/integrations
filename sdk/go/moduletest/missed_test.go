@@ -48,7 +48,13 @@ func boards(
 // boarded is the engine for the board, with ada, whose app brings her events to her.
 func boarded(t testing.TB, p moduletest.Program, vendor http.HandlerFunc) (*moduletest.Engine, *moduletest.Agent) {
 	t.Helper()
-	engine := moduletest.New(t, board, p, vendor)
+	return boardedAt(t, board, p, vendor)
+}
+
+// boardedAt is that engine for a board which file defines.
+func boardedAt(t testing.TB, file string, p moduletest.Program, vendor http.HandlerFunc) (*moduletest.Engine, *moduletest.Agent) {
+	t.Helper()
+	engine := moduletest.New(t, file, p, vendor)
 	ada := &moduletest.Agent{Given: module.Values{"token": "adas-token", "app_secret": "adas-hook"}}
 	engine.Given["key"], engine.Agents["ada"] = "company-key", ada
 	return engine, ada

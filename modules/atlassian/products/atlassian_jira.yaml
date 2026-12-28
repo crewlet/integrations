@@ -1,0 +1,304 @@
+# Jira on the company's site. The program gives each agent a project role in the projects
+# named here, and keeps one webhook, which Jira signs.
+title: Jira
+summary: Agents are assigned Jira issues, work on them and write back, each with an account of its own.
+category: work
+hosts: ["{base.site}", api.atlassian.com]
+
+program:
+  reads:
+    # Whether the site has the product is asked for with a post.
+    - {post: "https://api.atlassian.com/admin/v2/orgs/*/workspaces"}
+
+company:
+  steps:
+    - "Name the projects that your agents may work in, or leave them to your units, and test them."
+  settings:
+    projects:
+      kind: list
+      label: Projects
+      units: project
+      example: ENG
+      shape: {pattern: "[A-Za-z][A-Za-z0-9_]+", says: "a project's key, such as ENG"}
+  keeps:
+    hook_secret: {secret: true, make: hex}
+    hook: {label: Webhook, by: program}
+    hook_print: {label: Mark of the webhook's secret, by: program}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels: program
+    scope:
+      label: Projects
+      one: project
+      empty: every project named in the connection's settings
+      shape: {pattern: "[A-Za-z][A-Za-z0-9_]+", says: "a project's key, such as ENG"}
+    rotates: true
+    changes:
+      create:
+        - {say: "Make its Atlassian service account, or take the one it has already", note: "An agent has one account for Jira and Confluence."}
+        - {say: "Give it Jira, and the role {level} in {scope}", verb: grant}
+        - {say: "Make its API token for Jira", verb: mint}
+      enable:
+        - {say: "Give it the role {level} in {scope} again", verb: grant}
+        - {say: "Make a new API token", verb: mint}
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      level: ["Change its role in {scope} to {level}"]
+      scope: ["Move its role to {scope}"]
+      mint:
+        - "Make a new API token"
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      rotate:
+        - "Make a new API token"
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      retire: ["Revoke its older API tokens for Jira"]
+      disable:
+        - {say: "Take its roles in Jira and revoke its API token", note: "Atlassian can't block a service account, so it stays."}
+      revoke: ["Revoke its API tokens for Jira"]
+      remove:
+        - {say: "Delete its service account, or leave it to the other product", note: "Atlassian keeps what it wrote."}
+  keeps:
+    token: {label: API token, secret: true, by: program}
+    email: {label: Address of its account, by: program}
+
+people:
+  label: Atlassian account ID
+  hint: "Open the person's profile in Jira or Confluence. The ID is the end of its address, after **/people/**."
+  shape: {pattern: "[A-Za-z0-9:_-]+", says: "letters, digits and : _ -"}
+  mention: "[~accountid:{id}]"
+
+tools:
+  read_issue:
+    about: Read one issue, with its description, status, assignee and links.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}"
+    query: {fields: "summary,description,status,issuetype,priority,assignee,reporter,labels,parent,subtasks,issuelinks,duedate,created,updated,project"}
+  search_issues:
+    about: Search issues with JQL, Jira's own query language.
+    args:
+      jql: {about: 'The query, such as project = ENG AND status != Done ORDER BY updated DESC'}
+      cursor: {about: "nextPageToken of the answer before, for more", optional: true}
+    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/search/jql"
+    query: {jql: "{args.jql}", nextPageToken: "{args.cursor}", maxResults: "25", fields: "summary,status,issuetype,priority,assignee,updated"}
+  list_issue_types:
+    about: List the types that an issue of a project can have, such as Task or Bug.
+    args:
+      project: {about: "The project's key, such as ENG"}
+    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/createmeta/{args.project}/issuetypes"
+  create_issue:
+    about: Create an issue under your own name.
+    args:
+      project: {about: "The project's key, such as ENG"}
+      type: {about: "The type's name, from list_issue_types"}
+      summary: {about: "What it is about, in a line"}
+      description: {about: "The description, in Jira's wiki markup. Write [~accountid:<id>] to tell somebody of it", optional: true}
+      assignee: {about: "The account id of whom it is for, from find_user", optional: true}
+      priority: {about: "The priority's name, such as High", optional: true}
+      parent: {about: "The key of the issue it is part of, such as an epic", optional: true}
+      labels: {about: Its labels, kind: list, optional: true}
+      due: {about: "The day it is due, such as 2027-01-31", optional: true}
+    by: program
+    writes: true
+  update_issue:
+    about: Change an issue. What you leave out stays as it is. For its status there is move_issue.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      type: {about: "Another type, by its name", optional: true}
+      summary: {about: "A new line for what it is about", optional: true}
+      description: {about: "The description, in Jira's wiki markup. Write [~accountid:<id>] to tell somebody of it", optional: true}
+      assignee: {about: "The account id of whom it is for, from find_user", optional: true}
+      priority: {about: "The priority's name, such as High", optional: true}
+      parent: {about: "The key of the issue it is part of, such as an epic", optional: true}
+      labels: {about: All the labels it is to have, kind: list, optional: true}
+      due: {about: "The day it is due, such as 2027-01-31", optional: true}
+    by: program
+    writes: true
+  list_transitions:
+    about: List where an issue can be moved from its status, each with an id.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/transitions"
+  move_issue:
+    about: Move an issue to another status.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      transition: {about: "The transition's id, from list_transitions"}
+    post: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/transitions"
+    json: {transition: {id: "{args.transition}"}}
+  assign:
+    about: Assign an issue to somebody.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      account_id: {about: "Their account id, from find_user"}
+    put: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/assignee"
+    json: {accountId: "{args.account_id}"}
+  read_comments:
+    about: Read the comments on an issue, the newest first.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      from: {about: "How many to pass over, 25 to a page", kind: number, optional: true}
+    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/comment"
+    query: {orderBy: "-created", maxResults: "25", startAt: "{args.from}"}
+  comment:
+    about: Write a comment on an issue.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      text: {about: "The comment, in Jira's wiki markup. Write [~accountid:<id>] to tell somebody of it"}
+    post: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/comment"
+    json: {body: "{args.text}"}
+    answer: {comment: id}
+  find_user:
+    about: Find a person or an agent by their name or email address, for their account id.
+    args:
+      query: {about: Their name or email address}
+    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/user/search"
+    query: {query: "{args.query}", maxResults: "10"}
+
+pages:
+  home: {label: Jira, url: "{base.site}/jira"}
+  webhooks: {label: [Jira settings, System, WebHooks], url: "{base.site}/plugins/servlet/webhooks"}
+
+auth:
+  organization:
+    headers: {Authorization: "Bearer {base.org_key}"}
+  company:
+    basic: {user: "{base.email}", password: "{base.token}"}
+  agent:
+    basic: {user: "{agent.email}", password: "{agent.token}"}
+
+answers:
+  says: ["errorMessages[]", message]
+
+webhook:
+  register: {by: program}
+  proof: {kind: hmac, header: X-Hub-Signature, hash: sha256, value: "sha256={hex}", signs: "{body}", secret: "{company.hook_secret}"}
+  id: header.X-Atlassian-Webhook-Identifier
+  # Jira sends a text as wiki markup or as a tree of nodes, and its documentation shows both.
+  # So a mention is looked for in each. In a tree it stands in a paragraph, or in one of a list.
+  # Who watches the issue it never says, so the program asks.
+  events:
+    - when: {webhookEvent: "jira:issue_created"}
+      did: A Jira issue was created
+      do: >-
+        If it is assigned to you, the work is yours. If it is not, reassign it to whoever it belongs to. If you take the issue on, assign it to yourself and move it to a status that says so. Write one summary when you are done, and no running commentary. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
+      for:
+        - {account: issue.fields.assignee.accountId, because: The issue is assigned to you, waits: true}
+        - {mention: issue.fields.description, as: "[~accountid:{account}]", because: The description mentions you, waits: true}
+        - {account: "issue.fields.description.content[].content[].attrs.id", because: The description mentions you, waits: true}
+        - {account: "issue.fields.description.content[].content[].content[].content[].attrs.id", because: The description mentions you, waits: true}
+        - {project: issue.fields.project.key, because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+      by: user.accountId
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+      text: issue.fields.description
+      whole: true
+      writer: issue.fields.creator.accountId
+      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
+    - when: {webhookEvent: "jira:issue_updated", "changelog.items[].field": assignee}
+      fetch: {by: program}
+      did: A Jira issue was given to somebody
+      do: >-
+        If it is assigned to you now, the work is yours. If it is not, reassign it to whoever it belongs to. If you take the issue on, assign it to yourself and move it to a status that says so. Write one summary when you are done, and no running commentary. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
+      for:
+        - {account: issue.fields.assignee.accountId, because: The issue was assigned to you, waits: true}
+        - {account: "changelog.items[].from", because: The issue is no longer yours}
+        - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+      by: user.accountId
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+      text: issue.fields.description
+      whole: true
+      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
+    - when: {webhookEvent: "jira:issue_updated"}
+      fetch: {by: program}
+      did: A Jira issue was changed
+      do: >-
+        Read the issue before you decide anything. If it is neither yours nor your team's, stay out of it unless you know something that blocks it. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
+      for:
+        - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
+        - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+      by: user.accountId
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+      text: [fetched.changed, issue.fields.description]
+      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
+    - when: {webhookEvent: "jira:issue_deleted"}
+      did: A Jira issue was deleted
+      do: >-
+        Stop what is still under way on it, and keep the progress that is worth keeping where your team keeps such things. Nothing else is needed.
+      for:
+        - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
+        - {followers: true, because: You take part in the issue}
+      by: user.accountId
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+    - when: {webhookEvent: comment_created}
+      fetch: {by: program}
+      did: Somebody commented on a Jira issue
+      do: >-
+        If the comment asks you something, answer it in a comment on the issue. If you only take part, stay out of it unless you know something that blocks the work. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
+      for:
+        - {mention: comment.body, as: "[~accountid:{account}]", because: The comment mentions you, waits: true}
+        - {account: "comment.body.content[].content[].attrs.id", because: The comment mentions you, waits: true}
+        - {account: "comment.body.content[].content[].content[].content[].attrs.id", because: The comment mentions you, waits: true}
+        - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
+        - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+      by: comment.updateAuthor.accountId
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+      text: comment.body
+      writer: comment.author.accountId
+      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
+    - when: {webhookEvent: comment_updated}
+      fetch: {by: program}
+      did: A comment on a Jira issue was changed
+      do: >-
+        If the comment asks you something, answer it in a comment on the issue. If you only take part, stay out of it unless you know something that blocks the work.
+      for:
+        - {mention: comment.body, as: "[~accountid:{account}]", because: The comment mentions you, waits: true}
+        - {account: "comment.body.content[].content[].attrs.id", because: The comment mentions you, waits: true}
+        - {account: "comment.body.content[].content[].content[].content[].attrs.id", because: The comment mentions you, waits: true}
+        - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
+        - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+      by: comment.updateAuthor.accountId
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+      text: comment.body
+      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
+    - when: {webhookEvent: comment_deleted}
+      fetch: {by: program}
+      did: A comment on a Jira issue was deleted
+      do: >-
+        This is news and needs no answer.
+      for:
+        - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
+        - {followers: true, because: You take part in the issue}
+        - {account: "fetched.watchers[]", because: You watch the issue}
+      by: comment.updateAuthor.accountId # Jira does not say who deleted it
+      about: issue.id
+      work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
+      title: "{issue.key} {issue.fields.summary}"
+      link: "{base.site}/browse/{issue.key}"
+      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}

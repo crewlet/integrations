@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,11 +28,7 @@ type definition struct {
 	Version string
 	Hosts   []host
 	Pages   map[string]struct{ URL template }
-	Program *struct {
-		Protocol int
-		Reads    []reading
-		LooksAs  string `yaml:"looks_as"` // "agents", or nothing for the company
-	}
+	Program *program
 	Company party
 	Agent   party
 	Webhook webhook
@@ -45,6 +43,19 @@ type definition struct {
 	Tools map[string]*tool
 	Spend *spends
 	Jobs  jobs
+
+	// Products are the names of the module's, each with a definition of its own in products.
+	// That one has the module's as its base.
+	Products []string
+	products map[string]*definition
+	base     *definition
+}
+
+// program is what a definition says of the module's program.
+type program struct {
+	Protocol int
+	Reads    []reading
+	LooksAs  string `yaml:"looks_as"` // "agents", or nothing for the company
 }
 
 // webhook is how the vendor sends its events.
@@ -52,9 +63,14 @@ type webhook struct {
 	Address  texts // "company", "agent" where each has one of its own, or both
 	Steps    byHand
 	Register struct{ By string }
-	Proof    struct{ Secret byAddress }
-	Missed   struct{ By string }
-	Events   []yaml.Node
+	Proof    struct {
+		Header string
+		Secret byAddress
+	}
+	Missed struct{ By string }
+	Events []event
+
+	reads []string // the headers that the definition reads
 }
 
 // byAddress is what proves an event, by whose address it comes to. One for all is under "".
@@ -95,6 +111,49 @@ func (b byAddress) at(whose string) string {
 // byProgram is what a part of a definition says that the program does.
 const byProgram = "program"
 
+// readModule reads the module.yaml at path, and the file of each product that it names.
+func readModule(path string) (*definition, error) {
+	file, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	d, err := readDefinition(file)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	d.products = map[string]*definition{}
+	for _, name := range d.Products {
+		of := filepath.Join(filepath.Dir(path), "products", name+".yaml")
+		if file, err = os.ReadFile(of); err != nil {
+			return nil, fmt.Errorf("%s names a product %q: %w", path, name, err)
+		}
+		if d.products[name], err = d.product(name, file); err != nil {
+			return nil, fmt.Errorf("%s: %w", of, err)
+		}
+	}
+	return d, nil
+}
+
+// product reads the file of a product of d's. It is a definition like any other, and what
+// it leaves to its module is its name, its version and the program that answers for it.
+func (d *definition) product(name string, file []byte) (*definition, error) {
+	of := &definition{}
+	if err := yaml.Unmarshal(file, of); err != nil {
+		return nil, err
+	}
+	if of.Program == nil {
+		of.Program = &program{}
+	}
+	switch {
+	case of.Name != "" || of.Version != "" || of.Program.Protocol != 0:
+		return nil, errors.New("it has a name, a version or a program.protocol, which are the module's to say")
+	case len(of.Products) > 0:
+		return nil, errors.New("it has products, and only the module has any")
+	}
+	of.Name, of.Version, of.base = name, d.Version, d
+	return of, of.settled()
+}
+
 func readDefinition(file []byte) (*definition, error) {
 	var d definition
 	if err := yaml.Unmarshal(file, &d); err != nil {
@@ -106,33 +165,59 @@ func readDefinition(file []byte) (*definition, error) {
 	case d.Program.Protocol != protocol:
 		return nil, fmt.Errorf("program.protocol is %d, and this kit plays %d", d.Program.Protocol, protocol)
 	}
+	return &d, d.settled()
+}
+
+// settled is why a definition asks for what the engine would not take.
+func (d *definition) settled() error {
+	for _, name := range slices.Sorted(maps.Keys(d.Company.Settings)) {
+		if run := d.Company.Settings[name].Run; run != nil {
+			if err := run.settled(); err != nil {
+				return fmt.Errorf("company.settings.%s.run %w", name, err)
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Checks)) {
+		if err := d.Checks[name].settled(d.Company.checks); err != nil {
+			return fmt.Errorf("checks.%s %w", name, err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Atlas.Parts)) {
+		if key := d.Atlas.Parts[name].lacks(); key != "" {
+			return fmt.Errorf("atlas.parts.%s needs %s", name, key)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Tools)) {
 		switch t := d.Tools[name]; {
 		case t == nil:
-			return nil, fmt.Errorf("tools.%s says nothing", name)
+			return fmt.Errorf("tools.%s says nothing", name)
 		case t.Asks != nil && slices.Index(classes, t.Asks.For) < 1: // nobody is asked for the first of them
-			return nil, fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
+			return fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
 		case t.Asks != nil && t.Asks.For == module.ClassSpend && t.By != byProgram:
-			return nil, fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
+			return fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
 		case t.Asks != nil && t.Asks.For == module.ClassSpend && d.Spend == nil:
-			return nil, fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
+			return fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
 		case t.takesFile() && (t.Asks == nil || t.By != byProgram):
-			return nil, fmt.Errorf("tools.%s takes a file, and only what a program plans can send one: it needs by: program and asks", name)
+			return fmt.Errorf("tools.%s takes a file, and only what a program plans can send one: it needs by: program and asks", name)
 		case t.From != "" && !slices.Contains(d.Agent.Access.Levels.all, t.From):
-			return nil, fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
+			return fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
 		}
 	}
-	return &d, nil
+	return nil
 }
 
-// half is the half of the definition that a place begins with, nil for a place in
-// neither, and the place's name in it.
+// half is the half of the definition that a place begins with, nil for a place in none,
+// and the place's name in it. In a product's the company's half of its base is a third.
 func (d *definition) half(place string) (of *party, name string) {
 	switch half, name, _ := strings.Cut(place, "."); half {
 	case "company":
 		return &d.Company, name
 	case "agent":
 		return &d.Agent, name
+	case "base":
+		if d.base != nil {
+			return &d.base.Company, name
+		}
 	}
 	return nil, ""
 }
@@ -162,6 +247,9 @@ type party struct {
 	Check    struct{ By string }
 	Access   access // an agent's alone
 
+	// checks is whether it has a check, by a request or by the program.
+	checks bool
+
 	// credential is what an agent signs in with, where the program makes that: the first
 	// secret that it can bring again, or else the first that it brings.
 	credential string
@@ -173,6 +261,13 @@ type keep struct {
 	Make   string
 	Once   bool    // the vendor gives it out a single time
 	Issued *issued // nil for one that no request fetches
+	SignIn *signIn `yaml:"sign_in"` // nil for one that nobody signs in for
+}
+
+// signIn is how a person of the company signs in at the vendor. The engine does all of it,
+// and this kit begins where somebody did.
+type signIn struct {
+	Optional bool // some of the module works without
 }
 
 // issued is a value that a request fetches. One that is several values has each as a
@@ -221,6 +316,7 @@ func (p *party) UnmarshalYAML(n *yaml.Node) error {
 		return err
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
+		p.checks = p.checks || n.Content[i].Value == "check"
 		if n.Content[i].Value != "keeps" {
 			continue
 		}
@@ -445,6 +541,8 @@ func (p *party) wrong(given module.Values) error {
 			all = append(all, fmt.Errorf("%s is several values: give each by its name, such as %s.%s", name, name, parts[0]))
 		case !asked && !kept:
 			all = append(all, fmt.Errorf("%s is no name of the definition's", name))
+		case p.Keeps[name].SignIn != nil && given.Text(name) == "":
+			all = append(all, fmt.Errorf("%s is no token: give the one that a sign-in brought, or leave it out where nobody signed in", name))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Settings)) {
@@ -463,10 +561,27 @@ func (p *party) wrong(given module.Values) error {
 	return errors.Join(all...)
 }
 
-// unanswered is what somebody has to answer yet, before the engine goes on.
+// unanswered is what somebody has to answer yet, or to sign in for, before the engine
+// goes on.
 func (p *party) unanswered(given module.Values) error {
+	all := []error{p.lacking(given, func(string) bool { return true })}
+	for _, name := range slices.Sorted(maps.Keys(p.Keeps)) {
+		if in := p.Keeps[name].SignIn; in != nil && !in.Optional && !given.Has(name) {
+			all = append(all, fmt.Errorf("nobody has signed in for %s", name))
+		}
+	}
+	return errors.Join(all...)
+}
+
+// unsigned is what is unanswered of the secrets alone.
+func (p *party) unsigned(given module.Values) error { return p.lacking(given, p.secret) }
+
+func (p *party) lacking(given module.Values, among func(name string) bool) error {
 	var all []error
 	for _, name := range slices.Sorted(maps.Keys(p.Settings)) {
+		if !among(name) {
+			continue
+		}
 		s := p.Settings[name]
 		if v, err := p.value(name, given); v == nil && err == nil && !s.Optional && s.None == "" && p.asked(name, given) {
 			all = append(all, fmt.Errorf("%s has no answer", name))
@@ -582,10 +697,19 @@ func (d *definition) writes(method string, u *url.URL, body []byte, from values)
 	return method != "GET" && method != "HEAD" && !slices.ContainsFunc(d.Program.Reads, func(r reading) bool {
 		at, err := r.at.address(from)
 		return err == nil && r.method == method && origin(at) == origin(u) &&
-			slices.EqualFunc(strings.Split(at.EscapedPath(), "/"), strings.Split(u.EscapedPath(), "/"), func(want, got string) bool {
-				return want == got || want == "*" && got != ""
-			}) && r.when.holds(asMessage(u, body)) && (r.body == "" || r.body == string(body))
+			slices.EqualFunc(strings.Split(at.EscapedPath(), "/"), strings.Split(u.EscapedPath(), "/"), stands) && r.when.holds(asMessage(u, body)) && (r.body == "" || r.body == string(body))
 	})
+}
+
+// stands is whether a part of a path is the one that a line of `program.reads` has there: the
+// same, any one for a *, and any one with that verb for a * with a verb behind it.
+func stands(want, got string) bool {
+	if want == got {
+		return true
+	}
+	verb, starred := strings.CutPrefix(want, "*")
+	name, ends := strings.CutSuffix(got, verb)
+	return starred && ends && name != "" && (verb == "" || !strings.Contains(name, ":"))
 }
 
 // asMessage is a request as `reads` tells one from another. A field that is there twice

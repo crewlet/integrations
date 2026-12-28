@@ -121,11 +121,12 @@ program:
   protocol: 1
   reads:
     - {post: "https://api.example.com/v1/*/search"}
+    - {post: "https://api.example.com/v1/projects/*:getIamPolicy"}
     - {post: https://api.example.com/graphql, when: {json.operationName: [People, Teams]}}
     - {put: https://api.example.com/v1/domains/crewlet-check.invalid, body: "{}"}
 ```
 
-A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
+A `*` is one part of the path, whatever stands there, a verb behind a colon included. `*:getIamPolicy` is any one with that verb alone, as Google's APIs have one at the end of an address. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
@@ -150,6 +151,45 @@ company:
 ```
 
 A person pastes the first one, and the engine goes on from there. One node asks, and seals what came for all of them before any request goes out with it. What a person pastes later begins anew. The setting stands in that one request alone, in its headers, query or body, and never in its address. It is the company's, since an agent's box asks for what it signs in with as often as it likes. A form has no test that would use one up, so saving is what tries it. An answer without the next one is a failure, whatever else it brings, and a clear no is shown at the setting.
+
+**Where a person of the company has to sign in, the definition says where**, and the engine does the rest: it sends them to the vendor, keeps what comes back sealed, renews it and signs with it. This is OAuth 2's authorization code grant with PKCE.
+
+```yaml
+company:
+  settings:
+    client_id: {kind: text, label: Client ID}
+    client_secret: {kind: secret, label: Client secret}
+  keeps:
+    token:
+      label: Sign in to Acme
+      secret: true
+      sign_in:
+        hint: As somebody who may invite members.
+        authorize: https://api.example.com/oauth/authorize
+        query: {access_type: offline}  # what the vendor wants beside OAuth's own
+        token: https://api.example.com/oauth/token
+        revoke: https://api.example.com/oauth/revoke
+        client: {id: "{company.client_id}", secret: "{company.client_secret}", in: header}
+        scopes: [members.read]
+        separator: ","  # left out: a space
+        optional: true  # left out: nothing works before somebody signed in
+        refused: Acme ends every sign-in when its owner leaves.
+        by_hand: "Remove Crewlet under [your apps](https://example.com/apps)."
+agent:
+  access:
+    levels:
+      - {value: read, label: Read}
+      - {value: invite, label: Invite, scopes: [invitations.write]}
+auth:
+  company: {headers: {Authorization: "Bearer {company.token}"}}
+```
+
+- **The program has no part in it.** It reads `true` at `token` where somebody signed in and nothing where nobody did. What it remembers is forgotten once somebody signs in anew, and not when a token is renewed.
+- **Without a sign-in that has to be there the program isn't asked anything.** For an `optional` one, look whether it is there before you send a request that is signed with it: that request is refused otherwise.
+- **A sign-in that the vendor takes no longer** is a `401` that is `refused`, as for a credential that is `issued`. The engine renewed it first where it could, and tells the company itself that somebody has to sign in again.
+- **A level's `scopes`** are asked for beside those of the sign-in once an agent has the level, so each level names all that it needs. Whether they were granted is the engine's to tell. A vendor can still say no to a single request.
+- **`client` is an app that the company registers at the vendor.** The form shows the address that people come back to, so a step needs only to say where the app is made.
+- **A product signs with the module's** as `{base.token}`, and may have a sign-in of its own with the same app: `client: {id: "{base.client_id}", …}`.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
@@ -232,12 +272,15 @@ Every question has these:
 | `module` | The program's own name and version, as the definition has them |
 | `connection` | What the company calls this connection |
 | `company` | What the company answered, and what is kept for it, by the definition's names |
+| `product`, `base` | Of which of the module's products the question is, and what `company` is at the connection that the product's rests on. Both are left out where it is of the module itself |
 
-In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
+In `company` and `base`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
 
 **A key that the engine makes for the company** (`make: es256` or `make: authority` under `keeps`) is `true` like any secret, and what a vendor is told to trust stands beside it: `key.jwks`, a JSON Web Key Set, with `key.id`, the key's name there, or `authority.certificate`, in PEM.
 
 **Each agent has a `short`** beside its `handle` and its `name`: the front of the handle and a part of its hash, 27 characters at the most, such as `ada-fdee43`. It is what `{agent.short}` stands for in the definition, for a vendor that allows few characters. No two agents share one, so name what you make for an agent by it, and never cut a handle yourself.
+
+**`{agent.scope.first}` stands for the entry of its scope that a person named first**, for what takes a single one, such as a tool's default project. It can stand in a box, a request or a header, but not in a host. Every agent has to name an entry then (`agent.access.scope` with `required: true`), and no group in the scope's pattern can have the name `first`. The kit fills it in where a request has it, and draws no box.
 
 The definition decides what is asked:
 
@@ -248,6 +291,7 @@ The definition decides what is asked:
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
+| [`fetch`](#fetch) | `fetch: {by: program}` in one of `webhook.events` | No | 30 seconds away |
 | [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
@@ -278,6 +322,21 @@ program:
 ```
 
 Each request names the one whose credential signs it, in `agent`. What one agent's account does not reach, another's may. The vendor can turn one of them away while the others are fine, so go on without that one, and say in the answer what is missing for it.
+
+**A module may have products, which a company connects one by one.** They work with one account of the company's, and each has settings, agents and tools of its own. `module.yaml` is about that account and names them, and each has a definition of its own in `products/<name>.yaml`:
+
+```yaml
+products: [tracker_mail, tracker_forms]
+```
+
+One program answers for all of them, and a question says of which it is:
+
+```json
+{"do": "tool", "module": {"name": "tracker", "version": "1.2.0"}, "product": "tracker_mail", "connection": "tracker_mail",
+ "company": {"domain": "acme.example"}, "base": {"region": "eu", "region.host": "api.eu.example.com", "api_token": true}}
+```
+
+A product's definition can sign its requests with what the company gave for the account (`{base.api_token}`), and names its own hosts. What a request about a product brings is kept at the product's connection, and never in `base`.
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -354,6 +413,7 @@ company:
 - **It is asked while the person types**, before anything is saved, and again whenever something it is written from changes. So it sends no request, and `company` has only what `from` names. An answer that isn't there yet is left out: say what to do first with `refused`.
 - **Somebody runs it as it is**, with all the rights they have. So it does no harm when it runs twice, and prints what the setting asks for at its end. A text with a private key in it, or with a character that nobody can see, is not taken.
 - **What a person typed is data in it.** Quote each value for the language of the text.
+- **`language` is what the form colours it as**: `sh`, `json`, `yaml` or `sql`, and `text` for one in none of them, such as a public key that somebody pastes.
 
 ### `webhook`
 
@@ -368,13 +428,15 @@ See to it that the vendor sends its events to the engine, or that it sends them 
 
 | Key | What it holds |
 |---|---|
-| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there. Only the company's is ever to go, since an agent's goes with its account |
+| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there any more |
 | `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
-| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's |
+| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's. With `gone` it may have left the company, and `settings` then has only what the engine keeps for it |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
 | `fingerprint` | 12 letters and digits that change with the secret that proves the events of this address. It is there with `kept`, and only where the engine made that secret |
 
 **An agent's app can be there without a webhook**, or with one that leads elsewhere: it was made before the engine had a public address, or the engine has moved since. So the answer to [`change`](#change) need not wait for the webhook, and this sets it.
+
+**A webhook is to go once somebody disconnects.** So is an agent's own where a person made its account, and also when the agent is turned off or leaves the company. An account that the program makes takes its webhook along, and `gone` is never asked for it. This is the last question about the agent, just before the engine forgets what it signs in with, and holds none of that up: with `refused`, or without an answer, a person is told that the webhook may still be there. So have `refused` say where to delete it, and answer `{}` where there is none any more. Find it by its address, or by what you gave under `keep` when it was set.
 
 The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. At an agent's address both are that agent's: `keep` has names under `agent.keeps`, and what is found has no `about`. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
 
@@ -455,6 +517,44 @@ Both can be left out, and then the answer is `{}`.
 - **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question for that address find `deliveries_missed` for some days after.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
+### `fetch`
+
+What does this event leave out? Some vendors tell that a comment was written, and not what it says or whom it mentions. The event says so, and reads the rest from `fetched`:
+
+```yaml
+webhook:
+  events:
+    - when: {event: comment.created}
+      fetch: {by: program}
+      did: Somebody commented on a page
+      for: {account: "fetched.mentions[]", waits: true, because: You were mentioned}
+      by: author.id
+      text: fetched.text
+```
+
+The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does `by`: without it nobody could tell an agent's own act, and the agent would wake itself. And `tells` is taken before the program is asked.
+
+```json
+{"event": 0,
+ "delivery": {"headers": {"X-Tracker-Event": "comment"}, "query": {"site": "acme"},
+              "body": {"event": "comment.created", "author": {"id": "u-7"}, "comment": {"id": "7"}}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `event` | Which one it is, by its place under `webhook.events`, from 0 |
+| `delivery` | What the vendor sent: its `body`, its `query`, and those of its `headers` that the definition reads. What proves it is left out |
+
+```json
+{"fetched": {"text": "Ada, can you look at this?", "mentions": ["u-ada"]}}
+```
+
+`fetched` is an object of at most 64 KiB, so shorten a long text yourself.
+
+- **The engine routes nothing else meanwhile**, so ask for no more than the event reads. A program that fails is asked again, for some ten minutes in all, and is left alone in between for longer the more time it took.
+- **With `refused`, or once those tries are over**, the event is judged by what the delivery itself says, with nothing under `fetched`. So refuse where the vendor won't tell, such as for a comment that is gone by now.
+- **Nothing of it is kept.** An event that the vendor sends again is looked up again.
+
 ### `options`
 
 What can an agent be given now, and which ad accounts can the company set limits for? The question has no keys of its own, but for the `agents` of a program that [looks as them](#questions). With nobody on yet it is not asked, and a person names the first agent's scope and the ad accounts themselves. While one that is on can't sign in, the engine takes the `scope` as `open`.
@@ -509,6 +609,7 @@ What does each of these agents have at the vendor? Where the program makes the a
 | `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
 | `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
 | `tried` | When a `create` went out whose end nobody knows, or somebody came back from a [trip](#trip_back) |
+| `beside` | Where else among the module's products the agent is, the module itself by its own name: `[{"name":"tracker_forms","on":true}]`. It is there where it is `on`, or where the engine knows of an account or has a `tried` |
 
 ```json
 {"agents": {
@@ -530,7 +631,8 @@ What does each of these agents have at the vendor? Where the program makes the a
 
 Where a credential is `gone` or `ends` soon, the engine asks for a `mint`, or the person who gave it for another one.
 
-- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, look for the mark that your program puts on the accounts it makes.
+- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, or something `beside`, look for the mark that your program puts on the accounts it makes.
+- **Products may share one account of the agent's**, with a right in it for each. The first one makes it, and the next finds it by the mark and gives it its own right. It is `there` for a product where the question has it under `account` or it has that product's right, and `on` only with the right. Turn the account itself off only where nothing beside is `on`, and delete it only where there is nothing `beside`. Else take away the product's own right alone.
 - **What goes wrong with one agent is that one's alone**: `{"refused":{…}}` where a person can do something about it, and else `{"failed":"…"}` with a sentence. An agent you leave out counts as failed, never as one without an account.
 
 ### `change`
@@ -577,7 +679,7 @@ The answer `{}` says that the step is done. It can have more:
 | `off`, `gone` | `true` where the account can't be used any more, and where there is none any more |
 | `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does after a `revoke` all secrets but one [given out once](#a-secret-given-out-once) |
 | `did` | What was done, where the step's sentence does not say it |
-| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
+| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most. Until then an answer of [`accounts`](#accounts) that says otherwise counts as one from before the change, and nobody is told of a change by hand. A `refused` and a `failed` count as they are |
 | `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. Where that is a [trip](#trip), its name stands under `trip` in place of the `url`, and the agent's row has its button. It never stands beside a `refused` |
 
 - **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. One that a [trip](#trip_back) has brought by then counts too, but for a `rotate`. Where a result has `unkept`, delete what was made, and answer `failed`.

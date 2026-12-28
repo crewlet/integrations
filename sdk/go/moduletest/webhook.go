@@ -15,8 +15,10 @@ import (
 // Webhook has the program see to the webhook that brings the vendor's events to the agent's
 // own address, or with no agent named to the company's. address is the whole of it. With
 // [module.WantKept] they are to come there, as the engine asks for again and again, and with
-// [module.WantGone] none is to come to the company's any more. With test the program only
-// looks.
+// [module.WantGone] none is to come there any more. With test the program only looks.
+//
+// AN AGENT'S IS TO GO where a person made its account, as it is turned off or leaves the
+// company: it may be Off by then, with no answer given that is no secret.
 //
 // What it keeps is then in [Engine.Given], or for an agent's own address in [Agent.Given],
 // beside the secret that the engine made for the vendor's proof. With another secret there,
@@ -33,8 +35,8 @@ func (e *Engine) Webhook(agent string, want module.Want, address string, test bo
 		return module.WebhookAnswer{}, errors.New("webhook.steps has a person give the vendor this address, so the engine does not ask for it")
 	case !kept && want != module.WantGone:
 		return module.WebhookAnswer{}, errors.New("a webhook is wanted kept or gone")
-	case !kept && agent != "":
-		return module.WebhookAnswer{}, errors.New("the engine has no agent's webhook go: that goes with the account")
+	case !kept && agent != "" && e.def.Agent.Access.By == byProgram:
+		return module.WebhookAnswer{}, errors.New("the engine has no agent's webhook go whose account the program makes: it goes with that")
 	case !kept && test:
 		return module.WebhookAnswer{}, errors.New("the engine does not try out how a webhook goes")
 	case kept && address == "":
@@ -42,7 +44,11 @@ func (e *Engine) Webhook(agent string, want module.Want, address string, test bo
 	}
 	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, within: time.Minute, memory: &e.memory}
 	question := map[string]any{"want": want, "address": address, "test": test}
-	if err := r.asks(agent, question); err != nil {
+	about := r.asks
+	if !kept {
+		about = r.asksOnceMore
+	}
+	if err := about(agent, question); err != nil {
 		return module.WebhookAnswer{}, err
 	}
 	of, given := r.subject()

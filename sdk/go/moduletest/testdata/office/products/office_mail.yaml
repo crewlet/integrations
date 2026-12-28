@@ -1,0 +1,29 @@
+# The mail, with a setting and a tool of its own.
+title: Acme Mail
+summary: Agents read and send the company's mail.
+category: support
+hosts: ["{base.region.host}.office.example.com"]
+
+company:
+  settings:
+    domain: {kind: text, label: Domain}
+
+agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
+  access:
+    by: program
+    levels:
+      - {value: read, label: Read}
+      - {value: send, label: Send}
+
+auth:
+  company: {headers: {Authorization: "Bearer {base.key}", X-Domain: "{company.domain}"}}
+  agent: {headers: {Authorization: "Bearer {agent.token}"}}
+
+tools:
+  find_mail:
+    about: Find a mail by some of its words.
+    args: {words: {about: The words.}}
+    by: program
+    writes: false

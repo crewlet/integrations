@@ -81,12 +81,33 @@
 //		return module.TripBackAnswer{}, token.Err()
 //	}
 //
+// # What an event leaves out
+//
+// Where the vendor tells that a comment was written and not what it says, the event has
+// `fetch: {by: program}` in the definition, and [Program.Fetch] looks up the rest. What the
+// event then wakes, shows and links to can be read from `fetched.<path>`.
+//
 // # The company's chat
 //
 // An app that the company's people and agents talk in says so under `jobs.chat`, and its
 // events where each message stands. Most of that needs no program. One that can read what was
 // said before in a thread has [Program.ChatThread], and an agent that is woken there is shown
 // it.
+//
+// # Several products
+//
+// An app may have products that a company connects one by one, each with settings, agents
+// and tools of its own, and with one account of the company's for all of them. The definition
+// names them under `products`, each has a definition of its own (products/<name>.yaml), and
+// their programs stand in [Program.Products]:
+//
+//	module.Serve(module.Program{
+//		Company:  company,
+//		Products: map[string]module.Program{"tracker_mail": {Accounts: accounts, Change: change}},
+//	})
+//
+// A question about one has what the company gave for that account in [Question.Base]. Where
+// an agent has one account for several of them, [Member.Beside] says where else it is.
 //
 // # The company's code
 //

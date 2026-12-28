@@ -16,12 +16,20 @@ type Question struct {
 		Version string `json:"version"`
 	} `json:"module"`
 
+	// Product is which of the module's products the question is about, by its name in the
+	// definition's `products`, and empty for the module itself.
+	Product string `json:"product"`
+
 	// Connection is what the company calls the connection that the question is about.
 	Connection string `json:"connection"`
 
 	// Company is what the company answered in the connection's form, and what the
 	// engine keeps for it.
 	Company Values `json:"company"`
+
+	// Base is the same of the connection that a product's rests on, which is one to the
+	// module itself. It is nil where the question is about no product.
+	Base Values `json:"base"`
 }
 
 // Agent is one that a question is about.

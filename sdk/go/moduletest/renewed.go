@@ -161,10 +161,10 @@ type fetch struct {
 	asked      map[string]any // what a person gave, for that place and every other
 }
 
-// unfetched is a value that the engine fetches before the request goes out.
+// unfetched is the place of a value that the engine fetches before the request goes out.
 type unfetched string
 
-func (u unfetched) Error() string { return "{company." + string(u) + "} is to be fetched" }
+func (u unfetched) Error() string { return "{" + string(u) + "} is to be fetched" }
 
 // unissued is the vendor's clear no to what a value is fetched with. The request that needs
 // the value is not sent, and the program reads this in place of its answer.
@@ -185,15 +185,27 @@ func (e *Engine) gave(name string) bool {
 	return false
 }
 
+// holder is the turn at the connection that has the value at a place: this one, or for one
+// of the base's a turn there, which signs with nothing of an agent's.
+func (t *turn) holder(place string) *turn {
+	if !strings.HasPrefix(place, "base.") {
+		return t
+	}
+	return &turn{run: &run{Engine: t.base, do: t.do, within: t.within, memory: t.memory}}
+}
+
 // renewed is what stands in a place of the company's whose value the engine renews, and
 // false for any other place. What a test gave is used as it is.
-func (t *turn) renewed(name string) (v any, is bool, err error) {
-	whole, part, _ := strings.Cut(name, ".")
-	w := t.renews[whole]
-	if w == nil || t.gave(whole) {
+func (t *turn) renewed(place string) (v any, is bool, err error) {
+	half, name, _ := strings.Cut(place, ".")
+	name, part, _ := strings.Cut(name, ".")
+	at := t.holder(place)
+	w := at.renews[name]
+	if w == nil || at.gave(name) {
 		return nil, false, nil
 	}
-	if !t.fetched[whole] && !t.serves(w) {
+	whole := half + "." + name
+	if !t.fetched[whole] && !at.serves(w) {
 		return nil, true, unfetched(whole)
 	}
 	if t.signed == nil {
@@ -231,20 +243,22 @@ func (t *turn) ready(ctx context.Context, makes func() (*outgoing, error)) (*out
 	}
 }
 
-// fetches has the vendor asked for the value of that name, unless somebody else's request
+// fetches has the vendor asked for the value at that place, unless somebody else's request
 // brought it meanwhile.
-func (t *turn) fetches(ctx context.Context, name string) error {
-	if slices.Contains(t.asking, name) {
-		return fmt.Errorf("{company.%s} is fetched with itself", name)
+func (t *turn) fetches(ctx context.Context, place string) error {
+	if slices.Contains(t.asking, place) {
+		return fmt.Errorf("{%s} is fetched with itself", place)
 	}
-	w := t.renews[name]
+	_, name, _ := strings.Cut(place, ".")
+	at := t.holder(place)
+	w := at.renews[name]
 	select { // and no mutex, at which the clock of a test's bubble would stand still
 	case w.asking <- struct{}{}:
 		defer func() { <-w.asking }()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	by := &turn{run: t.run, asking: append(slices.Clone(t.asking), name)}
+	by := &turn{run: at.run, asking: append(slices.Clone(at.asking), "company."+name)}
 	o, err := by.ready(ctx, func() (*outgoing, error) { return by.asksFor(w) })
 	if err == nil && o == nil {
 		return nil
@@ -253,12 +267,12 @@ func (t *turn) fetches(ctx context.Context, name string) error {
 		err = by.brings(ctx, o, w)
 	}
 	if err != nil {
-		return fmt.Errorf("{company.%s} is not fetched: %w", name, err)
+		return fmt.Errorf("{%s} is not fetched: %w", place, err)
 	}
 	if t.fetched == nil {
 		t.fetched = map[string]bool{}
 	}
-	t.fetched[name] = true
+	t.fetched[place] = true
 	return nil
 }
 
@@ -325,12 +339,13 @@ func (t *turn) brings(ctx context.Context, o *outgoing, w *renewed) error {
 func (t *turn) again() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for name, from := range t.signed {
+	for place, from := range t.signed {
 		// Another may be there by now, and one that has only come was refused for a reason
 		// that the next would not change.
-		if w := t.renews[name]; w.from.Equal(from) && time.Since(from) >= fresh {
+		_, name, _ := strings.Cut(place, ".")
+		if w := t.holder(place).renews[name]; w.from.Equal(from) && time.Since(from) >= fresh {
 			w.refused = true
-			delete(t.fetched, name)
+			delete(t.fetched, place)
 		}
 	}
 	return len(t.signed) > 0
@@ -349,7 +364,7 @@ func (r *run) tries() error {
 		if r.gave(name) {
 			continue
 		}
-		if err := (&turn{run: r}).fetches(ctx, name); err != nil {
+		if err := (&turn{run: r}).fetches(ctx, "company."+name); err != nil {
 			return err
 		}
 	}
