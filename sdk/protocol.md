@@ -87,7 +87,7 @@ A number is free again once the call is over: when its result has been read, and
 | `where` | What it is signed for, by name, where the auth has [`where`](#requests) |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
-| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, the place of a [secret for the vendor](#webhook), or in a write of a plan the place of [a file](#files-that-a-call-sends) |
+| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, the place of a [secret for the vendor](#webhook), or in a write of a plan the place of [a file](#files-that-a-call-sends) or of [an id](#requests-that-build-on-each-other) |
 | `keeps` | What of the answer the engine is to keep |
 
 **The engine signs the request**, and a program is refused what the auth or the engine writes itself: a header, a query parameter or a field of the body that the auth adds, and `Host`, `User-Agent`, `Accept-Encoding`, `Content-Length` and the other headers of the connection. An auth that adds to a body needs one to add to: a form, or a JSON object. An empty body counts as either.
@@ -983,6 +983,7 @@ This is the question of a [`tool`](#tool). The engine has the agent say why it c
 | `notes` | What they should know besides, 10 at the most, each of up to 600 characters |
 | `judged` | Whatever else the plan rests on, any JSON of at most 64 KiB |
 | `each` | Whether every write stands by itself, as ten replies do |
+| `staged`, `undo` | Whether [nothing takes effect before the last write](#a-call-that-is-done-whole-or-not-at-all), and the request that throws away what the others began |
 | `writes` | The requests in their order, 1 to 50, whose addresses and bodies come to 256 KiB at the most. They have to be there |
 
 The id of an account, and of a target, is at most 128 letters, digits and `_.:/-`, and begins with a letter or a digit.
@@ -1007,20 +1008,69 @@ A change has the keys below. Its words are shown in one line, all but the `text`
 | `at_most` | How many Unicode characters the vendor takes of the `text`. Leave it out where the vendor counts in another way. A plan with a longer text is not taken, so refuse the call yourself where it is too long: the agent then reads why |
 | `answers` | What the text replies to: an `excerpt` of up to 1,000 characters, a `rating`, and the `author` in up to 200. Only the administrator sees the author, so name them nowhere else |
 
-A write is a [request](#requests) without `agent`, `keeps` and the place of a secret. Where the auth signs with an agent's own, that is the agent who calls. It has two keys more:
+A write is a [request](#requests) without `agent`, `keeps` and the place of a secret. Where the auth signs with an agent's own, that is the agent who calls. It has three keys more:
 
 | Key | What it holds |
 |---|---|
+| `name` | What later writes call it by, where they need [an id that it brings](#requests-that-build-on-each-other) |
 | `to` | What it does, written as the plan's. It has to be there where there are several |
 | `answer` | What the agent reads of the vendor's answer: the path to each value, by a name for it. A path to every item of a list, such as `items[].id`, brings all of them, and one to an object or to a whole list brings nothing. Without an `answer` the agent reads that it was done |
 
-The name of a field, and one under `answer`, is written as those in the definition are: small letters and digits with single underscores between them, a letter first, and at most 40 characters.
+The name of a field, of a write, and one under `answer`, is written as those in the definition are: small letters and digits with single underscores between them, a letter first, and at most 40 characters.
 
 **A plan comes out the same for as long as nothing has changed.** The engine asks as the agent calls, whenever somebody opens the call, and twice more once it is allowed. **The administrator allows all of it but the `notes`**, so where one word is another by then, nothing is sent, and the agent has to call again. Leave out the time and anything random, keep each list in one order, and leave out what moves by itself, such as a counter. What may move and is worth knowing all the same is a note. The amounts of `money` may move [within bounds](#what-a-call-spends).
 
 Where there is nothing to do, that is a refusal: `{"refused": {"said": "Version 2.1 is on sale already."}}`.
 
 **The writes go out one after another, in two minutes for all of them.** The first that fails stops the rest, unless `each` is `true`. None is sent a second time, except where the vendor said that it was busy. The program is not asked again. The agent reads of each write whether it was made, was refused, was not sent, or may have been done. It may have been done where no answer came, where one broke off or was too long to read, and where it was `down`: a gateway says that of a request that was done, too.
+
+#### Requests that build on each other
+
+A new ad set goes into a campaign that the same call creates. Its id is there only once the vendor has made it, and the program is not asked again between the two. So the plan says where the id goes:
+
+```json
+{"class": "operate",
+ "to": "create the campaign Spring and its ad set, both paused",
+ "writes": [
+   {"name": "campaign", "to": "create the campaign", "method": "POST", "url": "https://api.example.com/v1/campaigns", "as": "company",
+    "body": ["{\"name\":\"Spring\"}"], "answer": {"id": "data.id"}},
+   {"to": "create its ad set", "method": "POST", "url": ["https://api.example.com/v1/campaigns/", {"from": "campaign.id"}, "/sets"],
+    "as": "company", "body": ["{\"campaign\":\"", {"from": "campaign.id"}, "\"}"]}]}
+```
+
+**`{"from": "campaign.id"}` is a piece of a body or of a `url`**, which is then a list of texts and such pieces. It names an earlier write and one of the names under its `answer`. The administrator reads `{campaign.id}` in its place.
+
+**Only an id goes there**, of the kind that an account has: at most 128 letters, digits and `_.:/-`, the first a letter or a digit. It is written as it is, so the quotes around it are the program's, and it can't be a host or a part of one. Where the vendor's answer has none, or several, the first write stands and nothing more is sent.
+
+**Point the `answer` at the id that the vendor made**, and never at a text that the agent chose, such as a name. The administrator allows a request with a gap in it, and what fills the gap has to be the vendor's.
+
+#### A call that is done whole or not at all
+
+Some vendors have drafts: a few requests fill one, and the last publishes it. A plan for that has `staged`, two writes or more, and no `each`:
+
+```json
+{"class": "public",
+ "to": "release version 2.1 to everyone",
+ "changes": [{"about": "Version 2.1", "fields": [{"name": "state", "before": "Draft", "after": "On sale"}]}],
+ "staged": true,
+ "writes": [
+   {"name": "edit", "to": "open an edit", "method": "POST", "url": "https://api.example.com/v1/edits", "as": "company", "answer": {"id": "id"}},
+   {"to": "put version 2.1 in it", "method": "PUT", "url": ["https://api.example.com/v1/edits/", {"from": "edit.id"}, "/release"], "as": "company",
+    "body": ["{\"version\":\"8a2f\"}"]},
+   {"to": "publish it", "method": "POST", "url": ["https://api.example.com/v1/edits/", {"from": "edit.id"}, ":commit"], "as": "company"}],
+ "undo": {"to": "throw the edit away", "method": "DELETE", "url": ["https://api.example.com/v1/edits/", {"from": "edit.id"}], "as": "company"}}
+```
+
+**The agent then reads one thing**: it was done, nothing was changed, or nobody knows.
+
+| It stops because | `undo` | The agent reads |
+|---|---|---|
+| the first write is refused, or its answer has no id | Not sent: there is nothing to throw away, or nobody knows its id | Nothing was changed, and why |
+| a later one is refused, has no answer or is out of time | Sent | The same |
+| the last one is refused, or was never sent | Sent | The same |
+| the last one has no answer | **Not sent**: it may have been done | It may have been done, so look first |
+
+`undo` is a write without a `name`, an `answer` and a file. The administrator reads it with the others. Leave it out where the vendor drops a draft that nobody uses. Google Play gives [each edit a time at which it expires](https://developers.google.com/android-publisher/api-ref/rest/v3/edits), and an edit that is left over there is no harm.
 
 #### What a call spends
 

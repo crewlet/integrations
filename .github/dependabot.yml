@@ -15,3 +15,15 @@ updates:
       interval: weekly
     commit-message:
       prefix: build(deps)
+  - package-ecosystem: npm
+    directory: /sdk/examples/typescript
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+  - package-ecosystem: pip
+    directory: /sdk/examples/python
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
