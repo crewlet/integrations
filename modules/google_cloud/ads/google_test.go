@@ -121,6 +121,9 @@ func (g *google) search(email, in, query string) (int, any) {
 				continue
 			}
 			thing := g.things[name]
+			if strings.Contains(where, "campaign_criterion.type = 'AD_SCHEDULE'") && thing["type"] != "AD_SCHEDULE" {
+				continue
+			}
 			row := obj{growth.LowerCamel(kind): thing}
 			if budget, has := thing["campaignBudget"].(string); has && kind == "campaign" {
 				row["campaignBudget"], row["metrics"] = g.things[budget], obj{"costMicros": thing["spent"]}

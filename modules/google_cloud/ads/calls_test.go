@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 	"github.com/crewlet/integrations/sdk/go/moduletest"
@@ -134,6 +135,7 @@ func TestADayIsTheAccountsOwn(t *testing.T) {
 func TestLessTimeForATotalBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { // which begins on 1 January 2000
 		e, g := working(t, "operate")
+		g.things["customers/"+shop]["timeZone"] = "UTC"
 		g.things[running]["startDateTime"], g.things[running]["endDateTime"] = "2000-01-01 00:00:00", "2000-01-10 23:59:59"
 		ends := func(day string) map[string]any {
 			return mutate("campaigns", updating(running, "endDateTime", `"endDateTime": "2000-01-`+day+` 23:59:59"`))
@@ -154,6 +156,59 @@ func TestLessTimeForATotalBudget(t *testing.T) {
 		plan, err = e.Plan("ada", "change", ends("09"))
 		if err != nil || plan.Money == nil || plan.Money.Daily != 20_000_000 || plan.Money.Adds != 5_000_000 {
 			t.Errorf("one that starts later is planned with %+v, %v", plan.Money, err)
+		}
+		// Of these five days one is a Friday and one a Saturday.
+		g.has("customers/"+shop+"/campaignCriteria/5~1", obj{"campaign": running, "type": "AD_SCHEDULE", "adSchedule": obj{"dayOfWeek": "SATURDAY"}})
+		g.has("customers/"+shop+"/campaignCriteria/5~2", obj{"campaign": running, "type": "LOCATION"})
+		plan, err = e.Plan("ada", "change", mutate("campaignCriteria", making(`"campaign": "`+running+`", "adSchedule": {"dayOfWeek": "FRIDAY", "startHour": 0, "endHour": 24}`)))
+		if err != nil || plan.Class != module.ClassSpend || plan.Money == nil || plan.Money.Daily != 100_000_000 || plan.Money.Adds != 0 {
+			t.Errorf("a second day for its ads is planned as %+v with %+v, %v", plan, plan.Money, err)
+		}
+	})
+}
+
+// A budget that becomes a total one in this call goes out on the days of the campaign's schedule
+// too, which nothing in the account asked for before.
+func TestABudgetThatBecomesATotalOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // which begins on 1 January 2000, a Saturday
+		e, g := working(t, "operate")
+		g.things["customers/"+shop]["timeZone"] = "UTC"
+		g.things[running]["endDateTime"] = "2000-01-10 23:59:59"
+		g.has("customers/"+shop+"/campaignCriteria/5~1", obj{"campaign": running, "type": "AD_SCHEDULE", "adSchedule": obj{"dayOfWeek": "SATURDAY"}})
+		plan, err := e.Plan("ada", "change", mutate("campaignBudgets", updating(large, "totalAmountMicros", `"totalAmountMicros": "240000000"`)))
+		if err != nil || plan.Money == nil || plan.Money.Daily != 100_000_000 || plan.Money.Adds != 20_000_000 {
+			t.Errorf("it is planned as %+v with %+v, %v", plan, plan.Money, err)
+		}
+	})
+}
+
+// What nobody can count is refused, before it wraps around to less than nothing and passes every limit.
+func TestMoreThanAnybodyCanCount(t *testing.T) {
+	e, g := working(t, "operate")
+	g.has(large, obj{"name": "Spring", "totalAmountMicros": "100000000", "referenceCount": "1"})
+	_, err := e.Plan("ada", "change", mutate("campaignBudgets", updating(large, "totalAmountMicros,amountMicros", `"totalAmountMicros": "0", "amountMicros": "9223372036854775807"`)))
+	growthtest.Refused(t, err, "more than anybody can count")
+}
+
+// A YES HOLDS WHILE A CHANGE ADDS NO MORE THAN WHAT WAS READ, so what it adds is the same some
+// hours later, though the campaign has less time by then and has spent some of its budget.
+func TestWhatIsAddedIsTheSameUntilMidnight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // which begins on 1 January 2000, and at one in the morning in Berlin
+		e, g := working(t, "operate")
+		g.things[running]["startDateTime"], g.things[running]["endDateTime"] = "2000-01-01 00:00:00", "2000-01-10 23:59:59"
+		g.has(large, obj{"name": "Spring", "totalAmountMicros": "100000000", "referenceCount": "1"})
+		adds := func() int64 {
+			plan, err := e.Plan("ada", "change", mutate("campaignBudgets", updating(large, "totalAmountMicros", `"totalAmountMicros": "145000000"`)))
+			if err != nil || plan.Money == nil {
+				t.Fatalf("it is planned as %+v, %v", plan, err)
+			}
+			return plan.Money.Adds
+		}
+		first := adds()
+		time.Sleep(22 * time.Hour)
+		g.things[running]["spent"] = "33333333"
+		if later := adds(); first != 5_000_000 || later != first {
+			t.Errorf("it adds %d, and %d some hours later", first, later)
 		}
 	})
 }
