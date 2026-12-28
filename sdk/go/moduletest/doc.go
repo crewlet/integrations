@@ -125,6 +125,21 @@
 //		t.Errorf("the change stands like this: %+v, %v", got, err)
 //	}
 //
+// # What works once
+//
+// Where a value of the company's is `issued:` with `next:`, the kit asks the vendor for it, by
+// the request that the definition writes, and signs with what comes until shortly before its
+// end. It keeps what the next is asked for with, as the engine does:
+//
+//	engine.Given["refresh_token"] = "rt-1" // what a person pasted, which one request uses up
+//	vendor.HandleFunc("POST api.tracker.example.com/oauth/rotate", func(w http.ResponseWriter, r *http.Request) {
+//		fmt.Fprint(w, `{"token":"t-1","refresh_token":"rt-2","expires_in":43200}`)
+//	})
+//
+// A test that pastes one again that was used up has made an error, and so has a vendor whose
+// answer brings no next one. [Engine.Company] with test is one as well: the form has no test
+// where that would use something up. A value that a test gives itself is used as it is.
+//
 // # Time
 //
 // The time a program is told is the test's. In a bubble of [testing/synctest] a sleep of
@@ -135,7 +150,8 @@
 // Its handler sees a request as the vendor would, with the whole address in r.URL. One
 // that panics with [http.ErrAbortHandler] breaks off without an answer. The engine asks
 // a vendor again that is busy or down, before it tells the program, and sends a plan's
-// request again to one that is busy. Here the handler is asked once.
+// request again to one that is busy. Here the handler is asked once, and once more where it
+// refuses a request that a value signed which the engine renews.
 //
 // # What it does not play
 //

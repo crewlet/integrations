@@ -131,6 +131,26 @@ The last line is how to ask what a credential may do where the vendor has no add
 
 **A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts`, `change` and `trip_back` it is a `failed` as long as an earlier change is still settling at the vendor, or nobody has said yet which account is the agent's, since the credential may be good in a moment.
 
+**One that is fetched with what works once** says so with `next`: the company's setting that the request uses up, and where its answer has the next one. That is how some vendors renew an app's token.
+
+```yaml
+company:
+  settings:
+    refresh_token: {kind: secret, label: Refresh token}
+  keeps:
+    access:
+      secret: true
+      issued:
+        post: https://api.example.com/oauth/rotate
+        as: nobody  # it would be signed with what it brings otherwise
+        form: {refresh_token: "{company.refresh_token}"}
+        value: token
+        expires: expires_in
+        next: {refresh_token: refresh_token}
+```
+
+A person pastes the first one, and the engine goes on from there. One node asks, and seals what came for all of them before any request goes out with it. What a person pastes later begins anew. The setting stands in that one request alone, in its headers, query or body, and never in its address. It is the company's, since an agent's box asks for what it signs in with as often as it likes. A form has no test that would use one up, so saving is what tries it. An answer without the next one is a failure, whatever else it brings, and a clear no is shown at the setting.
+
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
 A path reads an answer in XML too, from the document's own element on: `AssumeRoleResponse.AssumeRoleResult.Credentials.AccessKeyId`. Elements of one name are a list, and `[]` of a single one is that one. Attributes are not read. The program itself is given the answer's text.
