@@ -86,7 +86,7 @@ A number is free again once the call is over: when its result has been read, and
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
-| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, or the place of a [secret for the vendor](#webhook) |
+| `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, the place of a [secret for the vendor](#webhook), or in a write of a plan the place of [a file](#a-file-that-a-call-sends) |
 | `keeps` | What of the answer the engine is to keep |
 
 **The engine signs the request**, and a program is refused what the auth or the engine writes itself: a header, a query parameter or a field of the body that the auth adds, and `Host`, `User-Agent`, `Accept-Encoding`, `Content-Length` and the other headers of the connection. An auth that adds to a body needs one to add to: a form, or a JSON object. An empty body counts as either.
@@ -185,6 +185,7 @@ A run also ends without an answer when the program
 | One answer of the vendor's | 8 MiB |
 | Answers not read to their end or closed, together | 32 MiB |
 | The memory | 256 keys of 200 characters, 64 KiB for a value and 1 MiB for all |
+| The files in one write of a plan, together | 64 MiB |
 | Lines for the log | 200 in one run, 2 KiB each |
 | The sentence in `failed` | 2 KiB |
 
@@ -807,6 +808,55 @@ The company sets two limits for each of its accounts: what one call may add to w
 **What an account can spend in a day** is the budgets of all its campaigns that are switched on and have not ended, also of those that show no adverts right now. A daily budget counts as it is, one that several campaigns share counts once, and one for a whole campaign counts as what is left of it over the days that are left, rounded up. `adds` counts in the same way.
 
 **The amounts may have moved once the call is allowed**, since others work in the account too. Then `daily` may be any other, and `adds` less than what was allowed, but not more. The `currency` has to be the same. The engine holds the new amounts to the limits as they are by then. So of two calls that are allowed, each within the limits, the second is not made where the first has left no room for it.
+
+#### A file that a call sends
+
+An agent can give a tool one of the files it shares with the company, such as a screenshot. The argument is then of the `kind: file`, and the tool has `by: program` and `asks`:
+
+```yaml
+tools:
+  illustrate:
+    about: Show a picture beside a product.
+    args: {product: {about: Which product.}, picture: {about: What to show., kind: file}}
+    by: program
+    asks: {for: public}
+```
+
+**The program learns what the file is, and never has its content:**
+
+```json
+{"tool": "illustrate",
+ "args": {"product": "p-12",
+          "picture": {"name": "mug.png", "size": 48000, "type": "image/png",
+                      "sha256": "bb918147fe10391b43adeba4bd21b9ef32e5bd6c5076c3517733a05ed6dd0569"}},
+ "agent": {"handle": "ada", "name": "Ada", "settings": {}}}
+```
+
+| Key | What it holds |
+|---|---|
+| `name` | What it is called, without the folders it is in |
+| `size` | How many bytes it has |
+| `type` | Its media type |
+| `sha256` | The SHA-256 of its content, in hexadecimal with small letters |
+
+**A write says where in its body the file goes**, by `args.` and the argument's name:
+
+```json
+{"class": "public",
+ "to": "show a picture beside Mug",
+ "changes": [{"about": "Mug", "to": "show mug.png beside it"}],
+ "writes": [
+   {"method": "PUT", "url": "https://api.example.com/v1/products/p-12/picture", "as": "company",
+    "headers": {"content-type": "image/png"}, "body": [{"file": "args.picture"}]}]}
+```
+
+The engine reads the file as it sends the write, and sends it whole and as it is. The files in one write come to 64 MiB at the most, and the 256 KiB are for everything else. An auth that adds to a body signs none with a file in it.
+
+**In a form, the file is a piece between two texts. Work the boundary out of all that the form holds**, such as the SHA-256 of its texts and of each file's `sha256`. It then comes out the same each time the call is planned, and nothing in the form can hold it. With one that is known beforehand, whoever made the file, or gave one of the texts, could end their part early and add fields of their own. The `name` is theirs too, so escape it as a form has it.
+
+**What an administrator allows is the file's content.** They see each file that the writes send, and can open it. Where it has another content by the time the call is made, nothing is sent. A file that no write sends is not shown to them.
+
+**Only the writes of a plan send a file.** A request of the program's own that names one is refused.
 
 ### `code_change`
 

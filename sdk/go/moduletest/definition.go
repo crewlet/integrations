@@ -76,6 +76,8 @@ func readDefinition(file []byte) (*definition, error) {
 			return nil, fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
 		case t.Asks != nil && t.Asks.For == module.ClassSpend && d.Spend == nil:
 			return nil, fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
+		case t.takesFile() && (t.Asks == nil || t.By != byProgram):
+			return nil, fmt.Errorf("tools.%s takes a file, and only what a program plans can send one: it needs by: program and asks", name)
 		case t.From != "" && !slices.Contains(d.Agent.Access.Levels.all, t.From):
 			return nil, fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
 		}
@@ -440,6 +442,8 @@ func (t *tool) amiss(args map[string]any) error {
 			fits = arg.Kind == "toggle"
 		case []any:
 			fits = arg.Kind == "list" && !slices.ContainsFunc(v, func(one any) bool { _, is := one.(string); return !is })
+		case map[string]any:
+			fits = arg.Kind == aFile
 		}
 		if !fits {
 			all = append(all, fmt.Errorf("%s is %v, which the definition does not take", name, v))

@@ -150,6 +150,8 @@ func TestARequestThatIsNoPlans(t *testing.T) {
 		}(), "its Request is to keep what the answer brings, and the engine keeps nothing for a plan"},
 		"it holds a secret": {request(t.Context(), "POST", apps, strings.NewReader("a"+module.Secret("company.hook_secret"))),
 			"its Request holds a Secret, and the engine writes none into a plan"},
+		"it has a file in its address": {request(t.Context(), "POST", apps+"?a="+module.FileBytes("args.picture"), nil),
+			"a FileBytes stands in the body of a request alone, and this one has it in its address or in a header"},
 		"it goes to another host than its address's": {post(func(r *http.Request) { r.Host = "b.example.com" }),
 			"a request goes to the host of its address, and can't name another one (b.example.com)"},
 		"its body breaks off":       {post(func(r *http.Request) { r.Body, r.GetBody = io.NopCloser(broken{}), nil }), "broke off"},

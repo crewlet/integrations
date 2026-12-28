@@ -48,6 +48,10 @@
 //
 // It is asked again before anything is sent, and has to answer the same: see [PlanAnswer].
 //
+// The agent can give it a file, such as a screenshot. The program learns what that is
+// ([File]) and never has its content: a request of the plan says where it goes ([FileBytes],
+// [Multipart]).
+//
 // A plan that spends says how much ([Money]), and the engine holds it to what the company
 // lets the account spend. Nobody is asked about one that goes past that.
 //

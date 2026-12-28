@@ -3,12 +3,15 @@ package module
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"mime"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -214,10 +217,52 @@ func requestOf(req *http.Request, as string) (request, error) {
 		in = "form"
 	}
 	r := request{Method: cmp.Or(req.Method, http.MethodGet), URL: to.String(), As: as, Headers: headers(req.Header), Body: pieces(body, in)}
-	if marks().MatchString(r.URL) || slices.ContainsFunc(slices.Collect(maps.Values(r.Headers)), marks().MatchString) {
-		return request{}, errors.New("a Secret stands in the body of a request alone, and this one has it in its address or in a header")
+	for _, said := range slices.Insert(slices.Collect(maps.Values(r.Headers)), 0, r.URL) {
+		if found := marks().FindStringSubmatch(said); found != nil {
+			return request{}, fmt.Errorf("a %s stands in the body of a request alone, and this one has it in its address or in a header", found[1])
+		}
 	}
 	return r, nil
+}
+
+// Which function a mark is from.
+const (
+	isSecret = "Secret"
+	isFile   = "FileBytes"
+)
+
+// marked stands in a body for what only the engine has: the secret or the file at a place. It
+// has letters, digits and hyphens alone.
+func marked(is, place string) string {
+	return is + "-" + mark() + "-" + hex.EncodeToString([]byte(place)) + "-"
+}
+
+// mark is in each of this run's marks. Nobody knows it before, so no text of a vendor's or an
+// agent's has one in it that a program would send on.
+var mark = sync.OnceValue(rand.Text)
+
+var marks = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile("(" + isSecret + "|" + isFile + ")-" + mark() + "-([0-9a-f]*)-")
+})
+
+// pieces are a body as the engine reads it: its text and its bytes, and what stands for a
+// secret or a file between them.
+func pieces(body []byte, in string) (all []any) {
+	from := 0
+	for _, at := range marks().FindAllSubmatchIndex(body, -1) {
+		place, err := hex.DecodeString(string(body[at[4]:at[5]]))
+		if err != nil {
+			continue
+		}
+		all = append(all, piece(body[from:at[0]])...)
+		if string(body[at[2]:at[3]]) == isFile {
+			all = append(all, sent{File: string(place)})
+		} else {
+			all = append(all, told{Secret: string(place), In: in})
+		}
+		from = at[1]
+	}
+	return append(all, piece(body[from:])...)
 }
 
 // piece is a part of a body, as a text wherever it is one. There is none for no bytes.

@@ -1,12 +1,5 @@
 package module
 
-import (
-	"crypto/rand"
-	"encoding/hex"
-	"regexp"
-	"sync"
-)
-
 // WebhookQuestion asks for the webhook that brings the vendor's events, for a definition
 // whose `webhook.register` is `by: program`.
 //
@@ -65,15 +58,7 @@ type WebhookAnswer struct {
 //
 // THIS IS A MARK, AND NEVER THE SECRET. It has letters, digits and hyphens alone, so it
 // stays as it is in a JSON text, in a form, and in a JSON text within another.
-func Secret(place string) string {
-	return mark() + hex.EncodeToString([]byte(place)) + "-"
-}
-
-// mark begins each [Secret] of this run. Nobody knows it before, so no text of a vendor's
-// has one in it that a program would send back.
-var mark = sync.OnceValue(func() string { return "secret-" + rand.Text() + "-" })
-
-var marks = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(mark() + "([0-9a-f]*)-") })
+func Secret(place string) string { return marked(isSecret, place) }
 
 // told is a piece of a body that the engine writes a secret in the place of.
 type told struct {
@@ -82,19 +67,4 @@ type told struct {
 	// In is "form" for a value of a form, and "json" for one between the quotes of a
 	// JSON text.
 	In string `json:"in"`
-}
-
-// pieces are a body as the engine reads it: its text and its bytes, and what stands for a
-// secret between them.
-func pieces(body []byte, in string) (all []any) {
-	from := 0
-	for _, at := range marks().FindAllSubmatchIndex(body, -1) {
-		place, err := hex.DecodeString(string(body[at[2]:at[3]]))
-		if err != nil {
-			continue
-		}
-		all = append(append(all, piece(body[from:at[0]])...), told{Secret: string(place), In: in})
-		from = at[1]
-	}
-	return append(all, piece(body[from:])...)
 }

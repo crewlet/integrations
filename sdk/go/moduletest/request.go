@@ -42,8 +42,8 @@ type request struct {
 // piece is a part of a request's body.
 type piece struct {
 	text   []byte
-	file   bool   // it names a file in place of its bytes
-	secret string // or the place of a secret
+	file   string // or the place of a file
+	secret string // or that of a secret
 	in     string // how that is written, "json" or "form"
 }
 
@@ -57,9 +57,6 @@ func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 	var o struct {
 		Bytes  *[]byte `json:"bytes"`
 		File   *string `json:"file"`
-		From   int64   `json:"from"`
-		Length int64   `json:"length"`
-		Base64 bool    `json:"base64"`
 		Secret *string `json:"secret"`
 		In     string  `json:"in"`
 	}
@@ -67,10 +64,12 @@ func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 		return err
 	}
 	switch {
+	case o.Secret == nil && o.In != "":
+		return errors.New("a piece of a body says what it is written in where it is a secret, and nowhere else")
 	case o.Bytes != nil && o.File == nil && o.Secret == nil:
 		p.text = *o.Bytes
-	case o.Bytes == nil && o.File != nil && o.Secret == nil:
-		p.file = true
+	case o.Bytes == nil && o.File != nil && *o.File != "" && o.Secret == nil:
+		p.file = *o.File
 	case o.Bytes == nil && o.File == nil && o.Secret != nil:
 		if p.secret, p.in = *o.Secret, o.In; p.in != "json" && p.in != "form" {
 			return fmt.Errorf("a secret is written into a body as json or as a form, and not as %q", o.In)
@@ -304,14 +303,24 @@ func (t *turn) allows(q request) (*outgoing, error) {
 		return nil, refuse("%q signs with an agent's own, and the request names no agent", q.As)
 	case a != nil && bodiless && len(a.Form)+len(a.JSON) > 0:
 		return nil, refuse("%q adds to a body, and a %s has none", q.As, q.Method)
+	case a != nil && len(a.Form)+len(a.JSON) > 0 && slices.ContainsFunc(q.Body, func(p piece) bool { return p.file != "" }):
+		return nil, refuse("%q adds to a body, and to none with a file in it", q.As)
 	}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	files := 0
 	for _, p := range q.Body {
 		switch {
-		case p.file:
-			return nil, refuse("the question %q has no file for a body", t.do)
+		case p.file != "":
+			f, err := t.file(p.file)
+			if err != nil {
+				return nil, err
+			}
+			if files += len(f.Bytes); files > maxSent {
+				return nil, refuse("the files in one request come to %d MiB at the most, and these to more", maxSent>>20)
+			}
+			p.text = f.Bytes
 		case p.in != "":
 			told, err := t.tells(&p)
 			if err != nil {
