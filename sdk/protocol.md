@@ -489,7 +489,7 @@ webhook:
       text: fetched.text
 ```
 
-`when`, `by` and `tells` read the delivery alone. The program is asked once `when` holds, so an event that nobody here has a use for costs no question.
+The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does `by`: without it nobody could tell an agent's own act, and the agent would wake itself. And `tells` is taken before the program is asked.
 
 ```json
 {"event": 0,
