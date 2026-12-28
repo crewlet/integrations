@@ -36,6 +36,10 @@ type Left struct {
 	Entries []string
 	Said    string
 	Barred  bool
+
+	// Why is the product's own sentence where Google was not asked, or said nothing that helps.
+	// It stands in the place of Said.
+	Why string
 }
 
 // Each does something at every entry. ONE THAT GOOGLE REFUSES KEEPS NONE OF THE OTHERS BACK: who
@@ -108,16 +112,20 @@ func (u *Users) takenOut(ctx context.Context, run *module.Run, q module.Question
 	case err != nil:
 		out.Did += ". Crewlet could not take it out of its " + u.Entries + ". " + u.Undo(Email(q, m.Agent), entries).For
 	case len(left.Entries) > 0:
-		out.Did += ". " + u.Undo(Email(q, m.Agent), left.Entries).For + because(left.Said)
+		out.Did += ". " + u.Undo(Email(q, m.Agent), left.Entries).For + left.because()
 	default:
 		out.Did += ", and took it out of its " + u.Entries
 	}
 	return out
 }
 
-// because is why a person does something that Crewlet tried.
-func because(said string) string {
-	if said = strings.TrimRight(said, ". "); said == "" {
+// because is why a person does something that Crewlet does otherwise.
+func (l Left) because() string {
+	said := strings.TrimRight(l.Said, ". ")
+	switch {
+	case l.Why != "":
+		return ". " + l.Why
+	case said == "":
 		return ""
 	}
 	return ". Google did not let Crewlet do it: " + Line(said, 200)
