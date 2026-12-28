@@ -1,0 +1,233 @@
+# Apple Ads, for the ad accounts of a company's organization there. Apple has no account for
+# an agent, so every call is signed as the company's one API user, with a key that is made
+# here. The program holds each call to the ad accounts of the agent that asks, and says what a
+# change can spend, which the company's own limits hold.
+format: 1
+name: apple_ads
+version: 0.1.0
+title: Apple Ads
+summary: Agents run App Store and Maps campaigns within your spending limits, and an administrator allows what costs more.
+category: advertising
+hosts: [api.ads.apple.com, appleid.apple.com]
+
+program:
+  protocol: 1
+  # Apple reads with POST wherever a list can be filtered.
+  reads:
+    - {post: "https://api.ads.apple.com/v1/*/query"}
+    - {post: "https://api.ads.apple.com/v1/*/*/query"}
+    - {post: "https://api.ads.apple.com/v1/*/*/*/query"}
+    - {post: "https://api.ads.apple.com/v1/search/geo"}
+
+company:
+  steps:
+    - "In [Apple Ads](https://ads.apple.com), an account administrator opens **Account Settings > User Management** and invites an API user. Give it the role **API Account Manager** on each ad account that agents work on, or **API Account Read Only** where they only read."
+    - "Sign in as that user, open **Account Settings > API**, and paste the public key that stands below. Apple then shows the three IDs."
+    - "Connect, set what agents may spend under **Spending**, and turn agents on under **Agents**. Without limits, nothing that costs more is made."
+  settings:
+    client_id:
+      kind: text
+      label: Client ID
+      hint: "**Account Settings > API** shows it once it has the public key."
+      example: SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1
+      shape: {pattern: "SEARCHADS\\.[0-9A-Za-z-]{1,64}", says: "SEARCHADS. and an ID after it"}
+      run:
+        by: program
+        label: Public key
+        hint: "Paste all of it under **Account Settings > API**, signed in as the API user."
+        language: yaml
+        from: [company.key]
+    team_id:
+      kind: text
+      label: Team ID
+      hint: Beside the client ID.
+      example: SEARCHADS.aeb3ef5f-0c5a-4f2a-99c8-fca83f25a9e1
+      shape: {pattern: "SEARCHADS\\.[0-9A-Za-z-]{1,64}", says: "SEARCHADS. and an ID after it"}
+    key_id:
+      kind: text
+      label: Key ID
+      hint: Beside the client ID.
+      example: a273d0d3-4d9e-458c-a173-0db8619ca7d7
+      shape: {pattern: "[0-9A-Za-z-]{1,64}", says: "letters, digits and hyphens"}
+    org_id:
+      kind: text
+      label: Organization ID
+      hint: "Give it to be sure that the API user is one of this organization."
+      optional: true
+      shape: {pattern: "[0-9]{1,20}", says: digits alone}
+  keeps:
+    key: {secret: true, make: es256}
+    token:
+      secret: true
+      issued:
+        post: https://appleid.apple.com/auth/oauth2/token
+        as: signed
+        form: {grant_type: client_credentials, scope: searchadsorg, client_id: "{company.client_id}"}
+        value: access_token
+        expires: expires_in
+  check: {by: program}
+
+agent:
+  access:
+    levels:
+      - value: read
+        label: Read
+        note: "Reads campaigns, ad groups, keywords, ads, creatives and reports."
+      - value: operate
+        label: Operate
+        note: "Also pauses, lowers budgets and bids and adds negative keywords at once, and asks before anything that can cost more or that customers see."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "Also asks for ad account changes, budget orders and deletes, which Apple can't undo."
+        administers: true
+    scope:
+      label: Ad accounts
+      one: ad account
+      shape: {pattern: "[0-9]{1,20}", says: "an ad account's ID, which is digits alone"}
+      required: true
+
+pages:
+  home: {label: Apple Ads, url: "https://ads.apple.com/"}
+
+auth:
+  signed:
+    form: {client_secret: "{jwt}"}
+    jwt:
+      algorithm: ES256
+      key: "{company.key}"
+      key_id: "{company.key_id}"
+      issuer: "{company.team_id}"
+      subject: "{company.client_id}"
+      audience: https://appleid.apple.com
+      lasts: 10m
+  company:
+    headers: {Authorization: "Bearer {company.token}"}
+
+answers:
+  says: [error.message]
+
+spend:
+  account:
+    label: Ad account
+    hint: "Its ID, not the organization's."
+    example: "123456789"
+    shape: {pattern: "[0-9]{1,20}", says: digits alone}
+  note: "On some days Apple spends more than a daily budget, and in a month no more than 30.4 times as much."
+
+atlas:
+  parts:
+    accounts:
+      by: program
+      label: Ad accounts
+      holds: [{kind: vendor_account}]
+
+tools:
+  operations:
+    about: >-
+      Find an operation of the Apple Ads API: its ID, which tool makes it, whether a call is made at once or asks an
+      administrator, and which roles it takes at Apple. Start here: read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or path, such as campaigns query or negative-keywords.", optional: true}
+      kind: {about: The tool that makes it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  read:
+    about: >-
+      Make any read of the Apple Ads API in one of your ad accounts. You get Apple's JSON with what is in it. A long
+      answer comes in parts: ask for fewer with pagination, or go on with from.
+    args:
+      operation: {about: "The operation's ID, such as campaignsQueryPost."}
+      id: {about: "What stands for {id} in its path.", optional: true}
+      query: {about: "Its parameters as Apple names them, each as name=value.", kind: list, optional: true}
+      body: {about: "The JSON that a query takes: {\"filters\": [{\"field\": \"status\", \"operator\": \"EQUALS\", \"value\": \"ENABLED\"}], \"pagination\": {\"offset\": 0, \"pageSize\": 50}}.", optional: true}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  report:
+    about: >-
+      Read what campaigns, ad groups, keywords, search terms or ads brought and cost: impressions, taps, installs, spend,
+      average cost per tap and tap-through rate, one row for each. All but campaigns is of one campaign at a time.
+    args:
+      level: {about: What a row is of., options: [campaign, ad_group, keyword, search_term, ad]}
+      campaign: {about: "The campaign's ID. Every level but campaign takes one.", optional: true}
+      promoted: {about: "What the campaigns are for: an app, which is usual, or a brand on Apple Maps.", options: [app, brand], optional: true}
+      range: {about: "Which days, in the ad account's time zone. The last 7 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range.", optional: true}
+      end: {about: The last day., optional: true}
+      time_zone: {about: "Whose days: the ad account's, which is usual, or UTC.", options: [account, utc], optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+      from: {about: How many rows to pass over. The part before it says the number., kind: number, optional: true}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    writes: false
+  pause:
+    about: >-
+      Pause campaigns, ad groups, keywords or ads. It is made at once, each by itself, so one that Apple does not take
+      keeps no other from being paused.
+    args:
+      level: {about: What the IDs are of., options: [campaign, ad_group, keyword, ad]}
+      ids: {about: "1 to 50 IDs.", kind: list}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  set_budget:
+    about: >-
+      Set a campaign's daily budget. A lower one is set at once, and a higher one is put to an administrator first,
+      within the company's limits.
+    args:
+      campaign: {about: "The campaign's ID."}
+      daily_budget: {about: "The amount in the ad account's currency, such as 50.00."}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  set_bids:
+    about: >-
+      Set the bids of keywords, or the default bids of ad groups. Where all are lower it is made at once, and else an
+      administrator is asked for all of them together.
+    args:
+      level: {about: What the IDs are of., options: [keyword, ad_group]}
+      bids: {about: "1 to 50, each as the ID, a colon and the amount in the ad account's currency: 123456: 1.25", kind: list}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  upload_image:
+    about: >-
+      Add an image to a brand on Apple Maps, from a file that you share. It is added at once, and no ad shows it until
+      a creative does.
+    args:
+      brand: {about: "The brand's ID, as the read getAdvertiserResources with resourceType=BUSINESS_BRAND gives it."}
+      image: {about: "The image: PNG, JPG or HEIC.", kind: file}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  change:
+    about: >-
+      Make any other change in one of your ad accounts. What can't cost more and what nobody sees is made at once: a
+      pause, a lower amount, a new name, a negative keyword. What can cost more, and an ad that customers see, is put to
+      an administrator first.
+    args:
+      operation: {about: "The operation's ID, such as campaignsIdPut."}
+      id: {about: "What stands for {id} in its path.", optional: true}
+      body: {about: "The JSON that Apple takes. An update says only what it changes.", optional: true}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  administer:
+    about: >-
+      Ask an administrator for a change to an ad account, for a budget order, or for a delete that nobody can undo. A
+      budget order and a new ad account are the organization's, and take no account.
+    args:
+      operation: {about: "The operation's ID, such as campaignsIdPut."}
+      id: {about: "What stands for {id} in its path.", optional: true}
+      body: {about: "The JSON that Apple takes. An update says only what it changes.", optional: true}
+      account: {about: "The ad account's ID. Leave it out where you have one alone.", optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}
