@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -610,13 +611,28 @@ func connected(t *testing.T, g *theirs, with module.Values) *moduletest.Engine {
 
 func unset(t *testing.T, g *theirs, with module.Values) *moduletest.Engine {
 	t.Helper()
-	engine := moduletest.New(t, "../module.yaml", Program(), g)
+	engine := moduletest.New(t, withoutProducts(t), Program(), g)
 	maps.Copy(engine.Given, module.Values{"identity_project": identity, "projects": []string{shop, lab}, "grant_roles": []string{pubsub, reader},
 		"federated": "federated-token", "provisioner": "provisioner-token", "searcher": "searcher-token"})
 	maps.Copy(engine.Given, with)
 	engine.Agents["ada"] = &moduletest.Agent{Access: module.Access{Level: viewer, Scope: []string{shop, lab}}}
 	engine.Agents["bob"] = &moduletest.Agent{Access: module.Access{Level: operator, Scope: []string{shop}, Grants: []module.Grant{{Permission: pubsub}}}}
 	return engine
+}
+
+// withoutProducts is the module's file without its other products, whose programs have tests of their own.
+func withoutProducts(t *testing.T) string {
+	t.Helper()
+	text, err := os.ReadFile("../module.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "module.yaml")
+	if err := os.WriteFile(file, regexp.MustCompile(`(?m)^products: .*
+`).ReplaceAll(text, nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
 }
 
 func refusal(t *testing.T, err error, says ...string) {
