@@ -237,6 +237,7 @@ The definition decides what is asked:
 | [`atlas`](#atlas) | `by: program` in a part of the atlas | No | 10 minutes away |
 | [`tool`](#tool) | `by: program` in a tool without `asks` | Where the tool has `writes: true` | 1 minute away |
 | [`plan`](#plan) | `by: program` in a tool with `asks` | No | 1 minute away |
+| [`chat_thread`](#chat_thread) | `jobs.chat: {thread: {by: program}}` | No | 5 seconds away |
 | [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
 | [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
 | [`code_commit`](#code_commit), [`code_files`](#code_files), [`code_file`](#code_file) | `jobs.code_host: {by: program, files: true}` | No | 1 minute away |
@@ -934,6 +935,66 @@ The company sets two limits for each of its accounts: what one call may add to w
 **What an account can spend in a day** is the budgets of all its campaigns that are switched on and have not ended, also of those that show no adverts right now. A daily budget counts as it is, one that several campaigns share counts once, and one for a whole campaign counts as what is left of it over the days that are left, rounded up. `adds` counts in the same way.
 
 **The amounts may have moved once the call is allowed**, since others work in the account too. Then `daily` may be any other, and `adds` less than what was allowed, but not more. The `currency` has to be the same. The engine holds the new amounts to the limits as they are by then. So of two calls that are allowed, each within the limits, the second is not made where the first has left no room for it.
+
+### `chat_thread`
+
+What was said in a thread? This is for an app that the company's people and agents talk in:
+
+```yaml
+jobs:
+  chat:
+    status:
+      every: 45s
+      set:
+        post: https://api.chat.example.com/typing
+        json: {channel: "{args.channel}", thread: "{args.thread}", text: "{args.text}"}
+    thread: {by: program}
+
+webhook:
+  events:
+    - when: {type: message}
+      did: Somebody wrote in a channel
+      for:
+        - {account: "mentions[]", waits: true, because: You were named}
+        - {followers: true, because: You are in this thread}
+      by: user
+      text: text
+      chat: {channel: channel, message: id, thread: thread_id}
+```
+
+`chat` says where the message of an event stands, and what it belongs to follows from that, so such an event has no `about`. Leave `thread` out for an app that has none, and add `direct: true` to an event for direct messages, whose whole channel is one conversation. `status` is what the app shows while an agent works on an answer: a request that is sent again after each `every`, and `clear`, another one, where the app does not take it away by itself. `jobs: {chat: {}}` is enough for an app that has neither.
+
+A message to everybody in a channel at once, such as Slack's `<!here>`, is an entry of its own in `events`, found by `has` in its text, that wakes by `addressee`: an agent that does not answer it is not in the thread afterwards.
+
+The program is asked when an agent was woken by a message under another one. The agent is shown what was said there beside that message.
+
+```json
+{"agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}},
+ "channel": "C7", "thread": "1042", "most": 100}
+```
+
+| Key | What it holds |
+|---|---|
+| `agent` | The agent that was woken, whose account reads the thread |
+| `channel`, `thread` | Where it is, as the event had them: `thread` is the message that the others are under |
+| `most` | How many messages are wanted: that one, and the newest |
+
+```json
+{"messages": [
+  {"id": "1042", "by": "u-7", "text": "The build is red.", "files": ["log.txt"]},
+  {"id": "1066", "name": "Deploy bot", "text": "Rolled back."}],
+ "older": 12, "short": false}
+```
+
+| Key | What it holds |
+|---|---|
+| `messages` | They, the oldest first. The `id` is what the event of it calls the `message` |
+| `by`, `name` | The account that wrote it, as an event names one: the engine reads off it which words are the agent's own. A message that no account wrote, such as a workflow's, has a `name` |
+| `text`, `files` | What it says, 65,536 characters at the most, and the names of the files that came with it |
+| `older` | How many are left out between the first and the others |
+| `short` | Whether the newest are missing, as where the app lists a thread from its start and there was no time to come to its end |
+
+A `refused` is that this account may not read the thread. After that, and after a `failed`, the agent works without it, and is told to read the thread itself.
 
 ### `code_change`
 

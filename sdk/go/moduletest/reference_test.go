@@ -113,6 +113,7 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			module.PlanAnswer
 			Writes []planWrite `json:"writes"`
 		}{}},
+		"chat_thread": {module.ChatThreadQuestion{}, module.ChatThreadAnswer{}},
 		"code_change": {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
 		"code_checks": {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
 		"code_contains": {module.CodeContainsQuestion{}, struct {

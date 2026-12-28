@@ -77,6 +77,13 @@
 //		return module.TripBackAnswer{}, token.Err()
 //	}
 //
+// # The company's chat
+//
+// An app that the company's people and agents talk in says so under `jobs.chat`, and its
+// events where each message stands. Most of that needs no program. One that can read what was
+// said before in a thread has [Program.ChatThread], and an agent that is woken there is shown
+// it.
+//
 // # The company's code
 //
 // An app that has the company's repositories says so under `jobs.code_host`, and its program

@@ -659,6 +659,10 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 			"the program has Code.Files, and jobs.code_host does not say files: true",
 			"the program has Code.File, and jobs.code_host does not say files: true",
 		}},
+		"none about a thread": {lounge, module.Program{}, []string{"jobs.chat.thread is by: program, and the program has no ChatThread"}},
+		"one that is not asked": {definedFrom(t, lounge, "    thread: {by: program}\n", ""), recalls(module.ChatThreadAnswer{}), []string{
+			"the program has ChatThread, and jobs.chat.thread is not by: program",
+		}},
 	} {
 		failed := make(chan string, 1)
 		go func() {
