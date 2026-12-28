@@ -86,6 +86,10 @@ type Google struct {
 	Reads, Writes, Signed []string
 	Bodies                map[string]Obj
 
+	// Files are the last files sent, each by method and address as in Bodies. A file is the whole
+	// body of a call to an address under /upload/.
+	Files map[string][]byte
+
 	// Product answers whatever is not fixed, for the account with this email. A nil answer is an
 	// empty object, and a string goes out as it is, for a method that answers no JSON.
 	Product func(email, at string, r *http.Request, body Obj) (status int, answer any)
@@ -127,7 +131,7 @@ func Several(t testing.TB, dir string, programs map[string]module.Program) (*mod
 			t.Fatal(err)
 		}
 	}
-	g := &Google{T: t, APIs: map[string]bool{}, Rights: map[string]map[string]string{}, Answers: map[string]any{}, Refuse: map[string]string{}, Bodies: map[string]Obj{}}
+	g := &Google{T: t, APIs: map[string]bool{}, Rights: map[string]map[string]string{}, Answers: map[string]any{}, Refuse: map[string]string{}, Bodies: map[string]Obj{}, Files: map[string][]byte{}}
 	program := cloud.Program()
 	program.Products = programs
 	e := moduletest.New(t, file, program, g)
@@ -219,7 +223,9 @@ func (g *Google) answer(r *http.Request) (int, any) {
 		g.T.Errorf("%s: %v", at, err)
 	}
 	var body Obj
-	if len(text) > 0 {
+	if strings.HasPrefix(r.URL.Path, "/upload/") {
+		g.Files[at] = text
+	} else if len(text) > 0 {
 		if err = json.Unmarshal(text, &body); err != nil {
 			g.T.Errorf("%s sends no JSON: %s", at, text)
 		}
