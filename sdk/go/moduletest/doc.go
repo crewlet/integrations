@@ -68,6 +68,16 @@
 //		t.Fatal(err)
 //	}
 //
+// # A text that a person runs
+//
+// [Engine.Draw] has the program write the text for a setting with `run`, by what stands in
+// [Engine.Given] so far, with the key that the engine made:
+//
+//	got, err := engine.Draw("anchor")
+//	if err != nil || !strings.Contains(got.Text, "BEGIN CERTIFICATE") {
+//		t.Fatalf("somebody runs %q, %v", got.Text, err)
+//	}
+//
 // # A call that an administrator allows
 //
 // [Engine.Plan] is what an agent's call of a tool with `asks` would change. The program is
@@ -94,6 +104,16 @@
 //
 // The program is asked anew for each call. So of two that fit when they are planned, the
 // second is refused where the first has left no room for it in the day.
+//
+// # The company's chat
+//
+// [Engine.ChatThread] asks what was said in a thread, as an agent that was woken there. The
+// rest of `jobs.chat` is the definition's alone, and nothing here plays it.
+//
+//	got, err := engine.ChatThread("ada", "C-1", "2.0")
+//	if err != nil || len(got.Messages) != 3 || got.Messages[0].By != "u-7" {
+//		t.Errorf("the thread is %+v, %v", got, err)
+//	}
 //
 // # The company's code
 //

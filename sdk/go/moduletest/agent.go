@@ -51,7 +51,55 @@ func (e *Engine) about(handle string) (module.Agent, error) {
 	}
 	e.def.Agent.makes(a.Given)
 	settings, err := e.def.Agent.told(a.Given)
-	return module.Agent{Handle: handle, Name: called(handle), Settings: settings}, err
+	return module.Agent{Handle: handle, Name: called(handle), Short: short(handle), Settings: settings}, err
+}
+
+// asks has the run's question be about an agent, whose own credentials it may then sign
+// with, or about the company where none is named. It is an error where the engine asks
+// nothing as that agent, who is off or can't sign in.
+func (r *run) asks(agent string, question map[string]any) error {
+	if agent == "" {
+		r.def.Company.makes(r.Given)
+		return nil
+	}
+	who, err := r.turnedOn(agent)
+	if err != nil {
+		return err
+	}
+	if lacks := r.def.lacks(who.Given); lacks != "" {
+		return fmt.Errorf("%s has no %s yet, so nothing is done there as this agent", agent, lacks)
+	}
+	about, err := r.Engine.about(agent)
+	if err != nil {
+		return err
+	}
+	r.about, question["agent"] = []string{agent}, about
+	return nil
+}
+
+// subject is the half of the definition that the question is about, and what was given for it.
+func (r *run) subject() (of *party, given module.Values) {
+	if len(r.about) == 0 {
+		return &r.def.Company, r.Given
+	}
+	return &r.def.Agent, r.Agents[r.about[0]].Given
+}
+
+// lacks is the secret that an agent signs in with, by its name, while the program brought
+// none that does. What proves its webhook does not: the engine may have made that before
+// there was an account, and one that was made without a webhook has none.
+func (d *definition) lacks(given module.Values) string {
+	var lacks string
+	for _, name := range slices.Sorted(maps.Keys(d.Agent.Keeps)) {
+		switch {
+		case !d.Agent.brings(name), "agent."+name == d.Webhook.Proof.Secret.at("agent"):
+		case given.Has(name):
+			return ""
+		case lacks == "":
+			lacks = name
+		}
+	}
+	return lacks
 }
 
 // errNobody is that a program that looks as the agents has none to look as.
@@ -73,8 +121,8 @@ func (e *Engine) looksAs(do string, within time.Duration, asks map[string]any) (
 			e.t.Logf("the program does not look as %s: %v", handle, err)
 			continue
 		}
-		if with := e.def.Agent.credential; with != "" && !who.Given.Has(with) {
-			e.t.Logf("the program does not look as %s, which has no %s yet", handle, with)
+		if lacks := e.def.lacks(who.Given); lacks != "" {
+			e.t.Logf("the program does not look as %s, which has no %s yet", handle, lacks)
 			every = false
 			continue
 		}
@@ -104,6 +152,9 @@ func (e *Engine) member(handle string) (module.Member, error) {
 	wants := e.wants(a)
 	if err := e.def.Agent.Access.takes(wants); err != nil {
 		return module.Member{}, fmt.Errorf("the company can't want this for %s: %w", handle, err)
+	}
+	if err := e.def.Agent.Access.lacks(wants); err != nil {
+		return module.Member{}, fmt.Errorf("the company can't want this for %s: it %w", handle, err)
 	}
 	return module.Member{
 		Agent: about, On: !a.Off, Access: wants, Account: a.Account, Credential: a.Credential, Applied: a.Applied, Tried: a.Tried,
@@ -189,7 +240,8 @@ func (e *Engine) look(about []string) (map[string]module.Account, error) {
 
 // The most that the engine keeps of an agent's account.
 const (
-	maxOf      = 500 // of a scope, and of what can be chosen
+	maxOf      = 500  // of a scope, and of what can be chosen
+	maxOffered = 2000 // grants: AWS writes some 1,060 that an agent may be given
 	maxGrants  = 100
 	maxAlso    = 8
 	maxRetired = 20
@@ -228,18 +280,52 @@ func (e *Engine) takesAccount(a *module.Account, known *module.Known) error {
 			return errors.New("has a credential that is in use no longer, and that has no label")
 		}
 	}
+	for key, level := range a.Ceiling {
+		if _, there := e.def.Agent.Access.Permissions[key]; !there {
+			delete(a.Ceiling, key)
+		} else if !isLevel(level) {
+			return fmt.Errorf("is registered with %q at %q, which is no level", key, level)
+		}
+	}
 	return e.def.Agent.Access.takes(a.Access)
 }
 
 // access is what an agent can be given, and who gives it.
 type access struct {
-	By      string
-	Levels  levels
+	By     string
+	Levels levels
+
+	// Permissions are what an agent is given one by one, in place of levels.
+	Permissions map[string]permission
+
 	Scope   yaml.Node
 	Grants  yaml.Node
 	Rotates bool
 	Changes map[string]yaml.Node
 	Trips   trips
+}
+
+// permission is one of them. Only is write for one that nobody has for reading, and Needs
+// what it does nothing without.
+type permission struct {
+	Only  module.PermissionLevel
+	Needs map[string]module.PermissionLevel
+}
+
+func isLevel(l module.PermissionLevel) bool { return l == module.Read || l == module.Write }
+
+// lacks is the need of a permission that what the company wants does not have. An account
+// may lack one: the vendor gave less.
+func (a *access) lacks(wants module.Access) error {
+	for _, key := range slices.Sorted(maps.Keys(wants.Permissions)) {
+		needs := a.Permissions[key].Needs
+		for _, need := range slices.Sorted(maps.Keys(needs)) {
+			if !wants.Permissions[need].Has(needs[need]) {
+				return fmt.Errorf("has the permission %q, which needs %q at %q", key, need, needs[need])
+			}
+		}
+	}
+	return nil
 }
 
 // levels are the definition's, or those that the program lists.
@@ -271,6 +357,8 @@ func (a *access) takes(is module.Access) error {
 	switch {
 	case is.Level != "" && !a.Levels.has(is.Level):
 		return fmt.Errorf("has the level %q, and the definition has no such level", is.Level)
+	case len(is.Permissions) > 0 && len(a.Permissions) == 0:
+		return errors.New("has permissions, and the definition gives none one by one")
 	case len(is.Scope) > 0 && a.Scope.IsZero():
 		return errors.New("is narrowed to a scope, and the definition has none")
 	case len(is.Grants) > 0 && a.Grants.IsZero():
@@ -279,6 +367,14 @@ func (a *access) takes(is module.Access) error {
 		return fmt.Errorf("has a scope of %d and %d grants, and the engine keeps %d and %d", len(is.Scope), len(is.Grants), maxOf, maxGrants)
 	case !areNames(is.Scope):
 		return errors.New("has something in its scope that is no name")
+	}
+	for _, key := range slices.Sorted(maps.Keys(is.Permissions)) {
+		switch p, there := a.Permissions[key]; {
+		case !there:
+			return fmt.Errorf("has the permission %q, and the definition has no such one", key)
+		case !isLevel(is.Permissions[key]), p.Only != "" && is.Permissions[key] != p.Only:
+			return fmt.Errorf("has the permission %q at %q, and the definition has no such level of it", key, is.Permissions[key])
+		}
 	}
 	for _, g := range is.Grants {
 		if !isName(g.Permission) || len(g.Scope) > maxOf || !areNames(g.Scope) {
@@ -301,7 +397,7 @@ var (
 func (p *party) steps(change string) (int, error) {
 	a, brings := &p.Access, p.credential != ""
 	never := map[string]bool{
-		"level": !a.Levels.listed && len(a.Levels.all) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
+		"level": !a.Levels.listed && len(a.Levels.all)+len(a.Permissions) == 0, "scope": a.Scope.IsZero(), "grants": a.Grants.IsZero(),
 		"mint": !brings, "revoke": !p.revokes(p.credential), "retire": !brings, "rotate": !brings || !a.Rotates,
 	}
 	switch {
@@ -423,7 +519,7 @@ func (a *Agent) applied(change string, wants module.Access) {
 	case "create", "enable":
 		now = wants
 	case "level":
-		now.Level = wants.Level
+		now.Level, now.Permissions = wants.Level, wants.Permissions
 	case "scope":
 		now.Scope = wants.Scope
 	case "grants":

@@ -1,15 +1,15 @@
 package module
 
 // Addresses are those of the company's Crewlet that an agent's app at the vendor is made
-// with. A question has them where the definition has `agent.access.trips`. One that Crewlet
-// can't be reached at is empty.
+// with. One that Crewlet can't be reached at is empty.
 type Addresses struct {
-	// Back is where the vendor sends a person back to: one address for every agent and
-	// every trip of the connection's.
+	// Back is where the vendor sends a person back to, where the definition has
+	// `agent.access.trips`: one address for every agent and every trip of the connection's.
 	Back string `json:"back,omitempty"`
 
 	// Webhook is where the vendor sends the agent's events: an address of the agent's own
-	// where the definition has `webhook.address: agent`, and else the company's.
+	// where the definition's `webhook.address` has `agent`, and else the company's, which
+	// only a definition with trips is told here.
 	Webhook string `json:"webhook,omitempty"`
 }
 

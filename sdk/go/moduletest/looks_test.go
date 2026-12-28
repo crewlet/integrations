@@ -39,6 +39,7 @@ func TestWhatCanBeGiven(t *testing.T) {
 		"it closes something, and does not say why":                                                           levels(module.LevelOffer{Value: "read", Closed: &module.Closed{Fix: "Do it."}}),
 		"it lists 501 entries of the scope, and the most is 500: list the likeliest, and say that it is open": entries(make([]module.ScopeEntry, 501)...),
 		`it offers the entry "a\nb", which is no name`:                                                        entries(module.ScopeEntry{Value: "a\nb"}),
+		"it offers 2001 grants, and the most is 2000":                                                         grants(make([]module.GrantOffer, 2001)...),
 		`it offers the grant "dns" twice`:                                                                     grants(module.GrantOffer{Value: "dns"}, module.GrantOffer{Value: "dns"}),
 		`it says that the level "root" has "dns" already, and there is no such level`:                         grants(module.GrantOffer{Value: "dns", InLevel: "root"}),
 		`it offers "dns" for -1 hours`:                                                                        grants(module.GrantOffer{Value: "dns", AtMostHours: -1}),
@@ -450,7 +451,7 @@ func TestAWebhookIsKept(t *testing.T) {
 			fmt.Fprintf(w, `{"id":"w-1","secret":%q}`, got)
 		}))
 		sends = body
-		answer, err := engine.Webhook(module.WantKept, "https://example.com/w", false)
+		answer, err := engine.Webhook("", module.WantKept, "https://example.com/w", false)
 		if err != nil || len(answer.Found) != 1 || engine.Given["hook"] != "w-1" || read != `{"id":"w-1","secret":"[withheld]"}` {
 			t.Errorf("%s: %+v, %v, the program reads %s, and kept is %v", name, answer, err, read, engine.Given["hook"])
 		}
@@ -458,14 +459,14 @@ func TestAWebhookIsKept(t *testing.T) {
 			t.Errorf("%s: the vendor has the secret %q, and the engine %q", name, got, made)
 		}
 		engine.Given["hook_secret"] = `a "secret" & more=\`
-		if _, err := engine.Webhook(module.WantKept, "https://example.com/w", false); name != "in JSON in JSON" && (err != nil || got != `a "secret" & more=\`) {
+		if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); name != "in JSON in JSON" && (err != nil || got != `a "secret" & more=\`) {
 			t.Errorf("%s: a secret of another shape reaches the vendor as %q, %v", name, got, err)
 		}
 		for _, want := range []struct {
 			want module.Want
 			test bool
 		}{{module.WantKept, true}, {module.WantGone, false}} {
-			if _, err := engine.Webhook(want.want, "https://example.com/w", want.test); err != nil {
+			if _, err := engine.Webhook("", want.want, "https://example.com/w", want.test); err != nil {
 				t.Errorf("%s: %+v: %v", name, want, err)
 			}
 		}
@@ -483,7 +484,7 @@ func TestAFingerprintChangesWithTheSecret(t *testing.T) {
 	}
 	of := func(engine *moduletest.Engine, want module.Want, test bool) string {
 		t.Helper()
-		if _, err := engine.Webhook(want, "https://example.com/w", test); err != nil {
+		if _, err := engine.Webhook("", want, "https://example.com/w", test); err != nil {
 			t.Fatal(err)
 		}
 		return told
@@ -514,7 +515,7 @@ func TestTheSecretTheEngineMakes(t *testing.T) {
 		engine.Given["key"] = "company-key"
 		var made []any
 		for range 2 {
-			if _, err := engine.Webhook(module.WantKept, "https://example.com/w", false); err != nil {
+			if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); err != nil {
 				t.Fatal(err)
 			}
 			made = append(made, engine.Given["hook_secret"])
@@ -545,7 +546,7 @@ func TestNoOtherSecretIsWritten(t *testing.T) {
 			return module.WebhookAnswer{}, err
 		}
 		engine := racks(t, p, http.HandlerFunc(nobody))
-		if _, err := engine.Webhook(c.want, "https://example.com/w", c.test); err == nil || !strings.HasSuffix(err.Error(), c.says) {
+		if _, err := engine.Webhook("", c.want, "https://example.com/w", c.test); err == nil || !strings.HasSuffix(err.Error(), c.says) {
 			t.Errorf("%s: %v, want %s", name, err, c.says)
 		}
 	}
@@ -554,7 +555,7 @@ func TestNoOtherSecretIsWritten(t *testing.T) {
 		_, err := run.HTTP("company").Get(at + "?secret=" + module.Secret("company.hook_secret"))
 		return module.WebhookAnswer{}, err
 	}
-	if _, err := racks(t, p, http.HandlerFunc(nobody)).Webhook(module.WantKept, "https://example.com/w", false); err == nil ||
+	if _, err := racks(t, p, http.HandlerFunc(nobody)).Webhook("", module.WantKept, "https://example.com/w", false); err == nil ||
 		!strings.HasSuffix(err.Error(), "a Secret stands in the body of a request alone, and this one has it in its address or in a header") {
 		t.Errorf("one in an address: %v", err)
 	}
@@ -581,25 +582,29 @@ func TestAnAnswerAboutTheWebhook(t *testing.T) {
 		"in another way":          {"paused", "https://example.com/w", false, "a webhook is wanted kept or gone"},
 		"gone, and at no address": {module.WantGone, "", false, ""},
 	} {
-		if _, err := engine.Webhook(c.want, c.address, c.test); (err == nil) != (c.says == "") || err != nil && err.Error() != c.says {
+		if _, err := engine.Webhook("", c.want, c.address, c.test); (err == nil) != (c.says == "") || err != nil && err.Error() != c.says {
 			t.Errorf("%s: %v, want %s", name, err, c.says)
 		}
 	}
-	if _, err := plays(t, does(nil), nobody).Webhook(module.WantKept, "https://example.com/w", false); err == nil ||
+	if _, err := plays(t, does(nil), nobody).Webhook("", module.WantKept, "https://example.com/w", false); err == nil ||
 		err.Error() != "webhook.register is not by: program, so the engine does not ask for it" {
 		t.Errorf("a definition that registers its own: %v", err)
 	}
 
 	answer = module.WebhookAnswer{Found: []module.Found{{Kind: module.GrantShort, Title: "A title", Said: "A sentence."}}}
-	if _, err := engine.Webhook(module.WantKept, "https://example.com/w", false); err == nil || err.Error() != `"grant_short" is no kind of thing that this answer finds` {
+	if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); err == nil || err.Error() != `"grant_short" is no kind of thing that this answer finds` {
 		t.Errorf("a thing found that is another's: %v", err)
+	}
+	answer = module.WebhookAnswer{Found: []module.Found{{Kind: module.IngressBlocked, Title: "A title", Said: "A sentence.", About: "key"}}}
+	if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); err != nil {
+		t.Errorf("a thing found about a setting of the company's: %v", err)
 	}
 	answer = module.WebhookAnswer{Keep: map[string]string{"hook": "w-1"}}
 	refused = &module.Refused{Said: "The plan has no webhooks."}
-	if _, err := engine.Webhook(module.WantKept, "https://example.com/w", true); err == nil || engine.Given["hook"] != nil {
+	if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", true); err == nil || engine.Given["hook"] != nil {
 		t.Errorf("a look keeps %v, %v", engine.Given["hook"], err)
 	}
-	got, err := engine.Webhook(module.WantKept, "https://example.com/w", false)
+	got, err := engine.Webhook("", module.WantKept, "https://example.com/w", false)
 	if err == nil || err.Error() != "The plan has no webhooks." || got.Keep["hook"] != "w-1" || engine.Given["hook"] != "w-1" {
 		t.Errorf("a refusal is %+v, %v, and kept is %v", got, err, engine.Given["hook"])
 	}
@@ -653,6 +658,10 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 			"the program has Code.Commit, and jobs.code_host does not say files: true",
 			"the program has Code.Files, and jobs.code_host does not say files: true",
 			"the program has Code.File, and jobs.code_host does not say files: true",
+		}},
+		"none about a thread": {lounge, module.Program{}, []string{"jobs.chat.thread is by: program, and the program has no ChatThread"}},
+		"one that is not asked": {definedFrom(t, lounge, "    thread: {by: program}\n", ""), recalls(module.ChatThreadAnswer{}), []string{
+			"the program has ChatThread, and jobs.chat.thread is not by: program",
 		}},
 	} {
 		failed := make(chan string, 1)

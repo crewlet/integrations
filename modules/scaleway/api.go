@@ -35,10 +35,15 @@ const (
 type api struct {
 	http *http.Client
 	org  string
+
+	// stored signs a request to Object Storage for one project, the only one it then answers for.
+	stored func(project string) *http.Client
 }
 
 func apiOf(run *module.Run, q module.Question) api {
-	return api{http: run.HTTP("company"), org: q.Company.Text("organization_id")}
+	return api{http: run.HTTP("company"), org: q.Company.Text("organization_id"), stored: func(project string) *http.Client {
+		return run.HTTPFor("buckets", map[string]string{"project": project})
+	}}
 }
 
 // fault is an answer of Scaleway's that is not the one asked for.

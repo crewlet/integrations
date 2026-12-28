@@ -33,6 +33,7 @@ type request struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	As      string            `json:"as"`
+	Where   map[string]string `json:"where"`
 	Agent   string            `json:"agent"`
 	Headers map[string]string `json:"headers"`
 	Body    []piece           `json:"body"`
@@ -134,7 +135,7 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 		all := headers.Values(name)
 		return strings.Join(all, ", "), len(all) > 0
 	}
-	answer := message{body: decoded(body), header: header}
+	answer := message{body: answered(body), header: header}
 	out.Status, out.Outcome = status, r.def.Answers.outcome(status, answer)
 	if out.Outcome == module.OutcomeYes && len(q.Keeps) > 0 {
 		out.Unkept = t.keep(q, answer)
@@ -193,6 +194,7 @@ type outgoing struct {
 	url    *url.URL
 	header http.Header
 	body   []byte
+	where  map[string]string // what it is signed for, by name
 
 	writes  bool     // whether it may change something there
 	bound   bool     // whether what signs it is good for its one address
@@ -233,6 +235,8 @@ func (t *turn) place(name string) (any, error) {
 		return t.agent, nil
 	case "agent.name":
 		return called(t.agent), nil
+	case "agent.short":
+		return short(t.agent), nil
 	}
 	of, inHalf := t.def.half(name)
 	if of == nil {
@@ -286,6 +290,9 @@ func (t *turn) allows(q request) (*outgoing, error) {
 	case bodiless && len(q.Body) > 0:
 		return nil, refuse("a %s has no body", q.Method)
 	}
+	if t.from != nil {
+		return nil, refuse("%q is answered without a request: it is asked while somebody types", t.do)
+	}
 	o := &outgoing{method: q.Method, header: http.Header{}}
 	if err := o.heads(q.Headers); err != nil {
 		return nil, err
@@ -301,10 +308,18 @@ func (t *turn) allows(q request) (*outgoing, error) {
 			strings.Join(slices.Sorted(maps.Keys(t.def.Auth)), ", "), module.Nobody, q.As)
 	case a != nil && a.ofAgent() && t.agent == "":
 		return nil, refuse("%q signs with an agent's own, and the request names no agent", q.As)
+	case a == nil && len(q.Where) > 0:
+		return nil, refuse("a request that goes out as %q is signed for nothing, and this one has words under where", q.As)
 	case a != nil && bodiless && len(a.Form)+len(a.JSON) > 0:
 		return nil, refuse("%q adds to a body, and a %s has none", q.As, q.Method)
 	case a != nil && len(a.Form)+len(a.JSON) > 0 && slices.ContainsFunc(q.Body, func(p piece) bool { return p.file != "" }):
 		return nil, refuse("%q adds to a body, and to none with a file in it", q.As)
+	}
+	if a != nil {
+		if err := a.takes(q.Where, q.As); err != nil {
+			return nil, err
+		}
+		o.where = q.Where
 	}
 
 	t.mu.Lock()

@@ -27,7 +27,7 @@ func companysKey(t *testing.T) {
 		refused string   // what it says and what to do, empty where it works
 		found   []string // how each finding begins
 	}{
-		"one that has all it needs": {is: func(*scaleway) {}, found: []string{more + "The key can show servers, Kubernetes clusters, Load Balancers, databases, Redis clusters, DNS zones, Serverless Containers and Serverless Functions as well."}},
+		"one that has all it needs": {is: func(*scaleway) {}, found: []string{more + "The key can show servers, Kubernetes clusters, Load Balancers, databases, Redis clusters, Object Storage buckets, DNS zones, Serverless Containers and Serverless Functions as well."}},
 		"one for the atlas too":     {is: func(s *scaleway) { s.holds(rule{Sets: needed, Organization: org}, all) }},
 		"one with all but one": {is: func(s *scaleway) {
 			s.holds(rule{Sets: needed, Organization: org}, rule{Sets: all.Sets[1:], Organization: org})

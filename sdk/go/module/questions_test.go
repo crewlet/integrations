@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	ada = `{"handle":"ada","name":"Ada","settings":{"team":"shop"},"on":true,"level":"write","scope":["p1"],` +
+	ada = `{"handle":"ada","name":"Ada","short":"ada-fdee43","settings":{"team":"shop"},"on":true,"level":"write","scope":["p1"],` +
 		`"grants":[{"permission":"dns","scope":["p1"]},{"permission":"logs"}],"account":{"id":"u-1","name":"crewlet-ada","also":["a-1"]},` +
 		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z"}`
-	bob = `{"handle":"bob","name":"Bob","settings":{},"on":false}`
+	bob = `{"handle":"bob","name":"Bob","short":"bob-81b637","settings":{},"on":false}`
 
 	addresses = `"back":"https://crewlet.example.com/trips/tracker-eu","webhook":"https://crewlet.example.com/webhooks/tracker-eu/ada"`
 )
@@ -392,8 +392,12 @@ func TestASecretInABody(t *testing.T) {
 func TestTheWebhook(t *testing.T) {
 	var got []string
 	p := module.Program{Webhook: func(_ context.Context, _ *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
-		got = append(got, fmt.Sprint(q.Want, " ", q.Address, " ", q.Test))
-		if q.Want == module.WantGone {
+		who := "the company's"
+		if q.Agent != nil {
+			who = q.Agent.Name + "'s, of " + q.Agent.Settings.Text("team")
+		}
+		got = append(got, fmt.Sprintf("%s %s at %q, a test: %t", who, q.Want, q.Address, q.Test))
+		if q.Want == module.WantGone || q.Agent != nil {
 			return module.WebhookAnswer{}, nil
 		}
 		return module.WebhookAnswer{Keep: map[string]string{"hook": "w-1"}, Found: []module.Found{{Kind: module.IngressPending, Title: "Not proved", Said: "Nothing came yet."}}}, nil
@@ -401,16 +405,97 @@ func TestTheWebhook(t *testing.T) {
 	asks(t, p, `{"do":"webhook",`+base+`,"want":"kept","address":"https://example.com/w","test":true}`).ends(
 		`{"answer":{"keep":{"hook":"w-1"},"found":[{"kind":"ingress_pending","title":"Not proved","said":"Nothing came yet."}]}}`)
 	asks(t, p, `{"do":"webhook","want":"gone","address":"","test":false}`).ends(`{"answer":{}}`)
-	if want := []string{"kept https://example.com/w true", "gone  false"}; !slices.Equal(got, want) {
+	asks(t, p, `{"do":"webhook","want":"kept","address":"https://example.com/w/ada","test":false,`+
+		`"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}}`).ends(`{"answer":{}}`)
+	if want := []string{`the company's kept at "https://example.com/w", a test: true`, `the company's gone at "", a test: false`,
+		`Ada's, of shop kept at "https://example.com/w/ada", a test: false`}; !slices.Equal(got, want) {
 		t.Errorf("the handler is asked for %q, want %q", got, want)
 	}
+}
+
+// WHAT THE VENDOR TRIED IS SAID TRY BY TRY, one that came to no answer as well. A log with
+// nothing in it is said to have none, since an answer without a list is no answer.
+func TestWhatWasMissed(t *testing.T) {
+	const (
+		theCompanys = `"address":"https://crewlet.example.com/webhooks/tracker-eu"`
+		adas        = `"address":"https://crewlet.example.com/webhooks/tracker-eu/ada","agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}`
+	)
+	var (
+		got   []string
+		tries []module.Try
+		sent  module.ResendAnswer
+		err   error
+	)
+	about := func(q module.DeliveriesQuestion) string {
+		who := "the company"
+		if q.Agent != nil {
+			who = q.Agent.Name + " of " + q.Agent.Settings.Text("team")
+		}
+		return who + " at " + q.Address
+	}
+	p := module.Program{
+		Missed: func(_ context.Context, _ *module.Run, q module.MissedQuestion) ([]module.Try, error) {
+			got = append(got, about(q.DeliveriesQuestion)+" since "+q.Since.Format(time.DateOnly))
+			return tries, err
+		},
+		Resend: func(_ context.Context, _ *module.Run, q module.ResendQuestion) (module.ResendAnswer, error) {
+			got = append(got, about(q.DeliveriesQuestion)+" by "+q.ID+" of "+q.Hook)
+			return sent, err
+		},
+	}
+	missed, resend := `{"do":"missed",`+base+`,"since":"2026-12-24T06:00:00Z",`, `{"do":"resend",`+base+`,"id":"t-2",`
+	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[]}}`)
+	at := time.Date(2026, 12, 25, 3, 4, 5, 0, time.UTC)
+	tries = []module.Try{{Delivery: "e-1", ID: "t-1", At: at}, {Delivery: "e-1", ID: "t-2", Hook: "h-1", At: at, Status: 503, Again: true}}
+	asks(t, p, missed+adas+`}`).ends(`{"answer":{"tries":[{"delivery":"e-1","id":"t-1","at":"2026-12-25T03:04:05Z","status":0},` +
+		`{"delivery":"e-1","id":"t-2","hook":"h-1","at":"2026-12-25T03:04:05Z","status":503,"again":true}]}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{}}`)
+	sent.Status, sent.Keep = new(0), map[string]string{"switched_on": "2026-12-25T03:04:05Z"}
+	asks(t, p, resend+adas+`,"hook":"h-1"}`).ends(`{"answer":{"status":0,"keep":{"switched_on":"2026-12-25T03:04:05Z"}}}`)
+	if want := []string{
+		"the company at https://crewlet.example.com/webhooks/tracker-eu since 2026-12-24",
+		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada since 2026-12-24",
+		"the company at https://crewlet.example.com/webhooks/tracker-eu by t-2 of ",
+		"Ada of shop at https://crewlet.example.com/webhooks/tracker-eu/ada by t-2 of h-1",
+	}; !slices.Equal(got, want) {
+		t.Errorf("the handlers are asked about\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	err = &module.Refused{Said: "The key may not read this."}
+	sent.Status, tries = nil, nil
+	asks(t, p, missed+theCompanys+`}`).ends(`{"answer":{"tries":[],"refused":{"said":"The key may not read this."}}}`)
+	asks(t, p, resend+theCompanys+`}`).ends(`{"answer":{"keep":{"switched_on":"2026-12-25T03:04:05Z"},"refused":{"said":"The key may not read this."}}}`)
+	asks(t, module.Program{}, missed+theCompanys+`}`).ends(`{"failed":"the program has no answer to \"missed\""}`)
+}
+
+// A THREAD OF THE COMPANY'S CHAT: the question reaches the handler whole, and what the
+// handler says is written as the engine reads it, with nothing beside a refusal.
+func TestTheQuestionAboutAThread(t *testing.T) {
+	const question = `{"do":"chat_thread",` + base + `,"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}},"channel":"C-1","thread":"2.0","most":100}`
+	p := module.Program{ChatThread: func(_ context.Context, _ *module.Run, q module.ChatThreadQuestion) (module.ChatThreadAnswer, error) {
+		if q.Agent.Handle != "ada" || q.Agent.Settings.Text("team") != "shop" || q.Connection != "tracker-eu" || !q.Company.Has("region") ||
+			q.Channel != "C-1" || q.Thread != "2.0" || q.Most != 100 {
+			t.Errorf("the handler has %+v", q)
+		}
+		return module.ChatThreadAnswer{Older: 7, Short: true, Messages: []module.ChatMessage{
+			{ID: "2.0", By: "u-7", Text: "The build is red.", Files: []string{"log.txt"}}, {ID: "2.4", Name: "Deploy bot"},
+		}}, nil
+	}}
+	asks(t, p, question).ends(`{"answer":{"messages":[{"id":"2.0","by":"u-7","text":"The build is red.","files":["log.txt"]},` +
+		`{"id":"2.4","name":"Deploy bot"}],"older":7,"short":true}}`)
+
+	refuses := module.Program{ChatThread: func(context.Context, *module.Run, module.ChatThreadQuestion) (module.ChatThreadAnswer, error) {
+		return module.ChatThreadAnswer{Older: 7}, &module.Refused{Said: "Ada is not in this channel."}
+	}}
+	asks(t, refuses, question).ends(`{"answer":{"refused":{"said":"Ada is not in this channel."}}}`)
+	asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"chat_thread\""}`)
 }
 
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {
 	const (
-		about = base + `,"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}`
+		about = base + `,"agent":{"handle":"ada","name":"Ada","short":"ada-fdee43","settings":{"team":"shop"}}`
 		web   = about + `,"repository":"acme/web"`
 	)
 	asked := func(q module.CodeQuestion, what, want string) {

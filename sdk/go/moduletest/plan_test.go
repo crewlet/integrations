@@ -91,8 +91,8 @@ func TestACallSaysWhatItsAgentMay(t *testing.T) {
 	if err := errors.Join(looked, planned, first); err != nil {
 		t.Fatal(err)
 	}
-	ada := module.Caller{Agent: module.Agent{Handle: "ada", Name: "Ada", Settings: module.Values{"token": true}}, Access: given}
-	bo := module.Caller{Agent: module.Agent{Handle: "bo", Name: "Bo", Settings: module.Values{"token": true}}, Access: module.Access{Level: "read"}}
+	ada := module.Caller{Agent: module.Agent{Handle: "ada", Name: "Ada", Short: "ada-fdee43", Settings: module.Values{"token": true}}, Access: given}
+	bo := module.Caller{Agent: module.Agent{Handle: "bo", Name: "Bo", Short: "bo-3d099d", Settings: module.Values{"token": true}}, Access: module.Access{Level: "read"}}
 	if want := []module.Caller{ada, ada, ada, bo}; !reflect.DeepEqual(heard, want) {
 		t.Errorf("the program hears of\n%+v\nwant\n%+v", heard, want)
 	}

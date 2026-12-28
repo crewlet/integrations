@@ -6,26 +6,35 @@ import (
 	"encoding/hex"
 	"errors"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 )
 
-// Webhook has the program see to the webhook that brings the vendor's events: with
-// [module.WantKept] that they come to address, as the engine asks for again and again, and
-// with [module.WantGone] that none comes there any more. With test the program only
-// looks. What it keeps is then in [Engine.Given], beside the secret that the engine made
-// for the vendor's proof. With another secret there, the question has another fingerprint.
+// Webhook has the program see to the webhook that brings the vendor's events to the agent's
+// own address, or with no agent named to the company's. address is the whole of it. With
+// [module.WantKept] they are to come there, as the engine asks for again and again, and with
+// [module.WantGone] none is to come to the company's any more. With test the program only
+// looks.
 //
-// With a refusal comes what the answer says beside it.
-func (e *Engine) Webhook(want module.Want, address string, test bool) (module.WebhookAnswer, error) {
+// What it keeps is then in [Engine.Given], or for an agent's own address in [Agent.Given],
+// beside the secret that the engine made for the vendor's proof. With another secret there,
+// the question has another fingerprint. With a refusal comes what the answer says beside it.
+func (e *Engine) Webhook(agent string, want module.Want, address string, test bool) (module.WebhookAnswer, error) {
 	e.t.Helper()
-	kept := want == module.WantKept
+	hook, whose, kept := &e.def.Webhook, addressOf(agent), want == module.WantKept
 	switch {
-	case e.def.Webhook.Register.By != byProgram:
+	case hook.Register.By != byProgram:
 		return module.WebhookAnswer{}, errors.New("webhook.register is not by: program, so the engine does not ask for it")
+	case !hook.has(whose):
+		return module.WebhookAnswer{}, noneAt(whose)
+	case slices.Contains(hook.Steps, whose):
+		return module.WebhookAnswer{}, errors.New("webhook.steps has a person give the vendor this address, so the engine does not ask for it")
 	case !kept && want != module.WantGone:
 		return module.WebhookAnswer{}, errors.New("a webhook is wanted kept or gone")
+	case !kept && agent != "":
+		return module.WebhookAnswer{}, errors.New("the engine has no agent's webhook go: that goes with the account")
 	case !kept && test:
 		return module.WebhookAnswer{}, errors.New("the engine does not try out how a webhook goes")
 	case kept && address == "":
@@ -33,10 +42,13 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 	}
 	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, within: time.Minute, memory: &e.memory}
 	question := map[string]any{"want": want, "address": address, "test": test}
-	place := e.def.Webhook.Proof.Secret.alone()
-	if of, name := e.def.half(place); kept && of != nil && of.Keeps[name].Make != "" {
-		e.def.Company.makes(e.Given)
-		if secret := e.Given.Text(name); secret != "" {
+	if err := r.asks(agent, question); err != nil {
+		return module.WebhookAnswer{}, err
+	}
+	of, given := r.subject()
+	place := hook.Proof.Secret.at(whose)
+	if _, name := e.def.half(place); kept && of.Keeps[name].Make != "" {
+		if secret := given.Text(name); secret != "" {
 			question["fingerprint"] = fingerprint(secret)
 		}
 		if r.keeping {
@@ -50,11 +62,14 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 	if err := r.ask(question, &answer); err != nil {
 		return module.WebhookAnswer{}, err
 	}
-	if err := errors.Join(e.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
+	if err := errors.Join(of.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
 		return module.WebhookAnswer{}, err
 	}
+	if agent != "" && slices.ContainsFunc(answer.Found, func(f module.Found) bool { return f.About != "" }) {
+		return module.WebhookAnswer{}, untaken("it finds something about a setting of the company's, and was asked about an agent's address: leave about out")
+	}
 	if r.keeping {
-		maps.Copy(e.Given, asValues(answer.Keep))
+		maps.Copy(given, asValues(answer.Keep))
 	}
 	if answer.Refused != nil {
 		return answer.WebhookAnswer, e.refused(answer.Refused)
@@ -63,7 +78,7 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 }
 
 // fingerprint is what the engine tells of the secret that it made for the vendor's proof,
-// so that a test which puts another one into [Engine.Given] sees the vendor told again.
+// so that a test which puts another one where it is given sees the vendor told again.
 func fingerprint(secret string) string {
 	sum := hmac.New(sha256.New, []byte(secret))
 	sum.Write([]byte("crewlet webhook fingerprint"))

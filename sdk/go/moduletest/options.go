@@ -45,8 +45,11 @@ func (e *Engine) Options() (module.OptionsAnswer, error) {
 // person reads.
 func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 	a := &e.def.Agent.Access
-	if most := max(len(o.Levels), len(o.Grants), len(o.GrantScope), len(o.Spend)); most > maxOf {
+	if most := max(len(o.Levels), len(o.Permissions), len(o.GrantScope), len(o.Spend)); most > maxOf {
 		return fmt.Errorf("it offers %d of one thing, and the most is %d", most, maxOf)
+	}
+	if len(o.Grants) > maxOffered {
+		return fmt.Errorf("it offers %d grants, and the most is %d", len(o.Grants), maxOffered)
 	}
 	levels := map[string]bool{}
 	for i := range o.Levels {
@@ -59,6 +62,21 @@ func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 		}
 		l.Label, l.Note = e.shown(l.Label, maxFact), e.shown(l.Note, maxSaid)
 		if err := e.takesClosed(l.Closed); err != nil {
+			return err
+		}
+	}
+	permissions := map[string]bool{}
+	for _, p := range o.Permissions {
+		if err := offers(permissions, "permission", p.Value); err != nil {
+			return err
+		}
+		if _, there := a.Permissions[p.Value]; !there {
+			return fmt.Errorf("it has the permission %q, and the definition has no such one", p.Value)
+		}
+		if p.Closed == nil {
+			return fmt.Errorf("it lists the permission %q, and does not say why it can't be given", p.Value)
+		}
+		if err := e.takesClosed(p.Closed); err != nil {
 			return err
 		}
 	}

@@ -52,7 +52,7 @@ func TestAPlanAndItsRequests(t *testing.T) {
 			}, {About: "The icon"}},
 			Notes: []string{"The key may not read the target."}, Judged: map[string]any{"build": "42"}, Each: true,
 			Writes: []module.PlanWrite{
-				{To: "release it", As: "key", Request: release, Answer: map[string]string{"id": "data.id"}},
+				{To: "release it", As: "key", Where: map[string]string{"team": "7"}, Request: release, Answer: map[string]string{"id": "data.id"}},
 				{To: "change the icon", As: module.Nobody, Request: icon},
 			},
 		}, nil
@@ -63,7 +63,7 @@ func TestAPlanAndItsRequests(t *testing.T) {
 			`"changes":[{"about":"Version 2.1","to":"release it","fields":[{"name":"state","label":"State","before":"Pending release","after":"On sale"},` +
 			`{"name":"note"}],"text":"Faster search","at_most":4000,"answers":{"excerpt":"It is slow","rating":2,"author":"Bo"}},{"about":"The icon"}],` +
 			`"notes":["The key may not read the target."],"judged":{"build":"42"},"each":true,` +
-			`"writes":[{"to":"release it","method":"POST","url":"` + apps + `?notify=true","as":"key",` +
+			`"writes":[{"to":"release it","method":"POST","url":"` + apps + `?notify=true","as":"key","where":{"team":"7"},` +
 			`"headers":{"Content-Type":"application/json"},"body":["{\"to\":\"<all> & more\"}"],"answer":{"id":"data.id"}},` +
 			`{"to":"change the icon","method":"PUT","url":"` + apps + `/icon","as":"nobody","body":[{"bytes":"Yf9i"}]}]}}`)
 }

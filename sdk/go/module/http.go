@@ -38,6 +38,18 @@ func (r *Run) HTTP(as string) *http.Client {
 	}
 }
 
+// HTTPFor is [Run.HTTP] for an auth that has `where` in the definition: where is what these
+// requests are signed for, by the names there, such as {"project": "abc-0001"}. The vendor
+// reads it in what signs a request and in no other part.
+//
+// IT NEEDS EVERY WORD, AND EACH AS THE DEFINITION ALLOWS IT. The engine sends no request with
+// one missing, one too many, or one that is something else.
+func (r *Run) HTTPFor(as string, where map[string]string) *http.Client {
+	c := r.HTTP(as)
+	c.Transport = &transport{run: r, as: as, where: maps.Clone(where)}
+	return c
+}
+
 // Outcome is what the definition makes of a vendor's answer.
 type Outcome string
 
@@ -131,6 +143,7 @@ type request struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	As      string            `json:"as"`
+	Where   map[string]string `json:"where,omitempty"`
 	Agent   string            `json:"agent,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
 	Body    []any             `json:"body,omitempty"`
@@ -139,8 +152,9 @@ type request struct {
 
 // transport sends requests through the engine.
 type transport struct {
-	run *Run
-	as  string
+	run   *Run
+	as    string
+	where map[string]string
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -187,7 +201,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // send has the engine send req, and is its answer.
 func (t *transport) send(req *http.Request, kept *Kept) (*result, error) {
-	r, err := requestOf(req, t.as)
+	r, err := requestOf(req, t.as, t.where)
 	if err != nil {
 		return nil, err
 	}
@@ -195,9 +209,9 @@ func (t *transport) send(req *http.Request, kept *Kept) (*result, error) {
 	return t.run.talk.ask(req.Context(), t.run.over, "send", r, true)
 }
 
-// requestOf is req as the engine reads it, signed as this one of the definition's auths. It
-// reads the body to its end.
-func requestOf(req *http.Request, as string) (request, error) {
+// requestOf is req as the engine reads it, signed as this one of the definition's auths, for
+// where. It reads the body to its end.
+func requestOf(req *http.Request, as string, where map[string]string) (request, error) {
 	var body []byte
 	if req.Body != nil {
 		defer req.Body.Close()
@@ -216,7 +230,7 @@ func requestOf(req *http.Request, as string) (request, error) {
 	if of, _, err := mime.ParseMediaType(req.Header.Get("Content-Type")); err == nil && of == "application/x-www-form-urlencoded" {
 		in = "form"
 	}
-	r := request{Method: cmp.Or(req.Method, http.MethodGet), URL: to.String(), As: as, Headers: headers(req.Header), Body: pieces(body, in)}
+	r := request{Method: cmp.Or(req.Method, http.MethodGet), URL: to.String(), As: as, Where: where, Headers: headers(req.Header), Body: pieces(body, in)}
 	for _, said := range slices.Insert(slices.Collect(maps.Values(r.Headers)), 0, r.URL) {
 		if found := marks().FindStringSubmatch(said); found != nil {
 			return request{}, fmt.Errorf("a %s stands in the body of a request alone, and this one has it in its address or in a header", found[1])

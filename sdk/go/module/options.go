@@ -9,11 +9,15 @@ type OptionsQuestion struct {
 }
 
 // OptionsAnswer is what an agent can be given now. The engine asks for it before it gives
-// any, and whenever a person opens the form. It has 500 of each at the most.
+// any, and whenever a person opens the form. It has 2,000 grants at the most, and 500 of
+// anything else.
 type OptionsAnswer struct {
 	// Levels are the ones that can't be given now, where the definition has the levels.
 	// Where it says `levels: program` they are all there are, least first.
 	Levels []LevelOffer `json:"levels,omitempty"`
+
+	// Permissions are the ones that can't be given now.
+	Permissions []PermissionOffer `json:"permissions,omitempty"`
 
 	// Scope is what an agent can be narrowed to.
 	Scope *ScopeOffer `json:"scope,omitempty"`
@@ -44,6 +48,12 @@ type LevelOffer struct {
 	Administers bool   `json:"administers,omitempty"`
 
 	Closed *Closed `json:"closed,omitempty"`
+}
+
+// PermissionOffer is one permission of the definition's that can't be given now.
+type PermissionOffer struct {
+	Value  string  `json:"value"`
+	Closed *Closed `json:"closed"`
 }
 
 // Closed is why something can't be given yet, and Fix what opens it. URL is where.

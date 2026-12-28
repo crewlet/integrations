@@ -211,6 +211,10 @@ type PlanWrite struct {
 	// that signs with an agent's own signs as the agent who calls.
 	As string
 
+	// Where is what it is signed for, where that auth has `where` in the definition, as in
+	// [Run.HTTPFor]. An administrator reads it beside the request.
+	Where map[string]string
+
 	// Request is made as one for [Run.HTTP] is, with a body of JSON or of anything else,
 	// and THE PROGRAM DOES NOT SEND IT. It keeps nothing ([Keep]) and holds no [Secret]. Its
 	// body, and no other, may have a file that the agent gave ([FileBytes]).
@@ -267,7 +271,7 @@ func (w PlanWrite) request() (request, error) {
 			return request{}, err
 		}
 	}
-	r, err := requestOf(&req, w.As)
+	r, err := requestOf(&req, w.As, w.Where)
 	if err != nil {
 		return request{}, err
 	}

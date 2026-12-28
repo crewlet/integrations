@@ -45,10 +45,9 @@ type Engine struct {
 	// makes no call of [module.ClassSpend] in one that is not here.
 	Spend map[string]Limits
 
-	// Addresses are the company's Crewlet's own, which a question about an agent's account
-	// has where the definition has trips. [New] makes them up. One that is empty is one that
-	// Crewlet can't be reached at. Where `webhook.address` is agent, each agent's stands
-	// under Webhook, by its handle.
+	// Addresses are the company's Crewlet's own, as [module.Addresses] has them. [New] makes
+	// them up. One that is empty is one that Crewlet can't be reached at. Where
+	// `webhook.address` has agent, each agent's stands under Webhook, by its handle.
 	Addresses module.Addresses
 
 	t       testing.TB
@@ -102,12 +101,17 @@ func (d *definition) fits(p module.Program) error {
 		}
 	}
 	one(d.Company.Check.By == byProgram, p.Company != nil, "company.check", "Company")
+	one(slices.ContainsFunc(slices.Collect(maps.Values(d.Company.Settings)), func(s setting) bool { return s.Run != nil }),
+		p.Draw != nil, "a run in company.settings", "Draw")
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
+	one(d.Webhook.Missed.By == byProgram, p.Missed != nil, "webhook.missed", "Missed")
+	one(d.Webhook.Missed.By == byProgram, p.Resend != nil, "webhook.missed", "Resend")
 	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
 	one(d.offers(), p.Options != nil, "what agent.access or spend has to choose from", "Options")
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
 	one(len(d.Agent.Access.Trips) > 0, p.Trip != nil, "agent.access.trips", "Trip")
 	one(len(d.Agent.Access.Trips) > 0, p.TripBack != nil, "agent.access.trips", "TripBack")
+	one(d.Jobs.Chat.threads(), p.ChatThread != nil, "jobs.chat.thread", "ChatThread")
 	var reads, holds []string
 	for name, c := range p.Checks {
 		if c.Read != nil {
@@ -320,6 +324,7 @@ type run struct {
 	keeping bool            // whether what a request brings is kept
 	told    string          // the place of the one secret that a body may have, if any
 	files   map[string]File // those that a body may have, by the argument of the call; nil where it may have none
+	from    []string        // what alone is told of the company, and then no request may go out
 	within  time.Duration
 	memory  *memory
 	brought []string // the secrets that requests have brought
@@ -332,13 +337,20 @@ type run struct {
 // ask has the program answer the question, and reads what it says into answer.
 func (r *run) ask(question map[string]any, answer any) error {
 	r.t.Helper()
-	if err := errors.Join(r.def.Company.wrong(r.Given), r.def.Company.unanswered(r.Given)); err != nil {
+	var unanswered error
+	if r.from == nil { // else somebody is still at it
+		unanswered = r.def.Company.unanswered(r.Given)
+	}
+	if err := errors.Join(r.def.Company.wrong(r.Given), unanswered); err != nil {
 		return fmt.Errorf("the engine asks nothing yet: %w", err)
 	}
 	r.def.Company.makes(r.Given)
 	company, err := r.def.Company.told(r.Given)
 	if err != nil {
 		return err
+	}
+	if r.from != nil {
+		only(company, r.from)
 	}
 	now := time.Now().UTC()
 	maps.Copy(question, map[string]any{

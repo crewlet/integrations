@@ -177,8 +177,8 @@ func (a api) lost(ctx context.Context, m module.Member) (string, error) {
 
 // options is what an agent can be given now: which levels can't be, the projects, and every
 // permission set that can stand beside a level.
-func options(ctx context.Context, run *module.Run, q module.Question) (module.OptionsAnswer, error) {
-	a := apiOf(run, q)
+func options(ctx context.Context, run *module.Run, q module.OptionsQuestion) (module.OptionsAnswer, error) {
+	a := apiOf(run, q.Question)
 	sets, err := a.sets(ctx)
 	if err != nil {
 		return module.OptionsAnswer{}, reading(err, "the Organization's permission sets", "IAMPolicyManager")

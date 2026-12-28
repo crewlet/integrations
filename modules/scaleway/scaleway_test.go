@@ -53,7 +53,8 @@ type scaleway struct {
 	keys     map[string]*apiKey
 	secrets  map[string]string // the access key of each secret
 	rows     map[string][]map[string]any
-	answers  map[string]answer // by the method and the path, in place of its own
+	buckets  map[string][]string // the names by the project and the region
+	answers  map[string]answer   // by the method and the path, in place of its own
 	endless  bool
 
 	made  int
@@ -62,7 +63,7 @@ type scaleway struct {
 
 func newScaleway(t *testing.T) *scaleway {
 	s := &scaleway{t: t, apps: map[string]*application{}, policies: map[string]*theirs{}, keys: map[string]*apiKey{}, secrets: map[string]string{},
-		rows: map[string][]map[string]any{}, answers: map[string]answer{}}
+		rows: map[string][]map[string]any{}, buckets: map[string][]string{}, answers: map[string]answer{}}
 	for _, l := range levels {
 		for _, name := range l.adds {
 			s.sets = append(s.sets, set{Name: name, Scope: inProjects, Categories: []string{"Compute"}})
@@ -146,6 +147,10 @@ func (d discard) WriteHeader(int)             {}
 func (s *scaleway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if region, there := strings.CutPrefix(r.URL.Host, "s3."); there {
+		s.stored(w, r, strings.TrimSuffix(region, ".scw.cloud"))
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if r.URL.Host != "api.scaleway.com" {
 		s.t.Errorf("a request to %s", r.URL)
@@ -170,6 +175,33 @@ func (s *scaleway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(given.status)
 	fmt.Fprint(w, given.body)
+}
+
+// stored answers as Object Storage does: in XML, and for the one project that the signing key
+// names after its @. The signature itself is the engine's, and held to AWS's own by its tests.
+func (s *scaleway) stored(w http.ResponseWriter, r *http.Request, region string) {
+	w.Header().Set("Content-Type", "application/xml")
+	signed, _, _ := strings.Cut(strings.TrimPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential="), ",")
+	of := strings.Split(signed, "/")
+	access, project, _ := strings.Cut(of[0], "@")
+	if len(of) != 5 || of[2] != region || of[3] != "s3" || access != companyAccess || r.Method != http.MethodGet || r.URL.Path != "/" || r.URL.RawQuery != "" {
+		s.t.Errorf("%s %s is signed with %s", r.Method, r.URL, signed)
+	}
+	if given, instead := s.answers["GET s3 "+project+" "+region]; instead {
+		w.WriteHeader(given.status)
+		fmt.Fprint(w, given.body)
+		return
+	}
+	if !s.may(access, "ObjectStorageBucketsRead") {
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`)
+		return
+	}
+	fmt.Fprintf(w, `<?xml version="1.0"?><ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>%s:%s</ID></Owner><Buckets>`, project, project)
+	for _, name := range s.buckets[project+" "+region] {
+		fmt.Fprintf(w, `<Bucket><Name>%s</Name><CreationDate>2026-10-01T09:00:00.000Z</CreationDate></Bucket>`, name)
+	}
+	fmt.Fprint(w, `</Buckets></ListAllMyBucketsResult>`)
 }
 
 // behind is the set that each product's listing needs.

@@ -24,7 +24,7 @@ import (
 type definition struct {
 	Name    string
 	Version string
-	Hosts   []template
+	Hosts   []host
 	Pages   map[string]struct{ URL template }
 	Program *struct {
 		Protocol int
@@ -33,12 +33,7 @@ type definition struct {
 	}
 	Company party
 	Agent   party
-	Webhook struct {
-		Address  string // "agent" where each agent has one of its own
-		Register struct{ By string }
-		Proof    struct{ Secret template }
-		Events   []yaml.Node
-	}
+	Webhook webhook
 	Auth    map[string]*auth
 	Answers answers
 	Checks  map[string]*check
@@ -50,6 +45,51 @@ type definition struct {
 	Tools map[string]*tool
 	Spend *spends
 	Jobs  jobs
+}
+
+// webhook is how the vendor sends its events.
+type webhook struct {
+	Address  texts // "company", "agent" where each has one of its own, or both
+	Steps    byHand
+	Register struct{ By string }
+	Proof    struct{ Secret byAddress }
+	Missed   struct{ By string }
+	Events   []yaml.Node
+}
+
+// byAddress is what proves an event, by whose address it comes to. One for all is under "".
+type byAddress map[string]template
+
+func (b *byAddress) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		return n.Decode((*map[string]template)(b))
+	}
+	var all template
+	err := n.Decode(&all)
+	*b = byAddress{"": all}
+	return err
+}
+
+// byHand are whose addresses a person gives the vendor, beside those that the program
+// registers. Steps that are the same for every address stand beside no `register`.
+type byHand []string
+
+func (b *byHand) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		*b = append(*b, n.Content[i].Value)
+	}
+	return nil
+}
+
+// at is the place of the secret for the address of the company, or of an agent.
+func (b byAddress) at(whose string) string {
+	if one, is := b[whose]; is {
+		return one.alone()
+	}
+	return b[""].alone()
 }
 
 // byProgram is what a part of a definition says that the program does.
@@ -112,7 +152,7 @@ func (d *definition) looks() bool {
 // company can limit.
 func (d *definition) offers() bool {
 	a := &d.Agent.Access
-	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all) > 0
+	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all)+len(a.Permissions) > 0
 }
 
 // party is what a definition asks and keeps of the company, or of an agent.
@@ -195,6 +235,13 @@ func (p *party) makes(given module.Values) {
 
 // made is a new secret in this form: 32 bytes that nobody can guess.
 func made(form string) string {
+	if len(publics(form)) > 0 {
+		key, err := madeKey(form)
+		if err != nil {
+			panic(err) // a key is made of random bytes alone
+		}
+		return key
+	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key) // which never fails
 	switch form {
@@ -231,6 +278,7 @@ type setting struct {
 	Only     map[string]texts
 	Options  []option
 	Shape    *shape
+	Run      *runs
 }
 
 // shape is how a typed text has to look.
@@ -289,6 +337,10 @@ func (p *party) value(named string, given module.Values) (any, error) {
 	name, further, isFurther := strings.Cut(named, ".")
 	s, is := p.Settings[name]
 	if !is {
+		key, _ := given[name].(string)
+		if form := p.Keeps[name].Make; key != "" && slices.Contains(publics(form), further) {
+			return public(form, key, further)
+		}
 		return given[named], nil
 	}
 	if !p.asked(name, given) {
@@ -309,6 +361,8 @@ func (p *party) value(named string, given module.Values) (any, error) {
 			return nil, fmt.Errorf("%s is %v, which is no address", name, v)
 		}
 		return strings.ToLower(u.Host), nil
+	case isFurther && s.Kind != "choice":
+		return s.Shape.part(fmt.Sprint(v), further), nil
 	case s.Kind != "choice":
 		return v, nil
 	}
@@ -342,6 +396,9 @@ func (p *party) told(given module.Values) (module.Values, error) {
 	var all []error
 	for name, s := range p.Settings {
 		all = append(all, put(name, s.Kind == "secret"))
+		for _, part := range s.Shape.parts() {
+			all = append(all, put(name+"."+part, false))
+		}
 		for _, o := range s.Options {
 			for further := range o.With {
 				all = append(all, put(name+"."+further, false))
@@ -351,6 +408,9 @@ func (p *party) told(given module.Values) (module.Values, error) {
 	for name, k := range p.Keeps {
 		if k.Issued == nil { // else it is fetched when a request needs it
 			all = append(all, put(name, k.Secret))
+		}
+		for _, shown := range publics(k.Make) {
+			all = append(all, put(name+"."+shown, false))
 		}
 	}
 	return told, errors.Join(all...)
@@ -450,18 +510,6 @@ func (t *tool) amiss(args map[string]any) error {
 		}
 	}
 	return errors.Join(all...)
-}
-
-// reaches is whether a request may go to u: to one of the definition's hosts.
-func (d *definition) reaches(u *url.URL, from values) bool {
-	return slices.ContainsFunc(d.Hosts, func(h template) bool {
-		if h.alone() == "" {
-			h = append(template{{words: "https://"}}, h...)
-		}
-		// Nothing goes to one whose place is not filled yet.
-		at, err := h.address(from)
-		return err == nil && origin(at) == origin(u)
-	})
 }
 
 // leads is whether a person may be sent to u: to one of the definition's hosts, or to where
