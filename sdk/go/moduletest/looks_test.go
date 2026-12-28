@@ -69,7 +69,7 @@ func TestWhatCanBeGiven(t *testing.T) {
 	if _, err := racks(t, p, http.HandlerFunc(nobody)).Options(); err == nil || err.Error() != "The key may not list projects." {
 		t.Errorf("a refusal is %v", err)
 	}
-	if _, err := plays(t, does(nil), nobody).Options(); err == nil || err.Error() != "agent.access leaves the program nothing to offer, so the engine does not ask" {
+	if _, err := plays(t, does(nil), nobody).Options(); err == nil || err.Error() != "agent.access leaves the program nothing to offer, and there is no spend, so the engine does not ask" {
 		t.Errorf("a definition with nothing to choose: %v", err)
 	}
 }
@@ -87,6 +87,8 @@ func TestOnlyWhatTheDefinitionHasIsOffered(t *testing.T) {
 		"a scope": {reach, "", module.OptionsAnswer{Scope: &module.ScopeOffer{}}, "the engine does not take the answer: it offers a scope, and the definition has none"},
 		"grants": {reach, "", module.OptionsAnswer{Grants: []module.GrantOffer{{Value: "dns"}}},
 			"the engine does not take the answer: it offers grants, and the definition has none"},
+		"accounts to limit": {"", "", module.OptionsAnswer{Spend: []module.SpendAccount{{ID: "act_7"}}},
+			"the engine does not take the answer: it lists accounts under spend, and the definition has no spend"},
 		"levels of its own": {fixed, "    levels: program\n", module.OptionsAnswer{Levels: []module.LevelOffer{{Value: "root", Label: "Root"}},
 			Grants: []module.GrantOffer{{Value: "dns", InLevel: "root"}}}, ""},
 		"none of its levels": {fixed, "    levels: program\n", module.OptionsAnswer{Grants: []module.GrantOffer{{Value: "dns", InLevel: "read"}}},
@@ -619,7 +621,7 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 		"none": {rack, module.Program{}, []string{
 			"webhook.register is by: program, and the program has no Webhook",
 			"agent.access or agent.check is by: program, and the program has no Accounts",
-			"what agent.access has to choose from is by: program, and the program has no Options",
+			"what agent.access or spend has to choose from is by: program, and the program has no Options",
 			"agent.access is by: program, and the program has no Change",
 			`checks.build is by: program, and the program has no Checks["build"].Read`,
 			`checks.build.holds is by: program, and the program has no Checks["build"].Holds`,

@@ -194,8 +194,8 @@ func reads(example string, as any) error {
 	return d.Decode(reflect.New(reflect.TypeOf(as)).Interface())
 }
 
-// THE PAGE'S PLAN IS ONE THAT THE ENGINE TAKES, of the tool and the call that stand beside
-// it, and its classes are this kit's in their order.
+// THE PAGE'S PLANS ARE SUCH AS THE ENGINE TAKES, of the tool, the call and the accounts that
+// stand beside them, and its classes are this kit's in their order.
 func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	section := questions(t)["plan"]
 	def, err := readDefinition([]byte("program: {protocol: 1}\nhosts: [api.example.com]\nauth: {company: {headers: {X-Key: a}}}\n" + all(defined, section)[0]))
@@ -214,6 +214,20 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	engine := &Engine{Given: module.Values{}, Agents: map[string]*Agent{"ada": {}}, t: t, def: def, program: theAnswer(answer)}
 	if plan, err := engine.Plan("ada", call.Tool, call.Args); err != nil || len(plan.Changes) != 2 || len(plan.Writes) != 2 {
 		t.Errorf("the engine does not take the page's plan: %+v, %v", plan, err)
+	}
+
+	spends, err := readDefinition([]byte("program: {protocol: 1}\nhosts: [api.example.com]\nauth: {company: {headers: {X-Key: a}}}\n" +
+		"tools: {set_budget: {by: program, asks: {for: spend}}}\n" + all(defined, section)[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer = jsontext.Value(found[2]); answer.Compact() != nil {
+		t.Fatalf("the page's plan that spends is no JSON: %s", answer)
+	}
+	engine = &Engine{Given: module.Values{}, Agents: engine.Agents, t: t, def: spends, program: theAnswer(answer),
+		Spend: map[string]Limits{"act_1234567890": {Currency: "EUR", PerChange: 10_000_000, Daily: 330_000_000}}}
+	if plan, err := engine.Plan("ada", "set_budget", nil); err != nil || plan.Money.Adds != 10_000_000 {
+		t.Errorf("the engine does not take the page's plan that spends: %+v, %v", plan, err)
 	}
 
 	var listed []module.Class
