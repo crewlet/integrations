@@ -465,8 +465,18 @@ func (p *party) wrong(given module.Values) error {
 
 // unanswered is what somebody has to answer yet, before the engine goes on.
 func (p *party) unanswered(given module.Values) error {
+	return p.lacking(given, func(string) bool { return true })
+}
+
+// unsigned is what is unanswered of the secrets alone.
+func (p *party) unsigned(given module.Values) error { return p.lacking(given, p.secret) }
+
+func (p *party) lacking(given module.Values, among func(name string) bool) error {
 	var all []error
 	for _, name := range slices.Sorted(maps.Keys(p.Settings)) {
+		if !among(name) {
+			continue
+		}
 		s := p.Settings[name]
 		if v, err := p.value(name, given); v == nil && err == nil && !s.Optional && s.None == "" && p.asked(name, given) {
 			all = append(all, fmt.Errorf("%s has no answer", name))

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -164,8 +165,9 @@ func TestWhichWebhooksTheEngineAsksFor(t *testing.T) {
 			says: "ada has no token yet, so nothing is done there as this agent"},
 		"of an agent with one of two tokens":  {agent: "ada", old: "    app_secret:", now: "    second: {label: Second, secret: true, by: program}\n    app_secret:"},
 		"of an app that was made without one": {agent: "ada", change: func(ada *moduletest.Agent) { delete(ada.Given, "app_secret") }},
-		"an agent's to go":                    {agent: "ada", want: module.WantGone, says: "the engine has no agent's webhook go: that goes with the account"},
-		"an agent's, nowhere":                 {agent: "ada", address: "-", says: "the engine asks for no webhook without a public address"},
+		"an agent's to go, and its account too": {agent: "ada", want: module.WantGone,
+			says: "the engine has no agent's webhook go whose account the program makes: it goes with that"},
+		"an agent's, nowhere": {agent: "ada", address: "-", says: "the engine asks for no webhook without a public address"},
 	} {
 		p := boards(nothingMissed, nothingSent)
 		asked := 0
@@ -192,6 +194,83 @@ func TestWhichWebhooksTheEngineAsksFor(t *testing.T) {
 		}
 		if (asked == 1) != (c.says == "") {
 			t.Errorf("%s: the program is asked %d times", name, asked)
+		}
+	}
+}
+
+// AN AGENT'S WEBHOOK GOES WITH THE AGENT WHERE A PERSON MADE ITS ACCOUNT: the program is asked for
+// it while the agent's secrets are there to sign with, whether the agent is off by then or has left
+// the company, which leaves none of its other answers.
+func TestAnAgentsWebhookGoesWithTheAgent(t *testing.T) {
+	const pasted, made = `  settings:
+    bot: {kind: text, label: Bot}
+    token: {kind: secret, label: Token}
+  keeps:
+    app_secret: {label: Webhook secret of its app, secret: true, make: token}
+`, `  keeps:
+    token: {label: Token, secret: true, by: program}
+    app_secret: {label: Webhook secret of its app, secret: true, by: program}
+`
+	byHand := definedFrom(t, definedFrom(t, board, made, pasted), "  access:\n    by: program\n", "")
+	for name, c := range map[string]struct {
+		ada     *moduletest.Agent
+		address string
+		refuses error
+		says    string
+		knows   module.Values // what the program is told that was given for her
+	}{
+		"as she is on": {ada: &moduletest.Agent{Given: module.Values{"bot": "B7", "token": "adas-token", "switched_on": "today"}}, address: events + "/ada",
+			knows: module.Values{"bot": "B7", "token": true, "app_secret": true, "switched_on": "today"}},
+		"turned off": {ada: &moduletest.Agent{Off: true, Given: module.Values{"bot": "B7", "token": "adas-token"}}, address: events + "/ada",
+			knows: module.Values{"bot": "B7", "token": true, "app_secret": true}},
+		"left the company": {ada: &moduletest.Agent{Off: true, Given: module.Values{"token": "adas-token"}}, address: events + "/ada",
+			knows: module.Values{"token": true, "app_secret": true}},
+		"no public address any more": {ada: &moduletest.Agent{Off: true, Given: module.Values{"token": "adas-token"}},
+			knows: module.Values{"token": true, "app_secret": true}},
+		"refused": {ada: &moduletest.Agent{Off: true, Given: module.Values{"token": "adas-token"}}, address: events + "/ada",
+			refuses: &module.Refused{Said: "It is locked."}, says: "It is locked.", knows: module.Values{"token": true, "app_secret": true}},
+		"without her token": {ada: &moduletest.Agent{Off: true, Given: module.Values{"bot": "B7"}}, address: events + "/ada",
+			says: "the engine asks for nothing as ada any more: token has no answer"},
+		"given what nobody can give": {ada: &moduletest.Agent{Off: true, Given: module.Values{"token": "adas-token", "colour": "red"}}, address: events + "/ada",
+			says: "the engine asks for nothing as ada any more: colour is no name of the definition's"},
+	} {
+		var asked []module.WebhookQuestion
+		signed := ""
+		p := boards(nothingMissed, nothingSent)
+		p.Accounts, p.Change = nil, nil
+		p.Webhook = func(ctx context.Context, run *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
+			asked = append(asked, q)
+			req, err := http.NewRequestWithContext(ctx, http.MethodDelete, hooks+"/7", nil)
+			if err != nil {
+				return module.WebhookAnswer{}, err
+			}
+			resp, err := run.HTTP("agent").Do(req)
+			if err != nil {
+				return module.WebhookAnswer{}, err
+			}
+			_ = resp.Body.Close()
+			return module.WebhookAnswer{}, c.refuses
+		}
+		engine := moduletest.New(t, byHand, p, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			signed = r.Method + " " + r.URL.Path + " " + r.Header.Get("Authorization")
+		}))
+		engine.Given["key"], engine.Agents["ada"] = "company-key", c.ada
+		_, err := engine.Webhook("ada", module.WantGone, c.address, false)
+		if (err == nil) != (c.says == "") || err != nil && err.Error() != c.says {
+			t.Errorf("%s: %v, want %q", name, err, c.says)
+		}
+		if c.knows == nil {
+			if asked != nil || signed != "" {
+				t.Errorf("%s: the program is asked %+v, and the vendor %q", name, asked, signed)
+			}
+			continue
+		}
+		if len(asked) != 1 || asked[0].Want != module.WantGone || asked[0].Address != c.address || asked[0].Test || asked[0].Fingerprint != "" ||
+			asked[0].Agent == nil || asked[0].Agent.Handle != "ada" || !maps.Equal(asked[0].Agent.Settings, c.knows) {
+			t.Errorf("%s: the program is asked %+v", name, asked)
+		}
+		if signed != "DELETE /v1/hooks/7 Bearer adas-token" {
+			t.Errorf("%s: the vendor got %q", name, signed)
 		}
 	}
 }

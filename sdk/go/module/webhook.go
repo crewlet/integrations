@@ -12,10 +12,11 @@ type WebhookQuestion struct {
 
 	// Agent is whose address it is, and nil for the company's. The engine asks for an agent's
 	// again and again too, once it can sign in as the agent: an app that was made before the
-	// vendor could reach the engine has none until then.
+	// vendor could reach the engine has none until then. With [WantGone] the agent may have
+	// left the company, and its Settings then have only what the engine keeps for it.
 	Agent *Agent `json:"agent"`
 
-	// Want is how it is to be. An agent's is never wanted gone: it goes with the account.
+	// Want is how it is to be.
 	Want Want `json:"want"`
 
 	// Address is where the engine takes the events. It is empty where the engine has no
@@ -41,7 +42,10 @@ const (
 	// the definition reads.
 	WantKept Want = "kept"
 
-	// WantGone has it send none there.
+	// WantGone has it send none there. An agent's is wanted so once, before the engine forgets
+	// what the agent signs in with, and only where a person made its account: one that the
+	// program makes takes its webhook along. Where the webhook can't go, a [*Refused] says
+	// where a person deletes it, and one that is not there is gone.
 	WantGone Want = "gone"
 )
 
