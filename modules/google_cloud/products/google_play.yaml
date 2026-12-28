@@ -1,0 +1,397 @@
+# Google Play. An app is what an agent is narrowed to, by its package name. The program makes each
+# agent a Google service account, which a person invites in Play Console, since Google lets no app do
+# that with what Crewlet has. Every call is signed as that account and held to the agent's apps
+# first. What the store shows is changed in an edit, which the program plans whole.
+title: Google Play
+summary: Agents read reviews, vitals and reports of your Android apps, halt a rollout at once, and ask before a release, a reply or a listing goes out.
+category: mobile
+hosts:
+  - androidpublisher.googleapis.com
+  - playdeveloperreporting.googleapis.com
+  - storage.googleapis.com # the monthly reports
+  - iam.googleapis.com
+  - iamcredentials.googleapis.com
+  - serviceusage.googleapis.com
+
+program:
+  reads:
+    # NOTHING IN AN EDIT TAKES EFFECT BEFORE ITS COMMIT, which is not among these. What only an edit
+    # shows is read in one that is thrown away, and so is a change that is only tried.
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits"}
+    - {delete: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*"}
+    - {patch: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/apks/*/expansionFiles/*"}
+    - {put: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/apks/*/expansionFiles/*"}
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/apks/externallyHosted"}
+    - {patch: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/details"}
+    - {put: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/details"}
+    - {delete: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/listings"}
+    - {delete: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/listings/*"}
+    - {patch: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/listings/*"}
+    - {put: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/listings/*"}
+    - {delete: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/listings/*/*"}
+    - {delete: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/listings/*/*/*"}
+    - {patch: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/testers/*"}
+    - {put: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/testers/*"}
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/tracks"}
+    - {patch: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/tracks/*"}
+    - {put: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*/tracks/*"}
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/edits/*:validate"}
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/oneTimeProducts/*/purchaseOptions/*/offers:batchGet"}
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/pricing:convertRegionPrices"}
+    - {post: "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/*/subscriptions/*/basePlans/*/offers:batchGet"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/anonRssAndSwapMemoryUsageMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/anrRateMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/bitmapMemoryUsageMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/crashRateMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/errorCountMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/excessiveWakeupRateMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/lmkRateMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/slowRenderingRateMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/slowStartRateMetricSet:query"}
+    - {post: "https://playdeveloperreporting.googleapis.com/v1beta1/apps/*/stuckBackgroundWakelockRateMetricSet:query"}
+
+company:
+  steps:
+    - "Save this form. Crewlet turns on the APIs of Google Play and makes an account that reads which apps you have."
+    - "In Play Console, open [Users and permissions](https://play.google.com/console/developers/users-and-permissions) and invite **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** with **View app information and download bulk reports (read-only)** for the whole account. Without it you type the apps yourself."
+    - "Turn agents on, on the **Agents** tab. It shows which account to invite, for which apps and with which permissions."
+  settings:
+    apps:
+      kind: list
+      label: Apps
+      hint: "The package names of those that agents may be given, such as com.example.app. Leave it empty for all that you have."
+      optional: true
+      shape: {pattern: "[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+", says: "a package name, such as com.example.app"}
+    reports_buckets:
+      kind: list
+      label: Reports buckets
+      hint: "Where Google puts the monthly reports, such as pubsite_prod_12345678901234567890."
+      more: "Play Console shows it under **Download reports**, behind **Copy Cloud Storage URI**, between gs:// and the next slash. Agents read the reports of their own apps, and one with Administer for all apps reads those of the whole account."
+      optional: true
+      shape: {pattern: "pubsite_prod_[a-z0-9_]{1,60}", says: "a bucket's name, such as pubsite_prod_12345678901234567890, without gs://"}
+    developer_accounts:
+      kind: list
+      label: Developer accounts
+      hint: "The IDs of those whose users an agent with Administer may look after. It needs all of your apps, named above."
+      more: "The ID stands in the address of Play Console, behind developers/."
+      optional: true
+      shape: {pattern: "[0-9]{1,20}", says: "a developer account's ID, such as 1234567890123456789"}
+  keeps:
+    reader_id: {by: program}
+    reader_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{company.reader_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/playdeveloperreporting"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    looker_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{company.reader_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/androidpublisher"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    bucket_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{company.reader_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/devstorage.read_only"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Reads reviews, listings, tracks, vitals and its apps' monthly reports."
+      - value: operate
+        label: Operate
+        note: "All Read does, halts a rollout and prepares drafts at once, and asks before customers or testers see anything."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "All Operate does, and asks an administrator about refunds, subscriptions of buyers, taxes, signing keys, users and whatever can't be undone."
+        administers: true
+    scope:
+      label: Apps
+      one: app
+      required: true
+      shape: {pattern: "[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+", says: "a package name, such as com.example.app"}
+    changes:
+      create:
+        - "Make it a Google service account of its own, or use the one it has for another product of Google"
+        - {say: "Let Crewlet sign in as it, for an hour at a time", verb: grant}
+        - {say: "Have a person invite it for {scope} with the permissions of {level}", verb: scope}
+      enable:
+        - "Turn its Google account on"
+        - {say: "Have a person invite it for {scope} with the permissions of {level}", verb: scope}
+      level: ["Have a person give it the permissions of {level} for {scope}"]
+      scope: ["Have a person invite it for {scope}"]
+      disable: ["Turn its Google account off, unless another product of Google needs it"]
+      remove: ["Delete its Google account, unless it has it for another product of Google"]
+  keeps:
+    account_id: {label: Account ID, by: program}
+    play_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/androidpublisher"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    vitals_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/playdeveloperreporting"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+
+auth:
+  provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
+  reader: {headers: {Authorization: "Bearer {company.reader_token}"}}
+  looker: {headers: {Authorization: "Bearer {company.looker_token}"}}
+  bucket: {headers: {Authorization: "Bearer {company.bucket_token}"}}
+  play: {headers: {Authorization: "Bearer {agent.play_token}"}}
+  vitals: {headers: {Authorization: "Bearer {agent.vitals_token}"}}
+
+answers:
+  says: error.message
+
+checks:
+  track:
+    about: "The newest release on one of an app's tracks: how it stands, such as draft, inProgress, halted or completed, and its version codes. While it is rolling out it is not settled."
+    needs: "crewlet-reader with View app information, on the app"
+    args:
+      app: {from: {atlas: vendor_account}}
+      track: {shape: {pattern: "((wear|tv|automotive):)?[A-Za-z0-9][A-Za-z0-9_-]{0,49}", says: "a track, such as production or beta"}}
+    by: program
+    fields: [status, version_codes]
+    said: "The newest release on {args.track} of {args.app} is {status}, with the version codes {version_codes}."
+    holds: {by: program}
+  app_reachable:
+    about: "Whether Google Play answers for an app, and why not: not_found, where it has no build yet or nobody has invited the account, or permission_denied."
+    needs: "crewlet-reader with View app information, on the app"
+    args:
+      app: {from: {atlas: vendor_account}}
+    by: program
+    fields: [reachable, reason]
+    said: "Google Play answers for {args.app}: {reachable}, {reason}."
+    holds: {by: program}
+
+atlas:
+  parts:
+    apps:
+      by: program
+      label: Apps
+      needs: "crewlet-reader with View app information, on the apps"
+      holds: [{kind: vendor_account}]
+
+tools:
+  operations:
+    about: >-
+      Find a method of the Google Play Developer API, of its reporting API or of the reports bucket: its ID, which tool
+      calls it, whether that is done at once or asks an administrator, and which permission it takes in Play Console.
+      read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or address, such as subscriptions or edits tracks.", optional: true}
+      kind: {about: The tool that calls it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  apps:
+    about: List your apps with their names, and those that Google does not show to your account yet.
+    by: program
+    writes: false
+  reviews:
+    about: >-
+      Read the reviews of an app that somebody wrote or changed in the last 7 days, newest first, with your replies.
+      Google has no more here: older ones are in the monthly reports, under reviews/.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      translate_to: {about: "A language to have them translated to, such as en.", optional: true}
+      limit: {about: "How many, 1 to 100. 20 where you leave it out.", kind: number, optional: true}
+      page: {about: Where to go on. The page before it says so., optional: true}
+    by: program
+    writes: false
+  listing:
+    about: >-
+      Read what the store says of an app. Without a language you get the title and the short description in each, and with
+      one all of it. With image_type you get its pictures too.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      language: {about: "Such as en-US.", optional: true}
+      image_type: {about: Which pictures., options: [icon, featureGraphic, phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvBanner, tvScreenshots, wearScreenshots], optional: true}
+    by: program
+    writes: false
+  tracks:
+    about: "Read what is on each track of an app: version codes, how the release stands, to how many users it is rolled out, and its notes."
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+    by: program
+    writes: false
+  vitals:
+    about: >-
+      Read how an app does on its users' devices: crashes, apps that don't respond, slow starts, slow drawing, memory and
+      battery. Google counts days in Pacific time, and hours in UTC.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      metric_set: {about: What to read., options: [anrRate, anonRssAndSwapMemoryUsage, bitmapMemoryUsage, crashRate, errorCount, excessiveWakeupRate, lmkRate, slowRenderingRate, slowStartRate, stuckBackgroundWakelockRate]}
+      metrics: {about: "The set's own metrics as Google names them, such as crashRate and distinctUsers.", kind: list}
+      dimensions: {about: "What a row is of besides the day, such as versionCode, countryCode or deviceModel.", kind: list, optional: true}
+      hourly: {about: "One row for each hour. Only anrRate, crashRate and errorCount have that.", kind: toggle, optional: true}
+      start: {about: "The first day, as 2026-01-31. Without start and end you get 28 days up to the day before yesterday.", optional: true}
+      end: {about: The last day., optional: true}
+      filter: {about: "Which rows, as Google's filters are written: versionCode = 42 AND countryCode = \"DE\"", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+      page: {about: Where to go on. The page before it says so., optional: true}
+    by: program
+    writes: false
+  report:
+    about: >-
+      List the monthly reports of Google Play, or read one: installs, ratings, crashes, store performance, reviews, and
+      with the level administer and all apps also sales and earnings. Google adds a day's numbers some days later.
+    args:
+      bucket: {about: The bucket that they are in. You can leave it out where the company has named one., optional: true}
+      prefix: {about: "To list them: how their names begin, such as stats/installs/ or reviews/.", optional: true}
+      object: {about: "To read one: its name, such as stats/installs/installs_com.example.app_202611_overview.csv.", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+      from: {about: Which row to go on with. The part before it says the number., kind: number, optional: true}
+      page: {about: "To list more: where to go on. The page before it says so.", optional: true}
+    by: program
+    writes: false
+  read:
+    about: >-
+      Call any method that only reads, for one of your apps. You get Google's JSON, and a long answer in parts. Crewlet
+      opens the edit by itself where the method needs one.
+    args:
+      operation: {about: "The method's ID, such as androidpublisher.edits.tracks.get."}
+      path: {about: "What stands in its address, each as name=value: packageName=com.example.app. Leave editId out.", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value: updateMask=listings", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  try_changes:
+    about: >-
+      Have Google say whether it would take changes of an app's listing, tracks, testers or details, without making them.
+      It takes no file.
+    args:
+      operation: {about: "The method's ID, such as androidpublisher.edits.listings.patch.", optional: true}
+      path: {about: "What stands in its address, each as name=value: packageName=com.example.app. Leave editId out.", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value: updateMask=listings", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      steps: {about: "Several changes in one edit, which happen together or not at all, as a JSON list of up to 10: [{\"operation\": \"androidpublisher.edits.listings.patch\", \"path\": {\"packageName\": \"com.example.app\", \"language\": \"en-US\"}, \"body\": {\"title\": \"Example\"}}]", optional: true}
+    by: program
+    from: operate
+    writes: false
+  halt_release:
+    about: >-
+      Stop a release that is rolling out, so that no more users get it. It is done at once, and everything else on the
+      track stays. Who has it keeps it. To go on with it, call release.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      track: {about: "The track, such as production or beta."}
+      version_codes: {about: "Which release, by its version codes. You can leave it out where one alone is rolling out.", kind: list, optional: true}
+      cancel_review: {about: "Take back what Google is reviewing of this app, and send it for review again together with this. Without it the call is refused while a review is going on. It always asks an administrator.", kind: toggle, optional: true}
+      not_sent_for_review: {about: "Leave it to a person to send this for review in Play Console. Google asks for that once it has rejected a change of the app.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  release:
+    about: >-
+      Ask an administrator to let a release go out on a track: roll builds that are there out to a part of the users or to
+      all, raise that part, go on with a halted release, or change its notes. What you leave out stays as the release has it.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      track: {about: "The track, such as production, beta or internal."}
+      version_codes: {about: "The builds of the release, by their version codes.", kind: list}
+      status: {about: "inProgress for a part of the users, and completed for all of them.", options: [inProgress, completed]}
+      user_fraction: {about: "With inProgress, which part of the users gets it: 0.1 is one in ten.", kind: number, optional: true}
+      name: {about: "What people in Play Console see it as.", optional: true}
+      release_notes: {about: "What is new, for each language as en-US=The text, in up to 500 characters. They take the place of all notes that it has.", kind: list, optional: true}
+      countries: {about: "With inProgress on production, the only countries that get it, such as DE.", kind: list, optional: true}
+      in_app_update_priority: {about: "How urgent the update is to the app itself, 0 to 5.", kind: number, optional: true}
+      cancel_review: {about: "Take back what Google is reviewing of this app, and send it for review again together with this. Without it the call is refused while a review is going on. It always asks an administrator.", kind: toggle, optional: true}
+      not_sent_for_review: {about: "Leave it to a person to send this for review in Play Console. Google asks for that once it has rejected a change of the app.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  reply_to_reviews:
+    about: >-
+      Ask an administrator to let you reply to 1 to 10 reviews of an app. Everybody can read a reply in the store. A second
+      one takes the place of the first.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      replies: {about: "Each as the review's ID, a = and your text of up to 350 characters: 1a2b3c=Thank you.", kind: list}
+    by: program
+    from: operate
+    asks: {for: public}
+  update_listing:
+    about: Ask an administrator to let you change what the store says of an app in one language, or the app's contact details.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      language: {about: "Whose listing, such as en-US. One that is not there yet is added.", optional: true}
+      title: {about: "The app's name, in up to 30 characters.", optional: true}
+      short_description: {about: In up to 80 characters., optional: true}
+      full_description: {about: In up to 4000 characters., optional: true}
+      video: {about: The address of a video on YouTube., optional: true}
+      contact_email: {about: For the app in all languages., optional: true}
+      contact_phone: {about: For the app in all languages., optional: true}
+      contact_website: {about: For the app in all languages., optional: true}
+      default_language: {about: "The language that users get who have none of the app's own, such as en-US.", optional: true}
+      cancel_review: {about: "Take back what Google is reviewing of this app, and send it for review again together with this. Without it the call is refused while a review is going on. It always asks an administrator.", kind: toggle, optional: true}
+      not_sent_for_review: {about: "Leave it to a person to send this for review in Play Console. Google asks for that once it has rejected a change of the app.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  update_images:
+    about: Ask an administrator to let you change an app's pictures of one kind in one language. New ones go behind those that stay.
+    args:
+      app: {about: "The app's package name, such as com.example.app. The tool apps lists yours."}
+      language: {about: "Whose listing, such as en-US."}
+      image_type: {about: Which pictures., options: [icon, featureGraphic, phoneScreenshots, sevenInchScreenshots, tenInchScreenshots, tvBanner, tvScreenshots, wearScreenshots]}
+      upload: {about: "The new ones, in their order, each of up to 15 MiB.", kind: files, optional: true}
+      remove: {about: "The IDs of those to remove, which listing says.", kind: list, optional: true}
+      remove_all: {about: Remove all that are there first., kind: toggle, optional: true}
+      cancel_review: {about: "Take back what Google is reviewing of this app, and send it for review again together with this. Without it the call is refused while a review is going on. It always asks an administrator.", kind: toggle, optional: true}
+      not_sent_for_review: {about: "Leave it to a person to send this for review in Play Console. Google asks for that once it has rejected a change of the app.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  change:
+    about: >-
+      Make any other change of one of your apps. What nobody outside sees is made at once: a draft, testers, a product that
+      can't be bought yet, a mapping file. What customers or testers see is put to an administrator first. Crewlet opens and
+      commits the edit by itself.
+    args:
+      operation: {about: "The method's ID, such as androidpublisher.edits.testers.patch.", optional: true}
+      path: {about: "What stands in its address, each as name=value: packageName=com.example.app. Leave editId out.", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value: updateMask=listings", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      steps: {about: "Several changes in one edit, which happen together or not at all, as a JSON list of up to 10: [{\"operation\": \"androidpublisher.edits.listings.patch\", \"path\": {\"packageName\": \"com.example.app\", \"language\": \"en-US\"}, \"body\": {\"title\": \"Example\"}}]", optional: true}
+      files: {about: "A file for each method that sends one, in their order.", kind: files, optional: true}
+      cancel_review: {about: "Take back what Google is reviewing of this app, and send it for review again together with this. Without it the call is refused while a review is going on. It always asks an administrator.", kind: toggle, optional: true}
+      not_sent_for_review: {about: "Leave it to a person to send this for review in Play Console. Google asks for that once it has rejected a change of the app.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  administer:
+    about: >-
+      Ask an administrator to refund an order, to change a buyer's subscription, to delete a product, or to change taxes, a
+      signing key or who may do what, by the method's ID.
+    args:
+      operation: {about: "The method's ID, such as androidpublisher.orders.refund."}
+      path: {about: "What stands in its address, each as name=value: packageName=com.example.app. Leave editId out.", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value: updateMask=listings", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}
