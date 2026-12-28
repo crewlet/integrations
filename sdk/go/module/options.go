@@ -31,6 +31,11 @@ type OptionsAnswer struct {
 	// definition has `spend`. A person types one that is not among them.
 	Spend []SpendAccount `json:"spend,omitempty"`
 
+	// Own is why the program can't make an agent an account of its own now, where the
+	// definition leaves the company that choice (`agent.access.company`): nobody can then
+	// choose one. Leave it out where it can.
+	Own *Closed `json:"own,omitempty"`
+
 	// Where is the page at the vendor on which a person acts, and VendorAccount what the
 	// company is called there.
 	Where         string `json:"where,omitempty"`

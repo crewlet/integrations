@@ -116,7 +116,7 @@ func (e *Engine) Allow(agent, tool string, args map[string]any) ([]Told, error) 
 	}
 	ctx, cancel := context.WithTimeout(e.t.Context(), maxMaking)
 	defer cancel()
-	r := e.making(agent, p.files)
+	r := e.making(p.signs, p.files)
 	all := make([]Told, 0, len(p.writes))
 	ids, stops, unsaid := map[string]string{}, false, ""
 	for _, w := range p.writes {
@@ -139,8 +139,8 @@ func (e *Engine) Allow(agent, tool string, args map[string]any) ([]Told, error) 
 }
 
 // making is the engine making an agent's call itself, which gave these files.
-func (e *Engine) making(agent string, files map[string]File) *run {
-	return &run{Engine: e, do: "plan", about: []string{agent}, writes: true, files: files, memory: &e.memory}
+func (e *Engine) making(signs []string, files map[string]File) *run {
+	return &run{Engine: e, do: "plan", about: signs, writes: true, files: files, memory: &e.memory}
 }
 
 // makes sends one request of a plan, with these ids in it, and says what came of it.
@@ -210,6 +210,7 @@ type planned struct {
 
 	writes []planWrite
 	files  map[string]File // that the call gives
+	signs  []string        // whose own its requests may be signed with
 	text   jsontext.Value  // all of it
 }
 
@@ -253,29 +254,29 @@ func (w *planWrite) body(files map[string]File) (all []byte) {
 // plan is an agent's call planned as the engine takes it.
 func (e *Engine) plan(agent, tool string, args map[string]any) (*planned, error) {
 	e.t.Helper()
-	question, files, err := e.calls(agent, tool, args, true)
+	question, signs, files, err := e.calls(agent, tool, args, true)
 	if err != nil {
 		return nil, err
 	}
-	p, err := e.asksPlan(agent, question)
+	p, err := e.asksPlan(signs, question)
 	if err != nil {
 		return nil, err
 	}
 	if err = e.above(agent, tool, p.Class); err != nil {
 		return nil, err
 	}
-	p.files = files
-	if err = e.making(agent, files).takesPlan(p); err != nil {
+	p.files, p.signs = files, signs
+	if err = e.making(signs, files).takesPlan(p); err != nil {
 		return nil, fmt.Errorf("the engine does not take the plan: %w", err)
 	}
 	if err = e.within(p); err != nil {
 		return nil, fmt.Errorf("the engine refuses the call, and asks nobody: %w", err)
 	}
-	again, err := e.asksPlan(agent, question)
+	again, err := e.asksPlan(signs, question)
 	if err != nil {
 		return nil, fmt.Errorf("the program planned the call, and did not when the engine asked again: %w", err)
 	}
-	if err = e.spendsNow(again, agent); err != nil {
+	if err = e.spendsNow(again, signs); err != nil {
 		return nil, err
 	}
 	if moved := p.moved(again); len(moved) > 0 {
@@ -285,9 +286,9 @@ func (e *Engine) plan(agent, tool string, args map[string]any) (*planned, error)
 }
 
 // asksPlan asks the program for a plan once.
-func (e *Engine) asksPlan(agent string, question map[string]any) (*planned, error) {
+func (e *Engine) asksPlan(signs []string, question map[string]any) (*planned, error) {
 	e.t.Helper()
-	r := &run{Engine: e, do: "plan", about: []string{agent}, within: time.Minute, memory: &e.memory}
+	r := &run{Engine: e, do: "plan", about: signs, within: time.Minute, memory: &e.memory}
 	p := &planned{}
 	if err := r.ask(question, &p.text); err != nil {
 		return nil, err
@@ -425,7 +426,10 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
 	}
 	// Nobody knows its ids yet, and "0" is one that is a number too.
-	_, err := (&turn{run: r, agent: r.about[0]}).allows(w.request(func(string) string { return "0" }))
+	agent, err := r.whose("")
+	if err == nil {
+		_, err = (&turn{run: r, agent: agent}).allows(w.request(func(string) string { return "0" }))
+	}
 	if _, is := errors.AsType[unfetched](err); err != nil && !is { // which waits until it is allowed
 		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
 	}

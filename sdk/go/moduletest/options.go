@@ -51,6 +51,12 @@ func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 	if len(o.Grants) > maxOffered {
 		return fmt.Errorf("it offers %d grants, and the most is %d", len(o.Grants), maxOffered)
 	}
+	if o.Own != nil && a.Company == "" {
+		return errors.New("it says that no agent can have its own account now, and agent.access.company leaves no choice of that")
+	}
+	if err := e.takesClosed(o.Own); err != nil {
+		return err
+	}
 	levels := map[string]bool{}
 	for i := range o.Levels {
 		l := &o.Levels[i]

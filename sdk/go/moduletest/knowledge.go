@@ -30,12 +30,23 @@ type wiki struct{ By string }
 
 // SearchPages asks for the pages that a text is best found in, as this agent, or as the
 // company where agent is "". Within are the keys of the spaces to search, and none is every
-// one that the agent can read.
+// one that the agent can read. An agent that works as the company, or whose own account isn't
+// there yet, has the company's search for it.
 func (e *Engine) SearchPages(agent, text string, within ...string) ([]module.FoundPage, error) {
 	e.t.Helper()
-	switch {
-	case e.def.Jobs.Knowledge == nil:
+	if e.def.Jobs.Knowledge == nil {
 		return nil, errNoWiki
+	}
+	if agent != "" {
+		who, err := e.turnedOn(agent)
+		if err != nil {
+			return nil, err
+		}
+		if as := e.def.as(who); as == module.AsCompany || as == module.AsOwn && who.Account == nil {
+			agent = ""
+		}
+	}
+	switch {
 	case strings.TrimSpace(text) == "":
 		return nil, errors.New("the engine does not search for nothing")
 	case len(text) > mostSought:
@@ -54,9 +65,6 @@ func (e *Engine) SearchPages(agent, text string, within ...string) ([]module.Fou
 			return nil, err
 		}
 	} else {
-		if _, err := e.turnedOn(agent); err != nil {
-			return nil, err
-		}
 		about, err := e.about(agent)
 		if err != nil {
 			return nil, err
