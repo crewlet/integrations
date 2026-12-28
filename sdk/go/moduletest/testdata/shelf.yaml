@@ -15,12 +15,15 @@ program:
 
 company:
   settings:
-    org: {label: Organisation, shape: {pattern: "[a-z-]+", says: lower-case letters and dashes}}
+    org: {kind: text, label: Organisation, shape: {pattern: "[a-z-]+", says: lower-case letters and dashes}}
     key: {kind: secret, label: Key}
 
 agent:
   settings:
     token: {kind: secret, label: Token}
+  check:
+    get: https://api.shelf.example.com/v1/me
+    account: {id: id, name: name}
 
 auth:
   company:

@@ -3,7 +3,7 @@ name: program
 version: 1.0.0
 title: Program
 summary: What the library has to get right under WebAssembly.
-category: test
+category: other
 hosts: [api.example.com]
 program:
   protocol: 1

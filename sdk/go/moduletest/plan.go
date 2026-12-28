@@ -82,7 +82,8 @@ type Told struct {
 // Plan is an agent's call of a tool that has `asks` in the definition: what the call would
 // change, and the requests that do it. The program is asked twice, as the engine asks it
 // again before it sends anything, and a plan that comes out different is an error that says
-// where. So is one that the engine would not take, with a request that it would not send.
+// where. So is one that the engine would not take, with a request that it would not send, and
+// one that spends more than the company lets it ([Engine.Spend]).
 //
 // What is given back has the words as the administrator reads them, and each request as the
 // program wrote it, without what signs it.
@@ -192,6 +193,7 @@ func (p path) reads(m message) (said string, there bool) {
 // planned is a plan as a program answers it.
 type planned struct {
 	module.PlanAnswer
+	Money   *money          `json:"money"`
 	Judged  jsontext.Value  `json:"judged"`
 	Writes  jsontext.Value  `json:"writes"`
 	Refused *module.Refused `json:"refused"`
@@ -240,11 +242,17 @@ func (e *Engine) plan(agent, tool string, args map[string]any) (*planned, error)
 	if err = e.making(agent).takesPlan(p); err != nil {
 		return nil, fmt.Errorf("the engine does not take the plan: %w", err)
 	}
+	if err = e.within(p); err != nil {
+		return nil, fmt.Errorf("the engine refuses the call, and asks nobody: %w", err)
+	}
 	again, err := e.asksPlan(agent, question)
 	if err != nil {
 		return nil, fmt.Errorf("the program planned the call, and did not when the engine asked again: %w", err)
 	}
-	if moved := differs("", p.allowed(), again.allowed()); len(moved) > 0 {
+	if err = e.spendsNow(again, agent); err != nil {
+		return nil, err
+	}
+	if moved := p.moved(again); len(moved) > 0 {
 		return nil, fmt.Errorf("the plan came out different when the engine asked again, and then it sends nothing: %s", strings.Join(moved, "; "))
 	}
 	return p, nil
@@ -311,6 +319,7 @@ func (r *run) takesPlan(p *planned) error {
 	amiss(p.Account != (module.PlanAccount{}) && !recorded.MatchString(p.Account.ID), "account.id is %q, which is %s", p.Account.ID, notRecorded)
 	amiss(p.Target != "" && !recorded.MatchString(p.Target), "target is %q, which is %s", p.Target, notRecorded)
 	p.Account.Name = r.shown(p.Account.Name, maxFact)
+	all = append(all, r.takesMoney(p))
 
 	amiss(len(p.Changes) == 0 && p.Class != module.ClassOperate, "there are no changes, which are what the administrator reads")
 	amiss(len(p.Changes) > maxChanges, "there are %d changes, and the most is %d", len(p.Changes), maxChanges)
@@ -419,10 +428,24 @@ func inQuestion(at, to string) error {
 	return nil
 }
 
-// allowed is the part of a plan that an administrator allows: all of it but the notes.
+// moved is where a plan that is made again is not what an administrator allowed. What a call
+// adds to a day may be less by then.
+func (p *planned) moved(again *planned) []string {
+	all := differs("", p.allowed(), again.allowed())
+	if was, is := p.PlanAnswer.Money, again.PlanAnswer.Money; was != nil && is != nil && is.Adds > was.Adds {
+		all = append(all, fmt.Sprintf("money.adds was %d, and is %d: it may be less by then, and never more", was.Adds, is.Adds))
+	}
+	return all
+}
+
+// allowed is the part of a plan that has to be the same once an administrator allowed it: all
+// of it but the notes, and of money the currency alone.
 func (p *planned) allowed() any {
 	all, _ := decoded(p.text).(map[string]any)
 	delete(all, "notes")
+	if m, is := all["money"].(map[string]any); is {
+		all["money"] = map[string]any{"currency": m["currency"]}
+	}
 	return all
 }
 
