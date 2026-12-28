@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -103,6 +104,14 @@ func TestWhatADayComesTo(t *testing.T) {
 		if got, err := daily(b.rates()); err != nil || got != c.want {
 			t.Errorf("%s comes to %d, and not %d: %v", name, got, c.want, err)
 		}
+	}
+}
+
+// A number that is no day of the week shows no ads: cut to fewer bits, it could pass for one.
+func TestAScheduleNamesDaysOfTheWeek(t *testing.T) {
+	is, err := budgetOf(map[string]any{"adset_schedule": `[{"days":[0,6,7,-1,4294967297]}]`}, "EUR")
+	if err != nil || !slices.Equal(is.schedule, []time.Weekday{time.Sunday, time.Saturday}) {
+		t.Errorf("it is %v: %v", is.schedule, err)
 	}
 }
 

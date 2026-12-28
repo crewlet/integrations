@@ -152,7 +152,7 @@ func budgetOf(of map[string]any, currency string) (budget, error) {
 			part, _ := opened(one).(map[string]any)
 			days, _ := opened(part["days"]).([]any)
 			for _, day := range days {
-				if n, err := asInt(day); err == nil {
+				if n, err := asInt(day); err == nil && n >= 0 && n <= 6 {
 					b.schedule = append(b.schedule, time.Weekday(n)) // Meta's 0 is Sunday too
 				}
 			}
