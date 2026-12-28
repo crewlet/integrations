@@ -6,7 +6,7 @@ Each agent has a **service account of its own**, at the level you choose, on the
 
 **Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
 
-Your agents can work in Google's [other products](#googles-other-products) too: Search Console. They rest on the same setup.
+Your agents can work in Google's [other products](#googles-other-products) too: Google Analytics or Search Console. They rest on the same setup.
 
 ## Connect
 
@@ -204,6 +204,20 @@ An agent signs in to all of them as one Google account, `cg-` and its short name
 **A person adds the account at Google**, since none of the products lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself.
 
 Crewlet turns the products' APIs on in the identity project, and makes one more account there, `crewlet-reader`, which says `Made by Crewlet to read for the company.` Add it as well and the form lists what there is to choose from. Without it you type that.
+
+### Google Analytics
+
+| Level | At Google | What the agent can do |
+|---|---|---|
+| Read | Viewer | Run every report and read every setting |
+| Marketer | Marketer | All that, and change audiences, key events, annotations, attribution and event create rules |
+| Operate | Editor | All that, and change properties, data streams and custom definitions |
+| Administer | Editor, or Administrator to change access | All that, and ask you about access, links to other products, how long data is kept, and whatever can't be undone |
+
+- **Google doesn't show which role an account has.** Crewlet sees which properties an agent reaches, and holds the agent to its level itself. A new level is a sentence for you to act on, and nothing waits for it.
+- **An agent reaches its own properties and no others**, even where somebody added its account to more. That holds for what a call names in its body too, such as an audience or a property that a roll-up takes in. An account is the agent's to read where all of its properties are.
+- **Secrets stay at Google.** The secret of a data stream for the Measurement Protocol is taken out of every answer, so an agent can make one and can't send events with it.
+- **Reports** say the property's time zone and currency, whether Google held rows back or sampled, and what is left of Google's quota for the property.
 
 ### Search Console
 
