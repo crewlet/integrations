@@ -121,11 +121,12 @@ program:
   protocol: 1
   reads:
     - {post: "https://api.example.com/v1/*/search"}
+    - {post: "https://api.example.com/v1/projects/*:getIamPolicy"}
     - {post: https://api.example.com/graphql, when: {json.operationName: [People, Teams]}}
     - {put: https://api.example.com/v1/domains/crewlet-check.invalid, body: "{}"}
 ```
 
-A `*` is one part of the path. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
+A `*` is one part of the path, whatever stands there, a verb behind a colon included. `*:getIamPolicy` is any one with that verb alone, as Google's APIs have one at the end of an address. `when` looks into the request: `query.name`, `json.` and a path, or `form.name`. A field that is there twice matches nothing. `body` is all that the request sends, to the letter.
 
 The last line is how to ask what a credential may do where the vendor has no address for that: a change to something that can't exist, or one that says nothing. The vendor answers `403` where the credential may not make it, and something else, such as `404` or `422`, where it may. List only what the vendor is sure to refuse, with the whole address and the whole body.
 
