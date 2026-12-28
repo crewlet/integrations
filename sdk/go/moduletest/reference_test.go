@@ -1,6 +1,7 @@
 package moduletest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
@@ -109,7 +110,10 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		"tool": {module.ToolQuestion{}, struct {
 			Output any `json:"output"`
 		}{}},
-		"plan": {module.PlanQuestion{}, struct {
+		"plan": {struct {
+			module.PlanQuestion
+			Picture module.File `json:"picture"` // which is among the arguments
+		}{}, struct {
 			module.PlanAnswer
 			Writes []planWrite `json:"writes"`
 		}{}},
@@ -233,6 +237,30 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 		Spend: map[string]Limits{"act_1234567890": {Currency: "EUR", PerChange: 10_000_000, Daily: 330_000_000}}}
 	if plan, err := engine.Plan("ada", "set_budget", nil); err != nil || plan.Money.Adds != 10_000_000 {
 		t.Errorf("the engine does not take the page's plan that spends: %+v, %v", plan, err)
+	}
+
+	// The page's file is one of 48,000 zeros.
+	mug := File{Name: "mug.png", Type: "image/png", Bytes: make([]byte, 48_000)}
+	sends, err := readDefinition([]byte("program: {protocol: 1}\nhosts: [api.example.com]\nauth: {company: {headers: {X-Key: a}}}\n" + all(defined, section)[2]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer = jsontext.Value(found[4])
+	call.Args = nil
+	if err := errors.Join(json.Unmarshal([]byte(found[3]), &call), answer.Compact()); err != nil {
+		t.Fatal(err)
+	}
+	_, heard, err := sends.Tools[call.Tool].files(map[string]any{"product": "p-12", "picture": mug})
+	if kit := decoded([]byte(asJSON(heard))); err != nil || !reflect.DeepEqual(decoded([]byte(asJSON(call.Args))), kit) {
+		t.Errorf("the page's program hears %v, and the kit's %v, %v", call.Args, kit, err)
+	}
+	engine = &Engine{Given: module.Values{}, Agents: engine.Agents, t: t, def: sends, program: theAnswer(answer)}
+	plan, err := engine.Plan("ada", call.Tool, map[string]any{"product": "p-12", "picture": mug})
+	if err != nil {
+		t.Fatalf("the engine does not take the page's plan with a file: %v", err)
+	}
+	if sent, err := io.ReadAll(plan.Writes[0].Request.Body); err != nil || !bytes.Equal(sent, mug.Bytes) {
+		t.Errorf("the page's write sends %d bytes, %v", len(sent), err)
 	}
 
 	var listed []module.Class

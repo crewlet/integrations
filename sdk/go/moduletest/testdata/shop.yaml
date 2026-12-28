@@ -65,6 +65,17 @@ tools:
     by: program
     asks: {for: public}
     from: operate
+  illustrate:
+    about: Show a picture beside an app.
+    from: operate
+    args:
+      app: {about: Which app.}
+      picture: {about: What to show., kind: file}
+      sound: {about: What to play with it., kind: file, optional: true}
+      shots: {about: More to show., kind: files, optional: true}
+    by: program
+    asks:
+      for: public
   buy:
     about: Buy an advert.
     args: {campaign: {about: Which campaign to add it to., optional: true}}

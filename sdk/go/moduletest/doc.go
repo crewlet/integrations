@@ -92,6 +92,11 @@
 //
 // Nobody is asked here, so what an administrator would read is in the plan alone.
 //
+// A file that the agent gives stands among the arguments as a [File]. The plan's requests come
+// back with its content in them, and the vendor gets them like that:
+//
+//	args := map[string]any{"picture": moduletest.File{Name: "mug.png", Type: "image/png", Bytes: mug}}
+//
 // Where the definition has `spend`, a plan that spends is held to what the test's company
 // lets its agents spend:
 //

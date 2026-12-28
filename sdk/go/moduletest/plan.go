@@ -86,7 +86,7 @@ type Told struct {
 // one that spends more than the company lets it ([Engine.Spend]).
 //
 // What is given back has the words as the administrator reads them, and each request as the
-// program wrote it, without what signs it.
+// program wrote it, with the content of each file in its place and without what signs it.
 func (e *Engine) Plan(agent, tool string, args map[string]any) (module.PlanAnswer, error) {
 	e.t.Helper()
 	p, err := e.plan(agent, tool, args)
@@ -110,7 +110,7 @@ func (e *Engine) Allow(agent, tool string, args map[string]any) ([]Told, error) 
 	}
 	ctx, cancel := context.WithTimeout(e.t.Context(), maxMaking)
 	defer cancel()
-	r := e.making(agent)
+	r := e.making(agent, p.files)
 	all := make([]Told, 0, len(p.writes))
 	stops := false
 	for _, w := range p.writes {
@@ -129,9 +129,9 @@ func (e *Engine) Allow(agent, tool string, args map[string]any) ([]Told, error) 
 	return all, nil
 }
 
-// making is the engine making an agent's call itself.
-func (e *Engine) making(agent string) *run {
-	return &run{Engine: e, do: "plan", about: []string{agent}, writes: true, memory: &e.memory}
+// making is the engine making an agent's call itself, which gave these files.
+func (e *Engine) making(agent string, files map[string]File) *run {
+	return &run{Engine: e, do: "plan", about: []string{agent}, writes: true, files: files, memory: &e.memory}
 }
 
 // makes sends one request of a plan, and says what came of it.
@@ -199,7 +199,8 @@ type planned struct {
 	Refused *module.Refused `json:"refused"`
 
 	writes []planWrite
-	text   jsontext.Value // all of it
+	files  map[string]File // that the call gives
+	text   jsontext.Value  // all of it
 }
 
 // planWrite is one request of a plan. It has nothing else that a request of the program's
@@ -219,9 +220,10 @@ func (w *planWrite) request() request {
 	return request{Method: w.Method, URL: w.URL, As: w.As, Where: w.Where, Headers: w.Headers, Body: w.Body}
 }
 
-func (w *planWrite) body() (all []byte) {
+// body is what the write sends, but for what signs it. A file is left out that is not in files.
+func (w *planWrite) body(files map[string]File) (all []byte) {
 	for _, p := range w.Body {
-		all = append(all, p.text...)
+		all = append(append(all, p.text...), files[strings.TrimPrefix(p.file, "args.")].Bytes...)
 	}
 	return all
 }
@@ -229,7 +231,7 @@ func (w *planWrite) body() (all []byte) {
 // plan is an agent's call planned as the engine takes it.
 func (e *Engine) plan(agent, tool string, args map[string]any) (*planned, error) {
 	e.t.Helper()
-	question, err := e.calls(agent, tool, args, true)
+	question, files, err := e.calls(agent, tool, args, true)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +242,8 @@ func (e *Engine) plan(agent, tool string, args map[string]any) (*planned, error)
 	if err = e.above(agent, tool, p.Class); err != nil {
 		return nil, err
 	}
-	if err = e.making(agent).takesPlan(p); err != nil {
+	p.files = files
+	if err = e.making(agent, files).takesPlan(p); err != nil {
 		return nil, fmt.Errorf("the engine does not take the plan: %w", err)
 	}
 	if err = e.within(p); err != nil {
@@ -341,7 +344,7 @@ func (r *run) takesPlan(p *planned) error {
 		w := &p.writes[i]
 		write, err := r.takesWrite(fmt.Sprintf("writes[%d]", i), w, len(p.writes) > 1)
 		all, p.PlanAnswer.Writes = append(all, err), append(p.PlanAnswer.Writes, write)
-		written += len(w.URL) + len(w.body())
+		written += len(w.URL) + len(w.body(nil))
 	}
 	amiss(written > maxWritten, "the addresses and bodies of the writes are %d bytes long together, and the most is %d", written, maxWritten)
 	return errors.Join(all...)
@@ -394,7 +397,7 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 	if _, is := errors.AsType[unfetched](err); err != nil && !is { // which waits until it is allowed
 		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
 	}
-	req, err := http.NewRequestWithContext(r.t.Context(), w.Method, w.URL, bytes.NewReader(w.body()))
+	req, err := http.NewRequestWithContext(r.t.Context(), w.Method, w.URL, bytes.NewReader(w.body(r.files)))
 	if err != nil {
 		return write, err // which can't be, of an address and a method that the engine sends
 	}

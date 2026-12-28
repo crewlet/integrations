@@ -227,7 +227,7 @@ func asValues(kept map[string]string) module.Values {
 // `asks` in the definition is for [Engine.Plan] and [Engine.Allow].
 func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	e.t.Helper()
-	question, err := e.calls(agent, tool, args, false)
+	question, _, err := e.calls(agent, tool, args, false)
 	if err != nil {
 		return "", err
 	}
@@ -253,41 +253,45 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	return output, nil
 }
 
-// calls is an agent's call of a tool as the program is asked about it, and an error where
-// the engine would not ask. plans is whether it is to be planned.
-func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (map[string]any, error) {
+// calls is an agent's call of a tool as the program is asked about it, with the files that
+// it gives, and an error where the engine would not ask. plans is whether it is to be planned.
+func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (question map[string]any, files map[string]File, err error) {
 	def := e.def.Tools[tool]
 	switch {
 	case def == nil || def.By != byProgram:
-		return nil, fmt.Errorf("the definition has no tool %q by: program", tool)
+		return nil, nil, fmt.Errorf("the definition has no tool %q by: program", tool)
 	case def.Asks != nil && !plans:
-		return nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
+		return nil, nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
 	case def.Asks == nil && plans:
-		return nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
+		return nil, nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
 	}
 	who, err := e.turnedOn(agent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !e.has(who, def) {
-		return nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
+		return nil, nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
 	}
 	about, err := e.about(agent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	text, err := jsonv2.Marshal(args)
+	files, heard, err := def.files(args)
 	if err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
+	}
+	text, err := jsonv2.Marshal(heard)
+	if err != nil {
+		return nil, nil, err
 	}
 	var plain map[string]any
 	if err = jsonv2.Unmarshal(text, &plain); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err = def.amiss(plain); err != nil {
-		return nil, fmt.Errorf("the engine does not make this call: %w", err)
+		return nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
-	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, nil
+	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, files, nil
 }
 
 // turnedOn is an agent that the connection is on for, with all it takes to be used.
@@ -329,12 +333,13 @@ func called(handle string) string {
 type run struct {
 	*Engine
 	do      string
-	about   []string // the agents whose question it is, none for the company's
-	writes  bool     // whether a request may change something at the vendor
-	own     bool     // whether one that does has to be signed with the agent's own
-	keeping bool     // whether what a request brings is kept
-	told    string   // the place of the one secret that a body may have, if any
-	from    []string // what alone is told of the company, and then no request may go out
+	about   []string        // the agents whose question it is, none for the company's
+	writes  bool            // whether a request may change something at the vendor
+	own     bool            // whether one that does has to be signed with the agent's own
+	keeping bool            // whether what a request brings is kept
+	told    string          // the place of the one secret that a body may have, if any
+	files   map[string]File // those that a body may have, by the argument of the call; nil where it may have none
+	from    []string        // what alone is told of the company, and then no request may go out
 	within  time.Duration
 	memory  *memory
 	brought []string // the secrets that requests have brought
