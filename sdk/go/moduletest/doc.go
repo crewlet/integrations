@@ -125,6 +125,17 @@
 //		t.Errorf("the change stands like this: %+v, %v", got, err)
 //	}
 //
+// # The company's work
+//
+// [Engine.TrackerProjects] asks which projects there are, where the definition has
+// `jobs.tracker: {by: program}`. Any of these that is not in the answer is a problem on the
+// connection's page:
+//
+//	got, err := engine.TrackerProjects("ENG", "OPS")
+//	if err != nil || !slices.Equal(got, []string{"ENG"}) {
+//		t.Errorf("there are %v, %v", got, err)
+//	}
+//
 // # What works once
 //
 // Where a value of the company's is `issued:` with `next:`, the kit asks the vendor for it, by

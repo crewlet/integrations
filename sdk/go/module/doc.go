@@ -95,6 +95,13 @@
 // and what was reported, and the merge. It says how things stand, and what follows from that
 // is the engine's to decide.
 //
+// # The company's work
+//
+// An app that keeps work says so under `jobs.tracker`, with the address of an item for links to
+// it, and the company chooses it as its tracker or doesn't. A program that can say which
+// projects there are has [Program.TrackerProjects]: a key with a typo in it, on a unit of the
+// company's, is then said to somebody.
+//
 // # What a program can reach
 //
 // It is a WebAssembly command for WASI preview 1, which Go builds by itself:

@@ -491,6 +491,26 @@ func TestTheQuestionAboutAThread(t *testing.T) {
 	asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"chat_thread\""}`)
 }
 
+// THE PROJECTS OF THE COMPANY'S TRACKER: the question reaches the handler whole. One that
+// finds none of them says so in an empty list, which is no missing answer.
+func TestTheQuestionAboutProjects(t *testing.T) {
+	const question = `{"do":"tracker_projects",` + base + `,"keys":["ENG","OPS"],"agents":[{"handle":"ada"}]}`
+	var there []string
+	var refused error
+	p := module.Program{TrackerProjects: func(_ context.Context, _ *module.Run, q module.ProjectsQuestion) ([]string, error) {
+		if !slices.Equal(q.Keys, []string{"ENG", "OPS"}) || len(q.Agents) != 1 || q.Connection != "tracker-eu" {
+			t.Errorf("the handler has %+v", q)
+		}
+		return there, refused
+	}}
+	asks(t, p, question).ends(`{"answer":{"projects":[]}}`)
+	there = []string{"ENG"}
+	asks(t, p, question).ends(`{"answer":{"projects":["ENG"]}}`)
+	refused = &module.Refused{Said: "The key may not list projects."}
+	asks(t, p, question).ends(`{"answer":{"refused":{"said":"The key may not list projects."}}}`)
+	asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"tracker_projects\""}`)
+}
+
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {

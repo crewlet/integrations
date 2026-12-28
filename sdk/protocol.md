@@ -259,6 +259,7 @@ The definition decides what is asked:
 | [`tool`](#tool) | `by: program` in a tool without `asks` | Where the tool has `writes: true` | 1 minute away |
 | [`plan`](#plan) | `by: program` in a tool with `asks` | No | 1 minute away |
 | [`chat_thread`](#chat_thread) | `jobs.chat: {thread: {by: program}}` | No | 5 seconds away |
+| [`tracker_projects`](#tracker_projects) | `jobs.tracker: {by: program}` | No | 1 minute away |
 | [`code_change`](#code_change), [`code_checks`](#code_checks), [`code_contains`](#code_contains), [`code_repositories`](#code_repositories), [`code_branches`](#code_branches) | `jobs.code_host: {by: program}` | No | 1 minute away |
 | [`code_merge`](#code_merge) | `jobs.code_host: {by: program}` | Yes, signed as the agent | 1 minute away |
 | [`code_commit`](#code_commit), [`code_files`](#code_files), [`code_file`](#code_file) | `jobs.code_host: {by: program, files: true}` | No | 1 minute away |
@@ -271,7 +272,7 @@ program:
   looks_as: agents
 ```
 
-`check`, `check_holds`, `atlas` and `options` then have `agents`: all that are on at the connection and can sign in, in the company's order, and never none.
+`check`, `check_holds`, `atlas`, `options` and `tracker_projects` then have `agents`: all that are on at the connection and can sign in, in the company's order, and never none.
 
 ```json
 {"agents": [{"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}]}
@@ -1079,6 +1080,31 @@ The program is asked when an agent was woken by a message under another one. The
 | `short` | Whether the newest are missing, as where the app lists a thread from its start and there was no time to come to its end |
 
 A `refused` is that this account may not read the thread. After that, and after a `failed`, the agent works without it, and is told to read the thread itself.
+
+### `tracker_projects`
+
+Which of these projects are there? This is for an app that keeps work:
+
+```yaml
+jobs:
+  tracker:
+    by: program
+    items: "https://{company.site}.example.com/browse/{key}"
+```
+
+A company chooses such an app as its tracker, by the name of its connection. `items` is where an item's page is, and links to one are then drawn with the app's logo and the item's key. It has `{key}` once, alone between two slashes, no query, and a value of the company's, so that nobody else's items pass for the company's. It asks the program nothing. Each of the two may be left out, and not both. An event has to say which item it is about (`work`), or the job is refused.
+
+The engine asks while the company has the app as its tracker, on every look at the connection. The keys are what the company wrote as the `project` of a unit or an agent, in capital letters, 100 at the most in one question.
+
+```json
+{"keys": ["ENG", "OPS"]}
+```
+
+```json
+{"projects": ["ENG"]}
+```
+
+`projects` are those of the `keys` that are there, in any case, and an empty list where none is. Each one that is left out is a problem on the connection's page: work there reaches nobody. So say nothing you don't know. A request that failed is a failed run or a `refused`, and never a shorter list. A program that [looks as the agents](#questions) names a project that any of them sees, and is asked only while all that are on can sign in.
 
 ### `code_change`
 
