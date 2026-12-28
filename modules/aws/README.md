@@ -58,7 +58,7 @@ Later:
 - **Turned off.** AWS's `AWSDenyAll` is attached first, which stops the agent within about 2 minutes, and then the rest is detached. The role stays, so CloudTrail goes on naming it. Turned on again, the agent has the same role.
 - **Removed.** The role is deleted, which ends its sessions at once.
 - **Changed in IAM.** A policy of AWS's that nobody gave here is detached. A policy of your own, an inline policy or another trust is something Crewlet may not touch: the agent's row names it, and says what to do.
-- **Taken out of the boundary in IAM.** Then nothing holds what the role can do, and Crewlet can't even turn the agent off, since its own role works only inside the boundary. The agent's row says so. Set the role's permissions boundary to `crewlet-<name>-seat-boundary` again, or delete the role.
+- **Taken out of the boundary in IAM.** Then nothing holds what the role can do, and Crewlet can change nothing on it, since its own role works only inside the boundary. The agent goes on working with it until you turn it off. Then it signs in no more, and its last session ends within 15 minutes. The agent's row says what to do: set the role's permissions boundary to `crewlet-<name>-seat-boundary` again, or delete the role.
 - **Disconnected.** The agents' roles are deleted. The stack is yours: delete `crewlet-<name>` in CloudFormation.
 
 An account has 1,000 IAM roles unless you ask for more, and each agent takes one. A role holds 10 policies: at Administer with **Let agents read IAM**, four are taken.
