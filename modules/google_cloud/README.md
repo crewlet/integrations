@@ -6,6 +6,8 @@ Each agent has a **service account of its own**, at the level you choose, on the
 
 **Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
 
+Your agents can work in Google's [other products](#googles-other-products) too: Search Console. They rest on the same setup.
+
 ## Connect
 
 You need to be able to make a project, and to be an Owner of the projects that agents will work in.
@@ -141,7 +143,7 @@ Later:
 - **Changed at Google.** A role that Crewlet may give is put right. Any other one is not Crewlet's to take: the agent's row names it.
 - **Disconnected.** The agents' accounts are deleted. What the script made is yours: delete the identity project, and on each other project the bindings of `crewlet-provisioner`.
 
-A project has 100 service accounts unless you ask Google for more, and each agent takes one.
+A project has 100 service accounts unless you ask Google for more, and each agent takes one. An agent of Google's other products takes one more.
 
 ### One more role
 
@@ -192,6 +194,31 @@ It asks for no configuration, label, description, environment or data. To undo i
 ## A check
 
 An agent can have Crewlet wait until an API is on, or off, in one of the projects (`api_enabled`).
+
+## Google's other products
+
+Each is a product of its own on the same page: connect Google Cloud first, then the product. Its agents don't need anything on your Google Cloud projects.
+
+An agent signs in to all of them as one Google account, `cg-` and its short name, which is in the identity project and says `Made by Crewlet for its agent` and its handle. It is not the account that it has for Google Cloud. The first of the products that you turn the agent on for makes it. It is turned off once the agent is on at none of them, and deleted once none has it. No key is made here either: the engine signs in as it for an hour at a time, with the least that each call needs.
+
+**A person adds the account at Google**, since none of the products lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself.
+
+Crewlet turns the products' APIs on in the identity project, and makes one more account there, `crewlet-reader`, which says `Made by Crewlet to read for the company.` Add it as well and the form lists what there is to choose from. Without it you type that.
+
+### Search Console
+
+| Level | At Google | What the agent can do |
+|---|---|---|
+| Read | Restricted user | Read search performance, sitemaps and how Google has a page |
+| Operate | Full user | All that, and submit and remove sitemaps. As an owner also tell Google about new pages |
+| Administer | Owner | All that, and ask you to verify a property, to change who owns it, or to remove it |
+
+- **Telling Google about a page** is for pages with a job posting or a live stream alone: that is Google's rule for its Indexing API. The agent is told so, and Crewlet doesn't open the page to see.
+- **An agent can become an owner** of a property that it can prove: it gets a token, puts it on the site or in its DNS, and an administrator allows the last step.
+
+### What is asked first
+
+A change that somebody can take back and that costs nothing more is made at once and written down. An administrator is asked about the rest, with what there is now and what there would be: what spends, what customers read, who has access, a link to another product, how long data is kept, and whatever is deleted or archived. `operations` tells the agent which is which, for every method of these APIs.
 
 ## What it does not do
 

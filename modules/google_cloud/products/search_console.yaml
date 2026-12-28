@@ -1,0 +1,252 @@
+# Google Search Console. A property is what an agent is narrowed to. The program makes each
+# agent a Google service account, which a person adds to its properties, since Google has no API
+# for that. Every call is signed as that account and held to the agent's properties first.
+title: Google Search Console
+summary: Agents read how your sites do in Google Search, submit sitemaps and look at how Google has a page, each as an account of its own.
+category: analytics
+hosts:
+  - searchconsole.googleapis.com
+  - www.googleapis.com # Site Verification
+  - indexing.googleapis.com
+  - iam.googleapis.com
+  - iamcredentials.googleapis.com
+  - serviceusage.googleapis.com
+
+program:
+  reads:
+    - {post: "https://searchconsole.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query"}
+    - {post: "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"}
+    - {post: "https://www.googleapis.com/siteVerification/v1/token"}
+
+company:
+  steps:
+    - "Save this form. Crewlet turns on the APIs of Search Console and makes an account that reads which properties you have."
+    - "In [Search Console](https://search.google.com/search-console/users), open **Settings > Users and permissions** of each property and add **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** as a **Restricted user**. Without it you type the properties yourself."
+    - "Turn agents on, on the **Agents** tab. It shows which account to add to which property."
+  settings:
+    sites:
+      kind: list
+      label: Properties
+      hint: "The ones that agents may be given, as Google writes them, with the slash at an address's end. Leave it empty for all that you have."
+      optional: true
+      shape: {pattern: "sc-domain:[a-z0-9.-]+|https?://[^?#\\s]+/", says: "such as https://www.example.com/ or sc-domain:example.com"}
+  keeps:
+    reader_id: {by: program}
+    reader_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{company.reader_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/webmasters.readonly"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Reads search performance, sitemaps and how Google has a page."
+      - value: operate
+        label: Operate
+        note: "All Read does, and submits and removes sitemaps. As an owner it also tells Google about pages with job postings and live streams."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "All Operate does, and asks an administrator to verify a property, to change who owns it, or to remove it."
+        administers: true
+    scope:
+      label: Properties
+      one: property
+      required: true
+      shape: {pattern: "sc-domain:[a-z0-9.-]+|https?://[^?#\\s]+/", says: "such as https://www.example.com/ or sc-domain:example.com"}
+    changes:
+      create:
+        - "Make it a Google service account of its own, or use the one it has for another product of Google"
+        - {say: "Let Crewlet sign in as it, for an hour at a time", verb: grant}
+        - {say: "Have a person add it to {scope} with {level}", verb: scope}
+      enable:
+        - "Turn its Google account on"
+        - {say: "Have a person add it to {scope} with {level}", verb: scope}
+      level: ["Have a person give it {level} on {scope}"]
+      scope: ["Have a person add it to {scope}"]
+      disable: ["Turn its Google account off, unless another product of Google needs it"]
+      remove: ["Delete its Google account, unless it has it for another product of Google"]
+  keeps:
+    account_id: {label: Account ID, by: program}
+    read_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/webmasters.readonly"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    manage_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/webmasters"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    prove_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/siteverification.verify_only"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    own_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/siteverification"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    index_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/indexing"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+
+auth:
+  provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
+  reader: {headers: {Authorization: "Bearer {company.reader_token}"}}
+  read: {headers: {Authorization: "Bearer {agent.read_token}"}}
+  manage: {headers: {Authorization: "Bearer {agent.manage_token}"}}
+  prove: {headers: {Authorization: "Bearer {agent.prove_token}"}}
+  own: {headers: {Authorization: "Bearer {agent.own_token}"}}
+  index: {headers: {Authorization: "Bearer {agent.index_token}"}}
+
+answers:
+  says: error.message
+
+tools:
+  operations:
+    about: >-
+      Find a method of the Search Console, Site Verification and Indexing APIs: its ID, which tool calls it, whether that
+      asks an administrator, and which role it takes at Google. read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or address, such as sitemaps or webResource.", optional: true}
+      kind: {about: The tool that calls it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  sites:
+    about: List your properties and what your account is at each.
+    by: program
+    writes: false
+  search_analytics:
+    about: >-
+      Read how a property does in Google Search: clicks, impressions, click-through rate and average position, by search,
+      page, country, device or day. Google counts the days in Pacific time.
+    args:
+      site: {about: "The property, as sites lists it: https://www.example.com/ or sc-domain:example.com."}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range.", optional: true}
+      end: {about: The last day., optional: true}
+      dimensions: {about: "What a row is of, in this order: date, hour, query, page, country, device, searchAppearance. One row for all where you give none.", kind: list, optional: true}
+      filters: {about: "What a row has to have, all of it, each as a dimension, how it compares and a value: query contains shoes. It compares by contains, equals, notContains, notEquals, includingRegex or excludingRegex.", kind: list, optional: true}
+      type: {about: "Which search: web, which is usual, or another.", options: [web, image, video, news, discover, googleNews], optional: true}
+      data_state: {about: "final, which is usual, has whole days alone, all has the newest too, and hourly_all goes with the dimension hour.", options: [final, all, hourly_all], optional: true}
+      aggregation: {about: "Whether the pages of a property count as one. Google chooses where you leave it out.", options: [auto, byProperty, byPage], optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+      from: {about: How many rows to pass over. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  sitemaps:
+    about: List a property's sitemaps with their errors, their warnings and how much Google found in them.
+    args:
+      site: {about: "The property, as sites lists it: https://www.example.com/ or sc-domain:example.com."}
+      index: {about: "The address of a sitemap index, to list what is in that.", optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  inspect_url:
+    about: >-
+      Read how Google has a page of yours: whether it is indexed, when it was read last, its canonical address and its rich
+      results. It says nothing of the page as it is this minute, and can't ask Google to index it.
+    args:
+      url: {about: The page's whole address.}
+      language: {about: "The language of Google's words, such as de. English where you leave it out.", optional: true}
+    by: program
+    writes: false
+  verification_token:
+    about: Get what proves that your account owns a property, and where to put it. Once it is there, call verify_site.
+    args:
+      site: {about: "The property, as sites lists it: https://www.example.com/ or sc-domain:example.com."}
+      method: {about: "How Google looks for it: META, FILE, ANALYTICS or TAG_MANAGER for an address, and DNS_TXT or DNS_CNAME for a domain.", options: [META, FILE, ANALYTICS, TAG_MANAGER, DNS_TXT, DNS_CNAME]}
+    by: program
+    writes: false
+  read:
+    about: Call any method that only reads, in one of your properties. You get Google's JSON, and a long answer in parts.
+    args:
+      operation: {about: "The method's ID, such as webmasters.sites.get."}
+      path: {about: "What stands in its address, each as name=value: siteUrl=https://www.example.com/", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  submit_sitemap:
+    about: Give Google a sitemap of a property, or have it read one again. It is done at once.
+    args:
+      site: {about: "The property, as sites lists it: https://www.example.com/ or sc-domain:example.com."}
+      sitemap: {about: The sitemap's whole address.}
+    by: program
+    from: operate
+    asks: {for: public}
+  notify_indexing:
+    about: >-
+      Tell Google that a page is new, has changed or is gone. Google allows this for pages with a job posting or a live
+      stream alone, so call it for no other. Your account has to be an owner of the property. It is done at once.
+    args:
+      url: {about: The page's whole address.}
+      gone: {about: "That the page is gone: it answers 404 or 410, or says noindex.", kind: toggle, optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  verify_site:
+    about: Ask an administrator to let your account become an owner of a property, once its token is in its place.
+    args:
+      site: {about: "The property, as sites lists it: https://www.example.com/ or sc-domain:example.com."}
+      method: {about: The same method that you got the token for., options: [META, FILE, ANALYTICS, TAG_MANAGER, DNS_TXT, DNS_CNAME]}
+    by: program
+    from: administer
+    asks: {for: admin}
+  update_owners:
+    about: Ask an administrator to make somebody an owner of a property, or to take somebody off its owners.
+    args:
+      site: {about: "The property, as sites lists it: https://www.example.com/ or sc-domain:example.com."}
+      add: {about: The emails of new owners., kind: list, optional: true}
+      remove: {about: The emails of owners to take off., kind: list, optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}
+  change:
+    about: Call any other method that changes something and that takes nobody's word, such as removing a sitemap.
+    args:
+      operation: {about: "The method's ID, such as webmasters.sitemaps.delete."}
+      path: {about: "What stands in its address, each as name=value: siteUrl=https://www.example.com/", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  administer:
+    about: Ask an administrator to add, verify or remove a property, or to change who owns it, by the method's ID.
+    args:
+      operation: {about: "The method's ID, such as webmasters.sites.delete."}
+      path: {about: "What stands in its address, each as name=value: siteUrl=https://www.example.com/", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}

@@ -3,8 +3,17 @@
 package main
 
 import (
+	_ "time/tzdata" // Reports count their days in a time zone of their own.
+
 	"github.com/crewlet/integrations/modules/google_cloud/cloud"
+	"github.com/crewlet/integrations/modules/google_cloud/searchconsole"
 	"github.com/crewlet/integrations/sdk/go/module"
 )
 
-func main() { module.Serve(cloud.Program()) }
+func main() {
+	program := cloud.Program()
+	program.Products = map[string]module.Program{
+		"search_console": searchconsole.Program(),
+	}
+	module.Serve(program)
+}
