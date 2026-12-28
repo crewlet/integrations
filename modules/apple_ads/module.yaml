@@ -4,7 +4,7 @@
 # change can spend, which the company's own limits hold.
 format: 1
 name: apple_ads
-version: 0.1.0
+version: 0.1.1
 title: Apple Ads
 summary: Agents run App Store and Maps campaigns within your spending limits, and an administrator allows what costs more.
 category: advertising
@@ -35,7 +35,7 @@ company:
         by: program
         label: Public key
         hint: "Paste all of it under **Account Settings > API**, signed in as the API user."
-        language: yaml
+        language: text
         from: [company.key]
     team_id:
       kind: text

@@ -50,6 +50,9 @@ type Operation struct {
 	// Text says that its answer is no JSON, such as a report as CSV.
 	Text bool
 
+	// Upload says that its body is a file and nothing else ([Call.File]).
+	Upload bool
+
 	// Repeats are the parameters of its query, in lowerCamel, that Google takes more than once.
 	Repeats []string
 
@@ -215,6 +218,9 @@ func (c *Catalog) line(op Operation, level string) string {
 			}
 		}
 		parts = append(parts, asks)
+	}
+	if op.Upload {
+		parts = append(parts, "sends a file")
 	}
 	if op.Final {
 		parts = append(parts, "can't be undone")

@@ -161,6 +161,10 @@ func (d *definition) fits(p module.Program) error {
 	one(len(d.Agent.Access.Trips) > 0, p.TripBack != nil, "agent.access.trips", "TripBack")
 	one(d.Jobs.Chat.threads(), p.ChatThread != nil, "jobs.chat.thread", "ChatThread")
 	one(d.Jobs.Tracker.says(), p.TrackerProjects != nil, "jobs.tracker", "TrackerProjects")
+	one(d.Jobs.Knowledge != nil, p.Knowledge.Search != nil, "jobs.knowledge", "Knowledge.Search")
+	one(d.Jobs.Knowledge != nil, p.Knowledge.Pages != nil, "jobs.knowledge", "Knowledge.Pages")
+	one(d.Jobs.Knowledge != nil, p.Knowledge.Read != nil, "jobs.knowledge", "Knowledge.Read")
+	one(d.Jobs.Knowledge != nil, p.Knowledge.Spaces != nil, "jobs.knowledge", "Knowledge.Spaces")
 	var reads, holds []string
 	for name, c := range p.Checks {
 		if c.Read != nil {
@@ -391,6 +395,7 @@ type run struct {
 	about   []string        // the agents whose question it is, none for the company's
 	writes  bool            // whether a request may change something at the vendor
 	own     bool            // whether one that does has to be signed with the agent's own
+	alone   bool            // whether every one has to be
 	keeping bool            // whether what a request brings is kept
 	told    string          // the place of the one secret that a body may have, if any
 	files   map[string]File // those that a body may have, by the argument of the call; nil where it may have none

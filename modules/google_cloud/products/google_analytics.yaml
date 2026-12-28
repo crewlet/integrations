@@ -12,6 +12,10 @@ hosts:
   - iam.googleapis.com
   - iamcredentials.googleapis.com
   - serviceusage.googleapis.com
+# An agent with one of Google's own servers goes around its level and its properties.
+replaces:
+  - {title: Google's Analytics MCP server, package: analytics-mcp}
+  - {title: Google's Analytics MCP server, package: google-analytics-mcp}
 
 program:
   reads:

@@ -78,6 +78,9 @@ type Program struct {
 	// right, so an error is better than a list that may lack some.
 	TrackerProjects func(ctx context.Context, run *Run, q ProjectsQuestion) ([]string, error)
 
+	// Knowledge answers for the company's pages, for `jobs.knowledge`.
+	Knowledge Knowledge
+
 	// Code answers for the company's code, for `jobs.code_host`.
 	Code Code
 
@@ -240,10 +243,9 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 	case "chat_thread":
 		return ask(ctx, run, do, question, orRefuses(p.ChatThread))
 	case "tracker_projects":
-		if p.TrackerProjects == nil {
-			break
-		}
-		return ask(ctx, run, do, question, p.projects)
+		return ask(ctx, run, do, question, listed("projects", p.TrackerProjects))
+	case "knowledge_search", "knowledge_pages", "knowledge_read", "knowledge_spaces", "knowledge_write", "knowledge_delete":
+		return p.Knowledge.ask(ctx, run, do, question)
 	}
 	return p.Code.ask(ctx, run, do, question)
 }

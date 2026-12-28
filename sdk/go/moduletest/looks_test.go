@@ -659,6 +659,18 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 			"the program has Code.Files, and jobs.code_host does not say files: true",
 			"the program has Code.File, and jobs.code_host does not say files: true",
 		}},
+		"none about pages": {binder, module.Program{}, []string{
+			"jobs.knowledge is by: program, and the program has no Knowledge.Search",
+			"jobs.knowledge is by: program, and the program has no Knowledge.Pages",
+			"jobs.knowledge is by: program, and the program has no Knowledge.Read",
+			"jobs.knowledge is by: program, and the program has no Knowledge.Spaces",
+		}},
+		"pages of no wiki": {lounge, module.Program{ChatThread: recalls(module.ChatThreadAnswer{}).ChatThread, Knowledge: bound(module.Knowledge{}).Knowledge}, []string{
+			"the program has Knowledge.Search, and jobs.knowledge is not by: program",
+			"the program has Knowledge.Pages, and jobs.knowledge is not by: program",
+			"the program has Knowledge.Read, and jobs.knowledge is not by: program",
+			"the program has Knowledge.Spaces, and jobs.knowledge is not by: program",
+		}},
 		"none about projects": {tracks(t), module.Program{}, []string{"jobs.tracker is by: program, and the program has no TrackerProjects"}},
 		"none about an event": {fetchingBoard(t), fetching(nil), []string{"an event's fetch is by: program, and the program has no Fetch"}},
 		"one about an event that asks for none": {board, fetching(has[module.FetchQuestion](module.FetchAnswer{})), []string{
