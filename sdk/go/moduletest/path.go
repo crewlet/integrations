@@ -14,7 +14,7 @@ import (
 
 // message is what a path reads: a vendor's answer, or a request of the program's.
 type message struct {
-	body          any // decoded JSON
+	body          any // decoded JSON, or an [xmlBody]
 	header, query func(name string) (string, bool)
 }
 
@@ -142,10 +142,17 @@ func (p path) there(m message) bool {
 
 // leadsTo is all that stands at the path in a body, in order.
 func (p path) leadsTo(body any) []any {
+	document, isXML := body.(xmlBody)
+	if isXML {
+		body = map[string]any(document)
+	}
 	at := []any{body}
 	for _, s := range p.steps {
 		var next []any
 		for _, v := range at {
+			if _, isList := v.([]any); isXML && !isList && s.item != aKey {
+				v = []any{v} // XML has no lists: a single element is all there was to list
+			}
 			switch v := v.(type) {
 			case map[string]any:
 				if inner, there := v[s.key]; there && s.item == aKey {

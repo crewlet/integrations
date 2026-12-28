@@ -45,8 +45,11 @@ func (e *Engine) Options() (module.OptionsAnswer, error) {
 // person reads.
 func (e *Engine) takesOptions(o *module.OptionsAnswer) error {
 	a := &e.def.Agent.Access
-	if most := max(len(o.Levels), len(o.Permissions), len(o.Grants), len(o.GrantScope), len(o.Spend)); most > maxOf {
+	if most := max(len(o.Levels), len(o.Permissions), len(o.GrantScope), len(o.Spend)); most > maxOf {
 		return fmt.Errorf("it offers %d of one thing, and the most is %d", most, maxOf)
+	}
+	if len(o.Grants) > maxOffered {
+		return fmt.Errorf("it offers %d grants, and the most is %d", len(o.Grants), maxOffered)
 	}
 	levels := map[string]bool{}
 	for i := range o.Levels {

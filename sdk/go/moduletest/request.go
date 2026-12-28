@@ -135,7 +135,7 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 		all := headers.Values(name)
 		return strings.Join(all, ", "), len(all) > 0
 	}
-	answer := message{body: decoded(body), header: header}
+	answer := message{body: answered(body), header: header}
 	out.Status, out.Outcome = status, r.def.Answers.outcome(status, answer)
 	if out.Outcome == module.OutcomeYes && len(q.Keeps) > 0 {
 		out.Unkept = t.keep(q, answer)
@@ -234,6 +234,8 @@ func (t *turn) place(name string) (any, error) {
 		return t.agent, nil
 	case "agent.name":
 		return called(t.agent), nil
+	case "agent.short":
+		return short(t.agent), nil
 	}
 	of, inHalf := t.def.half(name)
 	if of == nil {
@@ -286,6 +288,9 @@ func (t *turn) allows(q request) (*outgoing, error) {
 		return nil, refuse("a request needs a url")
 	case bodiless && len(q.Body) > 0:
 		return nil, refuse("a %s has no body", q.Method)
+	}
+	if t.from != nil {
+		return nil, refuse("%q is answered without a request: it is asked while somebody types", t.do)
 	}
 	o := &outgoing{method: q.Method, header: http.Header{}}
 	if err := o.heads(q.Headers); err != nil {
