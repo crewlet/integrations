@@ -1,11 +1,11 @@
-# Meta Ads, for the ad accounts of a company's business portfolio. Every call is made as one
-# system user of the company's, with the least of its three tokens that covers it, and carries
-# the proof that whoever sends it has the app's secret too. The program holds each call to the
+# Meta Ads, for the ad accounts of a company's business portfolio. A call is made as the company's
+# system user, with the least of its three tokens that covers it, or as the agent's own where the
+# company gives it one. It carries the proof that whoever sends it has the app's secret too. The program holds each call to the
 # ad accounts of the agent that asks, and says what a change can spend, which the company's own
 # limits hold.
 format: 1
 name: meta_ads
-version: 0.1.0
+version: 0.2.0
 title: Meta Ads
 summary: Agents run Facebook and Instagram ads within your spending limits, and an administrator allows what costs more.
 category: advertising
@@ -54,10 +54,52 @@ company:
       label: Admin token
       hint: "Tick **business_management** too. It makes only account changes that an administrator allows."
       optional: true
+    business_id:
+      kind: text
+      label: Business portfolio ID
+      hint: "**Business Settings > Business info** shows it. Only for agents with a system user of their own."
+      example: "123456789012345"
+      shape: {pattern: "[0-9]{5,24}", says: digits alone}
+      optional: true
+    maker_token:
+      kind: secret
+      label: Admin system user's token
+      hint: "Only for agents with a system user of their own. Generate it for an **Admin** system user, with **business_management** and **ads_management**."
+      more: "It makes the agents' system users and their tokens and assigns them their ad accounts. No agent works with it."
+      optional: true
   check: {by: program}
 
 agent:
+  keeps:
+    token: {label: Token, secret: true, by: program}
   access:
+    by: program
+    company: default
+    rotates: true
+    changes:
+      create:
+        - {say: "Make an Employee system user for {agent}", note: "Meta deletes no system user, and lets a portfolio have few of them."}
+        - {say: "Assign it its ad accounts at {level}", verb: grant}
+        - {say: "Make its token, for 60 days", verb: mint}
+      enable:
+        - {say: "Assign its system user its ad accounts at {level}", verb: grant}
+        - {say: "Revoke the tokens that it has", verb: revoke}
+        - {say: "Make a new token, for 60 days", verb: mint}
+      level:
+        - {say: "Change its tasks on its ad accounts to {level}", verb: rerole}
+        - {say: "Revoke its token", verb: revoke}
+        - {say: "Make one with the permissions of {level}", verb: mint}
+      scope: ["Change its ad accounts to {scope}"]
+      mint:
+        - {say: "Revoke the tokens that it has", verb: revoke}
+        - {say: "Make a new token, for 60 days", verb: mint}
+      rotate:
+        - {say: "Revoke its token", verb: revoke}
+        - {say: "Make a new one, for 60 days", verb: mint}
+      disable: ["Take the ad accounts from its system user"]
+      revoke: ["Revoke its token"]
+      remove:
+        - {say: "Stop managing its system user", note: "Meta deletes no system user, so it stays there with no ad account and no token."}
     levels:
       - value: read
         label: Read
@@ -100,6 +142,14 @@ auth:
     headers: {Authorization: "Bearer {company.admin_token}"}
     query: {appsecret_proof: "{hmac}"}
     hmac: {hash: sha256, signs: "{company.admin_token}", secret: "{company.app_secret}", value: "{hex}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+    query: {appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{agent.token}", secret: "{company.app_secret}", value: "{hex}"}
+  maker:
+    headers: {Authorization: "Bearer {company.maker_token}"}
+    query: {appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.maker_token}", secret: "{company.app_secret}", value: "{hex}"}
   # The check alone uses this one, to see whether Meta asks for the proof.
   unproven:
     headers: {Authorization: "Bearer {company.read_token}"}
@@ -115,6 +165,14 @@ auth:
   about_admin:
     headers: {Authorization: "Bearer {company.app_id}|{company.app_secret}"}
     query: {input_token: "{company.admin_token}", appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.app_id}|{company.app_secret}", secret: "{company.app_secret}", value: "{hex}"}
+  about_agent:
+    headers: {Authorization: "Bearer {company.app_id}|{company.app_secret}"}
+    query: {input_token: "{agent.token}", appsecret_proof: "{hmac}"}
+    hmac: {hash: sha256, signs: "{company.app_id}|{company.app_secret}", secret: "{company.app_secret}", value: "{hex}"}
+  about_maker:
+    headers: {Authorization: "Bearer {company.app_id}|{company.app_secret}"}
+    query: {input_token: "{company.maker_token}", appsecret_proof: "{hmac}"}
     hmac: {hash: sha256, signs: "{company.app_id}|{company.app_secret}", secret: "{company.app_secret}", value: "{hex}"}
 
 answers:

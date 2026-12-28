@@ -42,7 +42,11 @@ type desk struct {
 }
 
 func deskOf(run *module.Run, q module.Question, of module.Caller) *desk {
-	return &desk{api: apiOf(run, q), scope: of.Scope, portfolio: of.Settings.On("business_resources")}
+	d := &desk{api: apiOf(run, q), scope: of.Scope, portfolio: of.Settings.On("business_resources")}
+	if of.As == module.AsOwn {
+		d.agent = of.Handle
+	}
+	return d
 }
 
 var (
@@ -280,14 +284,17 @@ func (d *desk) accountOf(ctx context.Context, id string) (account, error) {
 	})
 }
 
+// reached is what a system user was assigned when somebody last looked.
+type reached struct {
+	Accounts []account `json:"accounts"`
+	Read     time.Time `json:"read"`
+}
+
 // reach are the ad accounts that the system user is assigned. again reads them anew.
 func (a *api) reach(ctx context.Context, again bool) ([]account, error) {
-	var kept struct {
-		Accounts []account `json:"accounts"`
-		Read     time.Time `json:"read"`
-	}
+	var kept reached
 	if !again {
-		if there, err := a.run.Recall(ctx, "accounts", &kept); err == nil && there && a.now.Sub(kept.Read) < reachFor {
+		if there, err := a.run.Recall(ctx, a.of("accounts"), &kept); err == nil && there && a.now.Sub(kept.Read) < reachFor {
 			return kept.Accounts, nil
 		}
 	}
@@ -298,7 +305,7 @@ func (a *api) reach(ctx context.Context, again bool) ([]account, error) {
 	}); err != nil {
 		return nil, err
 	}
-	a.remember(ctx, "accounts", kept)
+	a.remember(ctx, a.of("accounts"), kept)
 	return kept.Accounts, nil
 }
 

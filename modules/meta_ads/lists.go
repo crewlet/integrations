@@ -35,10 +35,14 @@ func accounts(ctx context.Context, run *module.Run, q module.ToolQuestion) (any,
 		Accounts []row  `json:"accounts"`
 		Tier     string `json:"access_tier,omitempty"`
 	}{Accounts: []row{}}
+	whose := "the company's system user"
+	if d.agent != "" {
+		whose = "your own system user"
+	}
 	for _, id := range d.scope {
 		i := slices.IndexFunc(all, func(a account) bool { return a.ID == id })
 		if i < 0 {
-			out.Accounts = append(out.Accounts, row{Account: id, Status: "the company's system user is not assigned to it"})
+			out.Accounts = append(out.Accounts, row{Account: id, Status: whose + " is not assigned to it"})
 			continue
 		}
 		a := all[i]

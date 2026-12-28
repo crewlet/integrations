@@ -27,24 +27,37 @@ const (
 	apps   = "https://developers.facebook.com/apps/"
 )
 
-// api is Meta's API, as the company's system user.
+// api is Meta's API, as the company's system user or as an agent's own.
 type api struct {
 	run *module.Run
 	now time.Time
 	has module.Values // what the company gave
 
+	// agent is whose own system user it works as, or changes, and else empty.
+	agent string
+
 	// about is the ad account that the calls are about, once it is known.
 	about string
 
 	tokens once[string, token]
+	tasks  once[string, map[string][]string] // of the users of each ad account
 }
 
 func apiOf(run *module.Run, q module.Question) *api {
 	return &api{run: run, now: q.Now, has: q.Company}
 }
 
+// of is the key of something that is remembered of one agent's own system user.
+func (a *api) of(key string) string {
+	if a.agent == "" {
+		return key
+	}
+	return key + "/" + a.agent
+}
+
 // fault is an answer of Meta's that is not the one asked for.
 type fault struct {
+	own           bool // to an agent's own system user
 	op            string
 	status        int
 	code, subcode int
@@ -77,6 +90,9 @@ func (f *fault) person() *module.Refused {
 	switch {
 	case f.down():
 		return nil
+	case f.outcome == module.OutcomeRefused && f.own:
+		return &module.Refused{Said: "Meta does not take your own token any more" + colon(f.said),
+			Remedy: "Crewlet makes a new one by itself. Try again in a few minutes"}
 	case f.outcome == module.OutcomeRefused:
 		return &module.Refused{Said: "Meta does not take the token any more" + colon(f.said),
 			Remedy: "Generate a new one for the system user, and paste it in the connection's settings", URL: home}
@@ -86,7 +102,11 @@ func (f *fault) person() *module.Refused {
 	case f.code == codeOften && f.subcode == oftenBudget:
 		return refuse("Meta changes an ad set's budget four times in an hour at the most. Try again in an hour.")
 	case f.code == codeRights, f.code >= 200 && f.code < 300, f.outcome == module.OutcomeForbidden:
-		return &module.Refused{Said: "The company's system user may not do this at Meta" + colon(f.said),
+		who := "The company's system user"
+		if f.own {
+			who = "Your own system user"
+		}
+		return &module.Refused{Said: who + " may not do this at Meta" + colon(f.said),
 			Remedy: "Assign it what it works on, with a task that allows this, in Business Settings, under System users", URL: home}
 	}
 	return refuse("Meta refused this: %s", cmp.Or(f.said, strconv.Itoa(f.status)))
@@ -246,7 +266,7 @@ func plainly(v any) ([]byte, error) {
 	return bytes.TrimSpace(out.Bytes()), err
 }
 
-// open makes a request that only reads, signed as that, and is its answer. The caller closes it.
+// open makes a request, signed as that, and is its answer. The caller closes it.
 func (a *api) open(ctx context.Context, as, method, path string, with params) (*http.Response, error) {
 	req, err := request(ctx, method, path, with)
 	if err != nil {
@@ -259,7 +279,9 @@ func (a *api) open(ctx context.Context, as, method, path string, with params) (*
 	a.counts(ctx, resp.Header)
 	if outcome := module.OutcomeOf(resp); outcome != module.OutcomeYes {
 		defer resp.Body.Close()
-		return nil, faultOf(resp, method+" "+path, outcome)
+		f := faultOf(resp, method+" "+path, outcome)
+		f.own = as == agentToken
+		return nil, f
 	}
 	return resp, nil
 }
@@ -283,7 +305,7 @@ func faultOf(resp *http.Response, op string, outcome module.Outcome) *fault {
 	return f
 }
 
-// into makes a request that only reads, and reads its answer into out.
+// into makes a request, and reads its answer into out.
 func (a *api) into(ctx context.Context, as, method, path string, with params, out any) error {
 	resp, err := a.open(ctx, as, method, path, with)
 	if err != nil {
@@ -322,6 +344,11 @@ func every[T any](ctx context.Context, a *api, path string, with params, most in
 	if err != nil {
 		return false, err
 	}
+	return all(ctx, a, as, path, with, most, each)
+}
+
+// all is the same, signed as that.
+func all[T any](ctx context.Context, a *api, as, path string, with params, most int, each func(T) (bool, error)) (more bool, err error) {
 	with = maps.Clone(with)
 	for range most {
 		var answer struct {
