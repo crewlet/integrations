@@ -53,7 +53,7 @@ type WebhookAnswer struct {
 	Keep map[string]string `json:"keep,omitempty"`
 
 	// Found is what somebody has to see to although events arrive, 20 at the most. Of
-	// the kinds these can be here: [IngressBlocked], [IngressPending],
+	// the kinds these can be here: [IngressBlocked], [IngressPending], [DeliveriesMissed],
 	// [ApprovalRequired], [RegistrationOrphaned] and [CoveragePartial].
 	Found []Found `json:"found,omitempty"`
 }

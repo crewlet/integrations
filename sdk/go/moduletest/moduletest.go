@@ -45,10 +45,9 @@ type Engine struct {
 	// makes no call of [module.ClassSpend] in one that is not here.
 	Spend map[string]Limits
 
-	// Addresses are the company's Crewlet's own, which a question about an agent's account
-	// has where the definition has trips. [New] makes them up. One that is empty is one that
-	// Crewlet can't be reached at. Where `webhook.address` is agent, each agent's stands
-	// under Webhook, by its handle.
+	// Addresses are the company's Crewlet's own, as [module.Addresses] has them. [New] makes
+	// them up. One that is empty is one that Crewlet can't be reached at. Where
+	// `webhook.address` has agent, each agent's stands under Webhook, by its handle.
 	Addresses module.Addresses
 
 	t       testing.TB
@@ -105,6 +104,8 @@ func (d *definition) fits(p module.Program) error {
 	one(slices.ContainsFunc(slices.Collect(maps.Values(d.Company.Settings)), func(s setting) bool { return s.Run != nil }),
 		p.Draw != nil, "a run in company.settings", "Draw")
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
+	one(d.Webhook.Missed.By == byProgram, p.Missed != nil, "webhook.missed", "Missed")
+	one(d.Webhook.Missed.By == byProgram, p.Resend != nil, "webhook.missed", "Resend")
 	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
 	one(d.offers(), p.Options != nil, "what agent.access or spend has to choose from", "Options")
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")

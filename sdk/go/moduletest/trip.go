@@ -36,19 +36,17 @@ func (t *trips) UnmarshalYAML(n *yaml.Node) error {
 var errNoWayBack = errors.New("the engine sends nobody to the vendor while it has no address for them to come back to")
 
 // addresses are the engine's own, as a question about an agent's account has them. It has
-// none where the definition sends nobody away.
+// none where the definition sends nobody away and no agent has an address of its own.
 func (e *Engine) addresses(agent string) map[string]any {
-	all := map[string]any{}
-	if len(e.def.Agent.Access.Trips) == 0 {
-		return all
-	}
-	if e.Addresses.Back != "" {
+	all, trips := map[string]any{}, len(e.def.Agent.Access.Trips) > 0
+	if trips && e.Addresses.Back != "" {
 		all["back"] = e.Addresses.Back
 	}
-	if at := e.Addresses.Webhook; at != "" && len(e.def.Webhook.Events) > 0 {
-		if e.def.Webhook.Address == "agent" {
-			at += "/" + agent
-		}
+	switch at, own := e.Addresses.Webhook, e.def.Webhook.has("agent"); {
+	case at == "", len(e.def.Webhook.Events) == 0:
+	case own:
+		all["webhook"] = at + "/" + agent
+	case trips:
 		all["webhook"] = at
 	}
 	return all

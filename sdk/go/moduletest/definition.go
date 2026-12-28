@@ -33,12 +33,7 @@ type definition struct {
 	}
 	Company party
 	Agent   party
-	Webhook struct {
-		Address  string // "agent" where each agent has one of its own
-		Register struct{ By string }
-		Proof    struct{ Secret template }
-		Events   []yaml.Node
-	}
+	Webhook webhook
 	Auth    map[string]*auth
 	Answers answers
 	Checks  map[string]*check
@@ -50,6 +45,36 @@ type definition struct {
 	Tools map[string]*tool
 	Spend *spends
 	Jobs  jobs
+}
+
+// webhook is how the vendor sends its events.
+type webhook struct {
+	Address  texts // "company", "agent" where each has one of its own, or both
+	Register struct{ By string }
+	Proof    struct{ Secret byAddress }
+	Missed   struct{ By string }
+	Events   []yaml.Node
+}
+
+// byAddress is what proves an event, by whose address it comes to. One for all is under "".
+type byAddress map[string]template
+
+func (b *byAddress) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		return n.Decode((*map[string]template)(b))
+	}
+	var all template
+	err := n.Decode(&all)
+	*b = byAddress{"": all}
+	return err
+}
+
+// at is the place of the secret for the address of the company, or of an agent.
+func (b byAddress) at(whose string) string {
+	if one, is := b[whose]; is {
+		return one.alone()
+	}
+	return b[""].alone()
 }
 
 // byProgram is what a part of a definition says that the program does.
