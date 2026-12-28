@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -114,7 +115,11 @@ type budget struct {
 	daily    int64
 	lifetime int64
 	left     int64
+	starts   time.Time
 	ends     time.Time
+
+	// schedule is on which days of the week an ad set shows its ads, and nil for all of them.
+	schedule []time.Weekday
 }
 
 // budgetOf reads one. An amount that can't be read is an error, and never nothing.
@@ -132,14 +137,27 @@ func budgetOf(of map[string]any, currency string) (budget, error) {
 	}
 	for _, name := range []string{"stop_time", "end_time"} {
 		if v := scalar(of[name]); v != "" && v != "0" {
-			b.ends = endOf(of[name])
+			b.ends = momentOf(of[name])
+		}
+	}
+	b.starts = momentOf(of["start_time"])
+	if all, _ := opened(of["adset_schedule"]).([]any); len(all) > 0 {
+		b.schedule = []time.Weekday{} // one that can't be read leaves no day
+		for _, one := range all {
+			part, _ := opened(one).(map[string]any)
+			days, _ := opened(part["days"]).([]any)
+			for _, day := range days {
+				if n, err := asInt(day); err == nil {
+					b.schedule = append(b.schedule, time.Weekday(n)) // Meta's 0 is Sunday too
+				}
+			}
 		}
 	}
 	return b, errors.Join(err1, err2, err3)
 }
 
-// endOf is when something ends. One that can't be read never does.
-func endOf(v any) time.Time {
+// momentOf is when something starts or ends, and never where that can't be read.
+func momentOf(v any) time.Time {
 	if t, ok := timeOf(v); ok {
 		return t
 	}
@@ -166,19 +184,94 @@ var off = []string{paused, "ARCHIVED", "DELETED"}
 
 func (of budget) runs() bool { return !slices.Contains(off, of.status) }
 
-// share is what one budget is in a day.
-func (b *books) share(of budget) int64 {
+// run is when a budget is spent, and on which days of the week in that.
+type run struct {
+	from, to time.Time // to is zero for one that nobody says an end of
+	on       func(time.Weekday) bool
+}
+
+// runOf is when the budget of a campaign or an ad set of its is spent. Both have a start and an end
+// of their own, AND THE SHORTER TIME COUNTS, since a budget for the whole run goes out in that.
+func (b *books) runOf(of budget, around []budget) run {
+	r := run{from: b.now, on: func(day time.Weekday) bool { return of.schedule == nil || slices.Contains(of.schedule, day) }}
+	for _, one := range append([]budget{of}, around...) {
+		if one.starts.After(r.from) {
+			r.from = one.starts
+		}
+		if !one.ends.IsZero() && (r.to.IsZero() || one.ends.Before(r.to)) {
+			r.to = one.ends
+		}
+	}
+	return r
+}
+
+// longest is when the ad sets of a campaign run, from the first start to the last end, as one. A
+// campaign's budget is spent in that. It is empty for a campaign with none that runs.
+func (b *books) longest(sets []budget) []budget {
+	all := budget{schedule: []time.Weekday{}}
+	first, open, every := true, false, false
+	for _, set := range sets {
+		if !set.runs() || b.ended(set) {
+			continue
+		}
+		if first || set.starts.Before(all.starts) {
+			all.starts = set.starts
+		}
+		open = open || set.ends.IsZero()
+		if set.ends.After(all.ends) {
+			all.ends = set.ends
+		}
+		every = every || set.schedule == nil
+		all.schedule = append(all.schedule, set.schedule...)
+		first = false
+	}
+	if first {
+		return nil
+	}
+	if open {
+		all.ends = time.Time{}
+	}
+	if every {
+		all.schedule = nil
+	}
+	return []budget{all}
+}
+
+// share is what one budget is in a day. ONE FOR THE WHOLE RUN IS SPREAD OVER THE TIME THAT IT HAS,
+// from its start where that is still to come, and is all of it where that is a day or less.
+func (b *books) share(of budget, when run) int64 {
 	switch {
 	case !of.runs() || b.ended(of):
 		return 0
 	case of.daily > 0:
 		return of.daily
-	case of.ends.IsZero():
+	case when.to.IsZero():
 		return of.left
 	}
-	days := int64(of.ends.In(b.zone).Sub(b.now).Hours()/24) + 1
-	return (of.left + days - 1) / days
+	const day = 24 * time.Hour
+	var lasts time.Duration
+	at := when.from.In(b.zone)
+	for n := 0; at.Before(when.to) && n < mostDays; n++ {
+		next := time.Date(at.Year(), at.Month(), at.Day()+1, 0, 0, 0, 0, b.zone)
+		if next.After(when.to) {
+			next = when.to
+		}
+		if when.on(at.Weekday()) {
+			lasts += next.Sub(at)
+		}
+		at = next.In(b.zone)
+	}
+	if lasts <= day {
+		return of.left
+	}
+	// Rounded up, and too large a number for 64 bits on the way.
+	n := new(big.Int).Mul(big.NewInt(of.left), big.NewInt(int64(day/time.Second)))
+	whole := big.NewInt(int64(lasts / time.Second))
+	return n.Add(n, whole).Sub(n, big.NewInt(1)).Quo(n, whole).Int64()
 }
+
+// mostDays is how far ahead days are counted, ten years. What lasts longer counts as that.
+const mostDays = 3660
 
 // daily is what the ad account can spend in a day.
 func (b *books) daily() (int64, error) {
@@ -187,20 +280,32 @@ func (b *books) daily() (int64, error) {
 		below[set.campaign] = append(below[set.campaign], set)
 	}
 	var sum int64
+	add := func(n int64) error {
+		if n > math.MaxInt64-sum {
+			return errTooMuch
+		}
+		sum += n
+		return nil
+	}
 	for id, c := range b.campaigns {
 		if !c.runs() || b.ended(c) {
 			continue
 		}
-		counts := []budget{c}
-		if c.daily <= 0 && c.lifetime <= 0 {
-			counts = below[id]
-		}
-		for _, one := range counts {
-			n := b.share(one)
-			if n > math.MaxInt64-sum {
-				return 0, errTooMuch
+		if c.daily > 0 || c.lifetime > 0 {
+			around := b.longest(below[id])
+			when := b.runOf(c, around)
+			if len(around) > 0 {
+				when.on = b.runOf(around[0], nil).on
 			}
-			sum += n
+			if err := add(b.share(c, when)); err != nil {
+				return 0, err
+			}
+			continue
+		}
+		for _, set := range below[id] {
+			if err := add(b.share(set, b.runOf(set, []budget{c}))); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return sum, nil
@@ -221,8 +326,8 @@ func (d *desk) booked(ctx context.Context, of account) (*books, error) {
 		edge, fields string
 		into         map[string]budget
 	}{
-		{"campaigns", "id,status,daily_budget,lifetime_budget,budget_remaining,stop_time", b.campaigns},
-		{"adsets", "id,campaign_id,status,daily_budget,lifetime_budget,budget_remaining,end_time", b.adSets},
+		{"campaigns", "id,status,daily_budget,lifetime_budget,budget_remaining,start_time,stop_time", b.campaigns},
+		{"adsets", "id,campaign_id,status,daily_budget,lifetime_budget,budget_remaining,start_time,end_time,adset_schedule", b.adSets},
 	} {
 		more, err := every(ctx, d.api, at(d.at, list.edge), params{"fields": list.fields, "limit": 200}, mostBooked, func(one map[string]any) (bool, error) {
 			is, err := budgetOf(one, of.Currency)
@@ -327,7 +432,10 @@ func (b *books) copies(c *call, id string) {
 		// The copy has all of its budget before it, and may run on for longer.
 		of.left = of.lifetime
 		if v := scalar(c.with["end_time"]); v != "" && v != "0" {
-			of.ends = endOf(c.with["end_time"])
+			of.ends = momentOf(c.with["end_time"])
+		}
+		if v := scalar(c.with["start_time"]); v != "" {
+			of.starts = momentOf(c.with["start_time"])
 		}
 		return of
 	}

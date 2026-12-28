@@ -39,6 +39,7 @@ type State string
 
 // The states.
 const (
+	Daily       State = "daily"       // what it is of spends a daily budget
 	Draft       State = "draft"       // an Instant Experience that is not published
 	Inactive    State = "inactive"    // an ad that is paused
 	New         State = "new"         // a message flow that no ad has yet
@@ -55,8 +56,10 @@ type Rule struct {
 	Field string
 	Class Class
 
-	// Lower says that a number below the one before is [Operate].
-	Lower bool
+	// Lower says that a number below the one before is [Operate]. Where Within is set, it is
+	// so in that state alone.
+	Lower  bool
+	Within State
 
 	// Safe are the values that are [Operate], and Admin those that nobody can undo.
 	Safe, Admin []string

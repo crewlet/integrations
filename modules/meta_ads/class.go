@@ -71,8 +71,8 @@ func (d *desk) before(ctx context.Context, c *call) error {
 
 // budgetFields are what says how much an ad account can spend in a day, of what an update changes.
 var budgetFields = map[string][]string{
-	campaignUpdate: {"daily_budget", "lifetime_budget", "budget_remaining", "stop_time"},
-	adSetUpdate:    {"daily_budget", "lifetime_budget", "budget_remaining", "end_time", "campaign_id"},
+	campaignUpdate: {"daily_budget", "lifetime_budget", "budget_remaining", "start_time", "stop_time"},
+	adSetUpdate:    {"daily_budget", "lifetime_budget", "budget_remaining", "start_time", "end_time", "adset_schedule", "campaign_id"},
 }
 
 // edit is one parameter that a call sets to something else than it is.
@@ -217,7 +217,7 @@ func classOf(r meta.Rule, one edit, in func(meta.State) bool) meta.Class {
 	case slices.Contains(r.Unlimited, now):
 		return r.Class
 	}
-	if r.Lower {
+	if r.Lower && (r.Within == "" || in(r.Within)) {
 		is, ok1 := number(one.is)
 		then, ok2 := number(one.now)
 		if ok1 && ok2 && then.Cmp(is) < 0 {
@@ -228,6 +228,38 @@ func classOf(r meta.Rule, one edit, in func(meta.State) bool) meta.Class {
 		return meta.Operate
 	}
 	return r.Class
+}
+
+// spendsDaily reports whether what a campaign, an ad set or an ad spends is a daily budget: its own,
+// or that of what it is in. AN EARLIER END THEN COSTS LESS. A budget for the whole run goes out all
+// the same, in fewer days. What a campaign's ad sets each have is not looked at, and counts as that.
+func (d *desk) spendsDaily(ctx context.Context, c *call) bool {
+	id := c.id
+	above := map[string]string{"ad": "adset_id", "ad_set": "campaign_id"}
+	for kind := c.op.Kind(); ; kind = map[string]string{"ad": "ad_set", "ad_set": "campaign"}[kind] {
+		fields := []string{"daily_budget", "lifetime_budget"}
+		if kind == "ad" {
+			fields = nil
+		}
+		if above[kind] != "" {
+			fields = append(fields, above[kind])
+		}
+		is, err := d.look(ctx, id, fields...)
+		if err != nil {
+			return false
+		}
+		sum := func(name string) (int64, error) {
+			if is[name] == nil {
+				return 0, nil
+			}
+			return asInt(is[name])
+		}
+		daily, err1 := sum("daily_budget")
+		whole, err2 := sum("lifetime_budget")
+		if id = scalar(is[above[kind]]); err1 != nil || err2 != nil || whole > 0 || daily > 0 || id == "" {
+			return err1 == nil && err2 == nil && whole == 0 && daily > 0
+		}
+	}
 }
 
 // pausing are what an automated rule does that costs nothing more.
@@ -248,6 +280,8 @@ func (d *desk) is(ctx context.Context, c *call, state meta.State) bool {
 			return sets("status_option") == paused
 		}
 		return sets("status") == paused
+	case meta.Daily:
+		return d.spendsDaily(ctx, c)
 	case meta.Inactive:
 		return c.was["status"] == any(paused)
 	case meta.Unused:
@@ -318,6 +352,11 @@ var uncounted = map[string]string{
 
 // counted is an error for a call with one of those in it.
 func (c *call) counted() error {
+	for name, is := range map[string]string{"time_start": "start_time", "time_stop": "end_time"} {
+		if _, sets := c.with[name]; sets && (c.op.ID == adSetUpdate || c.op.ID == adSetCreate) {
+			return refuse("Give %s in place of %s, which is another name of it.", is, name)
+		}
+	}
 	var walk func(v any) error
 	walk = func(v any) error {
 		switch v := opened(v).(type) {

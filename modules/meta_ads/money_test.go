@@ -73,10 +73,23 @@ func TestWhatADayComesTo(t *testing.T) {
 		"a paused one with ad sets that run": {budget{status: paused}, []budget{{status: active, daily: 7}}, 0},
 		"one that has ended":                 {budget{status: active, daily: 50, ends: now}, nil, 0},
 		"its ad sets":                        {budget{status: active}, []budget{{status: active, daily: 7}, {status: paused, daily: 9}, {status: active, daily: 5}}, 12},
-		"a rest over the days, rounded up":   {budget{status: active, lifetime: 900, left: 100, ends: now.Add(2*day + time.Hour)}, nil, 34},
+		"a rest over the days, rounded up":   {budget{status: active, lifetime: 900, left: 100, ends: now.Add(3 * day)}, nil, 34},
+		"a rest over two days and an hour":   {budget{status: active, lifetime: 900, left: 100, ends: now.Add(2*day + time.Hour)}, nil, 49},
+		"a run that starts next year":        {budget{status: active, lifetime: 900, left: 900, starts: now.AddDate(1, 0, 0), ends: now.AddDate(1, 0, 3)}, nil, 300},
+		"one that starts after it ends":      {budget{status: active, lifetime: 900, left: 900, starts: now.AddDate(1, 0, 0), ends: now.AddDate(0, 1, 0)}, nil, 900},
+		"one that began":                     {budget{status: active, lifetime: 900, left: 90, starts: now.AddDate(0, -1, 0), ends: now.Add(3 * day)}, nil, 30},
+		"a campaign's over its ad sets' run": {budget{status: active, lifetime: 900, left: 900, ends: now.Add(30 * day)},
+			[]budget{{status: active, ends: now.Add(2 * day)}, {status: active, starts: now.Add(day), ends: now.Add(3 * day)}, {status: paused, ends: now.Add(20 * day)}}, 300},
+		"where one of them has no end": {budget{status: active, lifetime: 900, left: 900, ends: now.Add(30 * day)},
+			[]budget{{status: active, ends: now.Add(2 * day)}, {status: active}}, 30},
+		"an ad set's within its campaign's":  {budget{status: active, starts: now.Add(day), ends: now.Add(3 * day)}, []budget{{status: active, lifetime: 80, left: 80, ends: now.Add(30 * day)}}, 40},
+		"on some days of the week":           {budget{status: active}, []budget{{status: active, lifetime: 80, left: 80, ends: now.Add(28 * day), schedule: []time.Weekday{time.Monday}}}, 20},
+		"on no day that anybody can read":    {budget{status: active}, []budget{{status: active, lifetime: 80, left: 80, ends: now.Add(28 * day), schedule: []time.Weekday{}}}, 80},
+		"a campaign's on no day of those":    {budget{status: active, lifetime: 80, left: 80, ends: now.Add(28 * day)}, []budget{{status: active, schedule: []time.Weekday{}}}, 80},
+		"a campaign's on some days of those": {budget{status: active, lifetime: 80, left: 80, ends: now.Add(28 * day)}, []budget{{status: active, schedule: []time.Weekday{time.Monday}}}, 20},
 		"a rest on the last day":             {budget{status: active, lifetime: 900, left: 100, ends: now.Add(time.Hour)}, nil, 100},
 		"a rest that nobody says an end of":  {budget{status: active, lifetime: 900, left: 100}, nil, 100},
-		"an ad set's rest":                   {budget{status: active}, []budget{{status: active, lifetime: 80, left: 80, ends: now.Add(day + time.Hour)}}, 40},
+		"an ad set's rest":                   {budget{status: active}, []budget{{status: active, lifetime: 80, left: 80, ends: now.Add(2 * day)}}, 40},
 		"a status that nobody knows":         {budget{status: "IN_REVIEW", daily: 50}, nil, 50},
 	} {
 		b := &books{zone: time.UTC, now: now, campaigns: map[string]budget{"c": c.campaign}, adSets: map[string]budget{"else": {campaign: "x", status: active, daily: 1000}}}
@@ -93,11 +106,12 @@ func TestWhatADayComesTo(t *testing.T) {
 // A budget for as long as a campaign runs counts by the days that are left, from what Meta answers.
 func TestALifetimeBudgetCountsByItsDays(t *testing.T) {
 	s := newGraph(t)
-	ends := time.Now().Add(9*24*time.Hour + time.Hour).UTC().Format("2006-01-02T15:04:05-0700")
+	ends := time.Now().Add(10 * 24 * time.Hour).UTC().Format("2006-01-02T15:04:05-0700")
 	s.put("campaigns", "4", acme, obj{"name": "Sale", "status": paused, "lifetime_budget": "100000", "budget_remaining": "90001", "stop_time": ends})
 	engine := acmes(t, s, "operate")
 	plan, err := engine.Plan("ada", "enable", args{"level": "campaign", "ids": []string{"4"}})
-	if err != nil || plan.Money.Adds != 90_001_000 {
+	// The end is in whole seconds, so it is a little more.
+	if err != nil || plan.Money.Adds < 90_001_000 || plan.Money.Adds > 90_010_000 {
 		t.Errorf("900.01 over ten days are %+v: %v", plan.Money, err)
 	}
 	if plan, err = engine.Plan("ada", "set_budget", args{"level": "campaign", "id": "4", "amount": "900", "kind": "lifetime"}); err != nil || plan.Class != module.ClassOperate {
@@ -105,8 +119,59 @@ func TestALifetimeBudgetCountsByItsDays(t *testing.T) {
 	}
 	// Nobody knows how much of a new one Meta counts as spent, so all of it counts as left.
 	s.things["4"]["status"] = active
-	if plan, err = engine.Plan("ada", "set_budget", args{"level": "campaign", "id": "4", "amount": "1100", "kind": "lifetime"}); err != nil || plan.Money.Adds != 19_999_000 {
+	if plan, err = engine.Plan("ada", "set_budget", args{"level": "campaign", "id": "4", "amount": "1100", "kind": "lifetime"}); err != nil || plan.Money.Adds < 19_999_000 || plan.Money.Adds > 20_010_000 {
 		t.Errorf("1,100 over ten days in place of 900.01 are %+v: %v", plan.Money, err)
+	}
+}
+
+// AN EARLIER END LETS A BUDGET FOR THE WHOLE RUN OUT IN FEWER DAYS, and so does a later start. The
+// company's limit holds both, wherever the budget is.
+func TestAShorterRunIsHeldToTheLimit(t *testing.T) {
+	const day = 24 * time.Hour
+	at := func(in time.Duration) string { return time.Now().Add(in).UTC().Format("2006-01-02T15:04:05-0700") }
+	s := newGraph(t)
+	s.put("campaigns", "4", acme, obj{"name": "Sale", "status": active, "lifetime_budget": "3000000", "budget_remaining": "3000000", "stop_time": at(300 * day)})
+	s.put("adsets", "41", acme, obj{"name": "In the sale", "campaign_id": "4", "status": active, "end_time": at(300 * day)})
+	s.put("ads", "411", acme, obj{"name": "On sale", "campaign_id": "4", "adset_id": "41", "status": active, "ad_schedule_end_time": at(200 * day)})
+	s.put("campaigns", "5", acme, obj{"name": "Daily", "status": active, "daily_budget": "1000", "stop_time": at(300 * day)})
+	s.put("adsets", "51", acme, obj{"name": "Oslo", "campaign_id": "5", "status": active, "end_time": at(300 * day)})
+	s.put("ads", "511", acme, obj{"name": "Fjord", "campaign_id": "5", "adset_id": "51", "status": active, "ad_schedule_end_time": at(200 * day)})
+	s.put("adsets", "33", acme, obj{"name": "Rome", "campaign_id": "3", "status": active, "lifetime_budget": "3000000", "budget_remaining": "3000000", "end_time": at(300 * day)})
+	engine := acmes(t, s, "operate")
+	engine.Spend[acme] = moduletest.Limits{Currency: "EUR", PerChange: 100_000 * million, Daily: 100_000 * million}
+	for name, c := range map[string]struct {
+		args  args
+		class module.Class
+		adds  int64 // in whole euros, about: some seconds pass
+	}{
+		"a campaign's end":                 {calls(campaignUpdate, "4", `{"stop_time":"`+at(day)+`"}`), module.ClassSpend, 29_900},
+		"an ad set's":                      {calls(adSetUpdate, "33", `{"end_time":"`+at(day)+`"}`), module.ClassSpend, 29_900},
+		"an ad set's below a whole budget": {calls(adSetUpdate, "41", `{"end_time":"`+at(day)+`"}`), module.ClassSpend, 29_900},
+		"an ad's there":                    {calls(adUpdate, "411", `{"ad_schedule_end_time":"`+at(day)+`"}`), module.ClassSpend, 0},
+		"with a lower whole budget":        {calls(adSetUpdate, "33", `{"end_time":"`+at(day)+`","lifetime_budget":2000000}`), module.ClassSpend, 19_900},
+		"a later start":                    {calls(adSetUpdate, "33", `{"start_time":"`+at(299*day)+`"}`), module.ClassSpend, 29_900},
+		"fewer days of the week":           {calls(adSetUpdate, "33", `{"adset_schedule":[{"start_minute":0,"end_minute":1440,"days":[1]}]}`), module.ClassSpend, 590},
+		"an ad set with a run next year":   {calls(adSetCreate, "", `{"name":"x","campaign_id":"3","lifetime_budget":3000000,"start_time":"`+at(364*day)+`","end_time":"`+at(366*day)+`"}`), module.ClassSpend, 15_000},
+		"a campaign's with a daily budget": {calls(campaignUpdate, "5", `{"stop_time":"`+at(day)+`"}`), module.ClassOperate, 0},
+		"an ad set's below a daily budget": {calls(adSetUpdate, "51", `{"end_time":"`+at(day)+`"}`), module.ClassOperate, 0},
+		"an ad's below a daily budget":     {calls(adUpdate, "511", `{"ad_schedule_end_time":"`+at(day)+`"}`), module.ClassOperate, 0},
+	} {
+		plan, err := engine.Plan("ada", "change", c.args)
+		if err != nil || plan.Class != c.class {
+			t.Errorf("%s is of the class %q: %v", name, plan.Class, err)
+			continue
+		}
+		if m := plan.Money; m != nil && (m.Adds < (c.adds-1)*million || m.Adds > (c.adds+c.adds/20)*million) {
+			t.Errorf("%s adds %d", name, m.Adds/million)
+		}
+	}
+	engine = acmes(t, s, "operate")
+	if _, err := engine.Plan("ada", "change", calls(adSetUpdate, "33", `{"end_time":"`+at(day)+`"}`)); err == nil {
+		t.Error("a whole budget in one day passes the company's limit")
+	}
+	for _, name := range []string{"time_start", "time_stop"} {
+		_, err := engine.Plan("ada", "change", calls(adSetUpdate, "33", `{"`+name+`":"`+at(day)+`"}`))
+		refusal(t, err, "which is another name of it")
 	}
 }
 

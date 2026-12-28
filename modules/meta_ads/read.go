@@ -77,7 +77,7 @@ var (
 
 // states are what a call comes to less in, for people.
 var states = map[meta.State]string{
-	meta.Draft: "for one that is not published", meta.Inactive: "on a paused ad", meta.New: "for a new flow", meta.Paused: "where all of it is made PAUSED",
+	meta.Daily: "where the budget is a daily one", meta.Draft: "for one that is not published", meta.Inactive: "on a paused ad", meta.New: "for a new flow", meta.Paused: "where all of it is made PAUSED",
 	meta.PausesOnly: "for a rule that only pauses or tells", meta.TestEvents: "for test events", meta.Unpublished: "where published is false",
 	meta.Unused: "while no ad can use it",
 }
@@ -134,6 +134,8 @@ func freeOf(op meta.Operation) string {
 			if r.Class == meta.Operate {
 				free = append(free, r.Field)
 			}
+		case r.Lower && r.Within != "":
+			state = append(state, "an earlier "+r.Field+" "+states[r.Within])
 		case r.Lower:
 			lower = append(lower, r.Field)
 		case len(r.Safe) > 0:

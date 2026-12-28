@@ -47,6 +47,7 @@ func TestWhatAChangeCostsDecidesWhoAllowsIt(t *testing.T) {
 		"a lower bid":                     {calls(adSetUpdate, "31", `{"bid_amount":149}`), operate, 0, "change the ad set Berlin (31)"},
 		"a higher bid":                    {calls(adSetUpdate, "31", `{"bid_amount":151}`), spend, 0, "change the ad set Berlin (31)"},
 		"a bid where there was none":      {calls(adSetUpdate, "32", `{"bid_amount":1}`), spend, 0, "change the ad set Paris (32)"},
+		"no end any more":                 {calls(adSetUpdate, "32", `{"end_time":"0"}`), spend, 0, "change the ad set Paris (32)"},
 		"an earlier end":                  {calls(adSetUpdate, "32", `{"end_time":"2098-01-01T00:00:00+0000"}`), operate, 0, "change the ad set Paris (32)"},
 		"a later end":                     {calls(adSetUpdate, "32", `{"end_time":"2099-01-01T01:00:00Z"}`), spend, 0, "change the ad set Paris (32)"},
 		"the same end in another zone":    {calls(adSetUpdate, "32", `{"end_time":"2099-01-01T01:00:00+01:00"}`), "", 0, "It is so already"},

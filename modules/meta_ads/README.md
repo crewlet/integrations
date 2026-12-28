@@ -56,11 +56,11 @@ Meta writes every change down as the system user's. Which agent made it stands i
 | `change` | Makes any other change |
 | `administer` | Asks for account changes, production events, archives and deletes |
 
-**What a change is depends on what it is made to.** A pause, a lower budget or bid, a new name and whatever is made paused are made at once. So are a creative on a paused ad, an audience that no active ad uses and a rule that only pauses. An administrator is asked for whatever starts or raises something, for what customers see, and for every field that nobody knows to be safe.
+**What a change is depends on what it is made to.** A pause, a lower budget or bid, a new name and whatever is made paused are made at once. So are a creative on a paused ad, an audience that no active ad uses and a rule that only pauses. An earlier end is made at once only where the budget is a daily one, since a budget for the whole run then goes out in fewer days. An administrator is asked for whatever starts or raises something, for what customers see, and for every field that nobody knows to be safe.
 
 The administrator reads each value as it is now and as it will be, every text that customers will read, and what a day comes to before and after.
 
-**What a day comes to** is the daily budgets of all campaigns that are active and have not ended, or of their active ad sets where those hold the budget. A budget for a whole run counts as what is left of it over the days that are left. Enabling an ad, a higher bid and other targeting add nothing to it, and an administrator is asked all the same. Meta may spend more than a daily budget on a given day.
+**What a day comes to** is the daily budgets of all campaigns that are active and have not ended, or of their active ad sets where those hold the budget. A budget for a whole run counts as what is left of it over the time that it still has: from its start, where that is to come, to its end, on the days of the week that its ad sets show ads. A campaign and its ad sets each have a start and an end, and the shorter time counts. Enabling an ad, a higher bid and other targeting add nothing to it, and an administrator is asked all the same. Meta may spend more than a daily budget on a given day.
 
 **A call stays in one ad account.** All that it names is looked at first, and it is refused where any of that is in another. A Page, an app or a dataset has to be one that the ad account can use. What Meta answers is cut to the agent's ad accounts too.
 

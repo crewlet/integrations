@@ -8,7 +8,8 @@ var rulesOf = map[string][]Rule{
 	"ad.update": slices.Concat(
 		of(Rule{Class: Spend, Safe: []string{"PAUSED"}, Admin: []string{"ARCHIVED", "DELETED"}}, "status"),
 		of(Rule{Class: Public, While: Inactive}, "creative", "creative_asset_groups_spec", "creative_automation_spec", "creative_audience_pairing_persona"),
-		of(Rule{Class: Spend, Lower: true}, "bid_amount", "ad_schedule_end_time"),
+		of(Rule{Class: Spend, Lower: true}, "bid_amount"),
+		of(Rule{Class: Spend, Lower: true, Within: Daily, Unlimited: []string{"0"}}, "ad_schedule_end_time"),
 		of(Rule{Class: Spend}, "ad_schedule_start_time"),
 		of(Rule{Class: Spend, Unread: true}, "adset_spec", "audience_id"),
 		of(Rule{Class: Operate}, "engagement_audience", "tracking_specs", "conversion_domain", "display_sequence", "priority", "name", "adlabels"),
@@ -59,8 +60,9 @@ var rulesOf = map[string][]Rule{
 	"ad_set.update": slices.Concat(
 		of(Rule{Class: Spend, Safe: []string{"PAUSED"}, Admin: []string{"ARCHIVED", "DELETED"}}, "status"),
 		of(Rule{Class: Spend, Lower: true}, "daily_budget", "lifetime_budget", "daily_min_spend_target", "lifetime_min_spend_target", "lifetime_imps",
-			"bid_amount", "bid_adjustments", "relative_value", "end_time", "existing_customer_budget_percentage", "max_budget_spend_percentage",
+			"bid_amount", "bid_adjustments", "relative_value", "existing_customer_budget_percentage", "max_budget_spend_percentage",
 			"min_budget_spend_percentage"),
+		of(Rule{Class: Spend, Lower: true, Within: Daily, Unlimited: []string{"0"}}, "end_time"),
 		of(Rule{Class: Spend, Lower: true, Unlimited: []string{"", "0"}}, "daily_spend_cap", "lifetime_spend_cap"),
 		of(Rule{Class: Spend, Lower: true, Unread: true}, "daily_imps", "time_stop"),
 		of(Rule{Class: Spend, Safe: []string{"COST_CAP", "LOWEST_COST_WITH_BID_CAP", "LOWEST_COST_WITH_MIN_ROAS"}}, "bid_strategy"),
@@ -96,7 +98,8 @@ var rulesOf = map[string][]Rule{
 	),
 	"campaign.update": slices.Concat(
 		of(Rule{Class: Spend, Safe: []string{"PAUSED"}, Admin: []string{"ARCHIVED", "DELETED"}}, "status"),
-		of(Rule{Class: Spend, Lower: true}, "daily_budget", "lifetime_budget", "stop_time"),
+		of(Rule{Class: Spend, Lower: true}, "daily_budget", "lifetime_budget"),
+		of(Rule{Class: Spend, Lower: true, Within: Daily, Unlimited: []string{"0"}}, "stop_time"),
 		of(Rule{Class: Spend, Lower: true, Unlimited: []string{"", "0"}}, "spend_cap"),
 		of(Rule{Class: Spend, Lower: true, Unread: true}, "adset_budgets", "adset_bid_amounts"),
 		of(Rule{Class: Spend, Safe: []string{"COST_CAP", "LOWEST_COST_WITH_BID_CAP", "LOWEST_COST_WITH_MIN_ROAS"}}, "bid_strategy"),
