@@ -7,6 +7,8 @@ category: analytics
 hosts:
   - analyticsdata.googleapis.com
   - analyticsadmin.googleapis.com
+  - accounts.google.com
+  - oauth2.googleapis.com
   - iam.googleapis.com
   - iamcredentials.googleapis.com
   - serviceusage.googleapis.com
