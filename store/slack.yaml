@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/slack
+versions:
+  0.1.0:
+    published: 2026-12-28
+    digest: "sha256:d88edee41085661520e39118927572517fc85121db0a02507b7a0f791e3208ae"
