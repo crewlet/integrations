@@ -37,10 +37,14 @@ func appsWebhook(ctx context.Context, run *module.Run, q module.WebhookQuestion)
 		return none, a.no(err, "show the webhook of "+q.Agent.Name+"'s app")
 	}
 	if there.URL == "" {
+		events := shownEvents(a.subscribable())
+		if len(events) == 0 {
+			return none, nil // With its permissions a webhook would bring it nothing.
+		}
 		return a.unheard(q, module.IngressBlocked, "The app has no webhook",
 			"The app "+a.Slug+" was made without a webhook, so nothing that happens at GitHub wakes "+q.Agent.Name+".",
 			"In the app's settings tick Active under Webhook, enter "+q.Address+" as its URL and save. Then tick "+
-				and(shownEvents(a.subscribable()))+" under Permissions & events. Crewlet sets the secret itself", ""), nil
+				and(events)+" under Permissions & events. Crewlet sets the secret itself", ""), nil
 	}
 	want := leadsTo(q.Address, "agent.webhook_secret")
 	differs := want.unlike(there)

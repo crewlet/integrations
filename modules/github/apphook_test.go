@@ -139,6 +139,10 @@ func TestAnAppWithoutAWebhook(t *testing.T) {
 		if sent := gh.written(); len(sent) > 0 || engine.Agents["ada"].Given.Has("registered") {
 			t.Errorf("%s: GitHub is told %q", what, sent)
 		}
+		delete(engine.Given, "coverage")
+		gh.adas(thisApp, obj{"events": []any{}, "permissions": obj{"contents": "write"}})
+		got, err = engine.Webhook("ada", module.WantKept, adasEvents, false)
+		finds(t, what+", and its permissions bring no events", got, err)
 	}
 }
 

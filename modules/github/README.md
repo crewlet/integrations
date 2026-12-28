@@ -94,3 +94,4 @@ It is read as your agents, so it holds what they reach together. A repository th
 - **It never holds** a permission over members, secrets, variables, environments, runners or the organization itself.
 - **It can't delete an app.** GitHub leaves that to a person.
 - **An app that is made while GitHub can't reach Crewlet has no webhook.** Its agent works, and hears nothing. Once GitHub can reach Crewlet, the agent's row says what to tick in the app's settings. GitHub leaves that to a person too.
+- **It can't see that somebody unticked Active** under Webhook in an app's settings: GitHub's API doesn't say it. That agent then hears nothing until it is ticked again.
