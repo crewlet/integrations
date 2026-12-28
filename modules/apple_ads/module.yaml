@@ -120,6 +120,7 @@ atlas:
     accounts:
       by: program
       label: Ad accounts
+      needs: Any role that may use the API
       holds: [{kind: vendor_account}]
 
 tools:
