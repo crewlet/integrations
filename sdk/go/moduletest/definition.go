@@ -50,6 +50,7 @@ type definition struct {
 // webhook is how the vendor sends its events.
 type webhook struct {
 	Address  texts // "company", "agent" where each has one of its own, or both
+	Steps    byHand
 	Register struct{ By string }
 	Proof    struct{ Secret byAddress }
 	Missed   struct{ By string }
@@ -67,6 +68,20 @@ func (b *byAddress) UnmarshalYAML(n *yaml.Node) error {
 	err := n.Decode(&all)
 	*b = byAddress{"": all}
 	return err
+}
+
+// byHand are whose addresses a person gives the vendor, beside those that the program
+// registers. Steps that are the same for every address stand beside no `register`.
+type byHand []string
+
+func (b *byHand) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		*b = append(*b, n.Content[i].Value)
+	}
+	return nil
 }
 
 // at is the place of the secret for the address of the company, or of an agent.

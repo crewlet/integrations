@@ -262,6 +262,8 @@ func TestWhereTheEngineMissesNothing(t *testing.T) {
 		"nobody of the name": {agent: "bob", says: `there is no agent "bob"`},
 		"an agent that is off": {agent: "ada", change: func(_ *moduletest.Engine, ada *moduletest.Agent) { ada.Off = true },
 			says: "the connection is turned off for ada, so nothing is done there as this agent"},
+		"without its token": {agent: "ada", change: func(_ *moduletest.Engine, ada *moduletest.Agent) { delete(ada.Given, "token") },
+			says: "ada has no token yet, so nothing is done there as this agent"},
 		"without its secret": {agent: "ada", change: func(_ *moduletest.Engine, ada *moduletest.Agent) { delete(ada.Given, "app_secret") },
 			says: missing + "agent.app_secret is not there"},
 		"without the company's": {old: "secret: true, make: token", now: "secret: true, by: program", says: missing + "company.hook_secret is not there"},
@@ -316,7 +318,7 @@ func TestTheCompanysWebhookBesideTheAgents(t *testing.T) {
 			resp.Body.Close()
 	}
 	engine, _ := boarded(t, p, func(_ http.ResponseWriter, r *http.Request) { got = r.FormValue("secret") })
-	answer, err := engine.Webhook(module.WantKept, events, false)
+	answer, err := engine.Webhook("", module.WantKept, events, false)
 	if err != nil || len(answer.Found) != 1 || got == "" || got != engine.Given["hook_secret"] || len(mark) != 12 {
 		t.Errorf("the board is told %q with the fingerprint %q, and the engine has %v: %+v, %v", got, mark, engine.Given["hook_secret"], answer, err)
 	}
