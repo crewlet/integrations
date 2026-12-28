@@ -13,10 +13,14 @@ import (
 
 const appLog = appHook + "/deliveries"
 
+// began is when these tests did. EVERY ROW IS TIMED FROM IT: a log is the newest first, and
+// rows timed as each page is asked for are not once a second passes between two pages.
+var began = time.Now()
+
 // tried is a row of a log: the try, the event it was of, and what came of it so long ago.
 func tried(id int, guid string, ago time.Duration, status int, more obj) any {
 	return with(obj{
-		"id": id, "guid": guid, "delivered_at": time.Now().Add(-ago).UTC().Truncate(time.Second).Format(time.RFC3339),
+		"id": id, "guid": guid, "delivered_at": began.Add(-ago).UTC().Truncate(time.Second).Format(time.RFC3339),
 		"redelivery": false, "duration": 0.2, "status": "whatever", "status_code": status, "event": "issues", "action": "opened",
 	}, more)
 }
