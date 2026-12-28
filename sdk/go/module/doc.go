@@ -52,6 +52,10 @@
 // ([File]) and never has its content: a request of the plan says where it goes ([FileBytes],
 // [Multipart]).
 //
+// A request can need an id that only an earlier one brings, such as the campaign that a new ad
+// set goes into ([Brought]). And where the vendor has drafts, a plan can be done whole or not at
+// all ([PlanAnswer.Staged]).
+//
 // A plan that spends says how much ([Money]), and the engine holds it to what the company
 // lets the account spend. Nobody is asked about one that goes past that.
 //

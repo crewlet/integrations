@@ -141,7 +141,7 @@ func (k *Kept) places() map[string]string {
 // request is one as the engine reads it.
 type request struct {
 	Method  string            `json:"method"`
-	URL     string            `json:"url"`
+	URL     any               `json:"url"` // a text, or pieces where an id goes into it ([Brought])
 	As      string            `json:"as"`
 	Where   map[string]string `json:"where,omitempty"`
 	Agent   string            `json:"agent,omitempty"`
@@ -205,12 +205,15 @@ func (t *transport) send(req *http.Request, kept *Kept) (*result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, needs := r.URL.([]any); needs || slices.ContainsFunc(r.Body, func(part any) bool { _, is := part.(brought); return is }) {
+		return nil, errors.New("a Brought stands in the writes of a plan alone: the program reads the answers to its own requests")
+	}
 	r.Agent, r.Keeps = t.run.agent, kept.places()
 	return t.run.talk.ask(req.Context(), t.run.over, "send", r, true)
 }
 
 // requestOf is req as the engine reads it, signed as this one of the definition's auths, for
-// where. It reads the body to its end.
+// where. It reads the body to its end. Of the marks, only one of [Brought] may be in the address.
 func requestOf(req *http.Request, as string, where map[string]string) (request, error) {
 	var body []byte
 	if req.Body != nil {
@@ -230,23 +233,36 @@ func requestOf(req *http.Request, as string, where map[string]string) (request, 
 	if of, _, err := mime.ParseMediaType(req.Header.Get("Content-Type")); err == nil && of == "application/x-www-form-urlencoded" {
 		in = "form"
 	}
-	r := request{Method: cmp.Or(req.Method, http.MethodGet), URL: to.String(), As: as, Where: where, Headers: headers(req.Header), Body: pieces(body, in)}
-	for _, said := range slices.Insert(slices.Collect(maps.Values(r.Headers)), 0, r.URL) {
-		if found := marks().FindStringSubmatch(said); found != nil {
-			return request{}, fmt.Errorf("a %s stands in the body of a request alone, and this one has it in its address or in a header", found[1])
+	url := to.String()
+	r := request{Method: cmp.Or(req.Method, http.MethodGet), URL: url, As: as, Where: where, Headers: headers(req.Header), Body: pieces(body, in)}
+	for i, said := range slices.Insert(slices.Collect(maps.Values(r.Headers)), 0, url) {
+		for _, found := range marks().FindAllStringSubmatch(said, -1) {
+			if found[1] == isBrought && i == 0 {
+				continue
+			}
+			place := "body of a request alone, and this one has it in its address or in a header"
+			if found[1] == isBrought {
+				place = "address and the body of a request alone, and this one has it in a header"
+			}
+			return request{}, fmt.Errorf("a %s stands in the %s", found[1], place)
 		}
+	}
+	if marks().MatchString(url) {
+		r.URL = pieces([]byte(url), in)
 	}
 	return r, nil
 }
 
 // Which function a mark is from.
 const (
-	isSecret = "Secret"
-	isFile   = "FileBytes"
+	isSecret  = "Secret"
+	isFile    = "FileBytes"
+	isBrought = "Brought"
 )
 
-// marked stands in a body for what only the engine has: the secret or the file at a place. It
-// has letters, digits and hyphens alone.
+// marked stands in a request for what only the engine has: the secret or the file at a place,
+// or an id that an earlier request brings. It has letters, digits and hyphens alone, so it is
+// the same in an address, in JSON and in a form.
 func marked(is, place string) string {
 	return is + "-" + mark() + "-" + hex.EncodeToString([]byte(place)) + "-"
 }
@@ -256,11 +272,11 @@ func marked(is, place string) string {
 var mark = sync.OnceValue(rand.Text)
 
 var marks = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile("(" + isSecret + "|" + isFile + ")-" + mark() + "-([0-9a-f]*)-")
+	return regexp.MustCompile("(" + isSecret + "|" + isFile + "|" + isBrought + ")-" + mark() + "-([0-9a-f]*)-")
 })
 
-// pieces are a body as the engine reads it: its text and its bytes, and what stands for a
-// secret or a file between them.
+// pieces are a body, or an address, as the engine reads it: its text and its bytes, and what
+// stands for a secret, a file or an id between them.
 func pieces(body []byte, in string) (all []any) {
 	from := 0
 	for _, at := range marks().FindAllSubmatchIndex(body, -1) {
@@ -269,9 +285,12 @@ func pieces(body []byte, in string) (all []any) {
 			continue
 		}
 		all = append(all, piece(body[from:at[0]])...)
-		if string(body[at[2]:at[3]]) == isFile {
+		switch string(body[at[2]:at[3]]) {
+		case isFile:
 			all = append(all, sent{File: string(place)})
-		} else {
+		case isBrought:
+			all = append(all, brought{From: string(place)})
+		default:
 			all = append(all, told{Secret: string(place), In: in})
 		}
 		from = at[1]

@@ -44,6 +44,7 @@ type request struct {
 // piece is a part of a request's body.
 type piece struct {
 	text   []byte
+	from   string // or what brings an id, in a write of a plan
 	file   string // or the place of a file
 	secret string // or that of a secret
 	in     string // how that is written, "json" or "form"
@@ -59,28 +60,41 @@ func (p *piece) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 	var o struct {
 		Bytes  *[]byte `json:"bytes"`
 		File   *string `json:"file"`
+		From   *string `json:"from"`
 		Secret *string `json:"secret"`
 		In     string  `json:"in"`
 	}
 	if err := jsonv2.UnmarshalDecode(d, &o); err != nil {
 		return err
 	}
+	kinds := 0
+	for _, is := range []bool{o.Bytes != nil, o.File != nil, o.From != nil, o.Secret != nil} {
+		if is {
+			kinds++
+		}
+	}
 	switch {
 	case o.Secret == nil && o.In != "":
 		return errors.New("a piece of a body says what it is written in where it is a secret, and nowhere else")
-	case o.Bytes != nil && o.File == nil && o.Secret == nil:
+	case kinds != 1:
+		return errOfKind
+	case o.Bytes != nil:
 		p.text = *o.Bytes
-	case o.Bytes == nil && o.File != nil && *o.File != "" && o.Secret == nil:
+	case o.File != nil && *o.File != "":
 		p.file = *o.File
-	case o.Bytes == nil && o.File == nil && o.Secret != nil:
+	case o.From != nil && *o.From != "":
+		p.from = *o.From
+	case o.Secret != nil:
 		if p.secret, p.in = *o.Secret, o.In; p.in != "json" && p.in != "form" {
 			return fmt.Errorf("a secret is written into a body as json or as a form, and not as %q", o.In)
 		}
 	default:
-		return errors.New("a piece of a body is a text, bytes, a file or a secret")
+		return errOfKind
 	}
 	return nil
 }
+
+var errOfKind = errors.New("a piece of a body is a text, bytes, a file, a secret or from")
 
 // refusal is why the engine does not do what it is asked, in the words a program reads.
 type refusal string
@@ -365,6 +379,8 @@ func (t *turn) allows(q request) (*outgoing, error) {
 	files := 0
 	for _, p := range q.Body {
 		switch {
+		case p.from != "":
+			return nil, refuse("what an earlier request brings stands in what a plan writes alone: the program has the answers of its own")
 		case p.file != "":
 			f, err := t.file(p.file)
 			if err != nil {
