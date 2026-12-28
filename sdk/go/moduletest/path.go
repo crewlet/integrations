@@ -37,6 +37,14 @@ func decoded(text []byte) any {
 type path struct {
 	in    string // header, query, or empty for the body
 	steps []step
+	text  string // as it was written
+}
+
+func (p *path) UnmarshalYAML(n *yaml.Node) (err error) {
+	if *p, err = parsePath(n.Value); err != nil {
+		err = fmt.Errorf("line %d: %w", n.Line, err)
+	}
+	return err
 }
 
 // step goes to a key, to an item, or to every item.
@@ -57,14 +65,14 @@ func parsePath(s string) (path, error) {
 			if name == "" || strings.ContainsAny(name, " []\"") {
 				return wrong("names no " + in)
 			}
-			return path{in: in, steps: []step{{key: name, item: aKey}}}, nil
+			return path{in: in, steps: []step{{key: name, item: aKey}}, text: s}, nil
 		}
 	}
 	rest := s
 	if after, is := strings.CutPrefix(s, "body"); is && after != "" && (after[0] == '.' || after[0] == '[') {
 		rest = strings.TrimPrefix(after, ".")
 	}
-	var p path
+	p := path{text: s}
 	for begins := true; rest != ""; begins = false {
 		next := step{item: aKey}
 		switch {

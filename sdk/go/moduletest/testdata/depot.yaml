@@ -1,0 +1,51 @@
+# A made-up parts depot. What the company signs in with is fetched with a token that works
+# once, and each answer brings the next.
+format: 1
+name: depot
+version: 1.0.0
+title: Acme Depot
+summary: Parts on shelves nobody has.
+category: work
+hosts: ["{company.url}"]
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    url: {kind: url, label: Address}
+    client: {kind: secret, label: Client secret}
+    refresh_token: {kind: secret, label: Refresh token, hint: Shown once.}
+    branches: {kind: list, label: Branches, optional: true}
+    region: {kind: text, label: Region, optional: true}
+  keeps:
+    access:
+      secret: true
+      issued:
+        post: "{company.url}/oauth/rotate"
+        as: client
+        form: {refresh_token: "{company.refresh_token}"}
+        value: token
+        expires: ends
+        next: {refresh_token: refresh_token}
+  check: {by: program}
+
+auth:
+  client: {headers: {X-Client: "{company.client}"}}
+  company: {headers: {Authorization: "Bearer {company.access}"}}
+
+answers:
+  gone: {when: {error: no_such_client}}
+  says: error
+
+tools:
+  shelves:
+    about: List the shelves.
+    by: program
+    writes: false
+  move:
+    about: Move a part.
+    args: {part: {about: Which.}}
+    by: program
+    writes: true
+    asks: {for: public}
