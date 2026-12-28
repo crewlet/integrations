@@ -31,5 +31,19 @@ type ToolQuestion struct {
 // reaches a whole account and its Scope names two of the projects there.
 type Caller struct {
 	Agent
+
+	// As is whom the call is for, where the definition leaves the company that choice
+	// (`agent.access.company`), and empty where it doesn't. As the company, nothing goes
+	// out with the agent's own, and no account holds it to its Level: sign as the company.
+	As As `json:"as,omitempty"`
+
 	Access
 }
+
+// As is who an agent works as at the vendor.
+type As string
+
+const (
+	AsOwn     As = "own"     // an account of its own, which is there and can sign in
+	AsCompany As = "company" // the company, whose account it works with
+)

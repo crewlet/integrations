@@ -187,6 +187,13 @@ func (d *definition) settled() error {
 			return fmt.Errorf("atlas.parts.%s needs %s", name, key)
 		}
 	}
+	switch a := &d.Agent.Access; {
+	case a.Company == "":
+	case a.Company != "default" && a.Company != "allowed":
+		return fmt.Errorf("agent.access.company is %q, and it is default or allowed", a.Company)
+	case a.By != byProgram:
+		return errors.New("agent.access.company leaves a choice between the company's account and one that the program makes: it needs by: program")
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Tools)) {
 		switch t := d.Tools[name]; {
 		case t == nil:
@@ -233,11 +240,11 @@ func (d *definition) looks() bool {
 	return d.Agent.Access.By == byProgram || d.Agent.Check.By == byProgram
 }
 
-// offers is whether the program says what an agent can be given, or which accounts the
-// company can limit.
+// offers is whether the program says what an agent can be given, whether it can have an
+// account of its own, or which accounts the company can limit.
 func (d *definition) offers() bool {
 	a := &d.Agent.Access
-	return d.Spend != nil || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all)+len(a.Permissions) > 0
+	return d.Spend != nil || a.Company != "" || a.Levels.listed || !a.Scope.IsZero() || !a.Grants.IsZero() || a.By == byProgram && len(a.Levels.all)+len(a.Permissions) > 0
 }
 
 // party is what a definition asks and keeps of the company, or of an agent.

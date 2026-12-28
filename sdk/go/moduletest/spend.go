@@ -115,8 +115,8 @@ func (e *Engine) within(p *planned) error {
 
 // spendsNow is an error where a plan that is made again, once its call is allowed, says of
 // money what the engine does not take, or goes past what the company lets it spend by then.
-func (e *Engine) spendsNow(again *planned, agent string) error {
-	if err := e.making(agent, nil).takesMoney(again); err != nil {
+func (e *Engine) spendsNow(again *planned, signs []string) error {
+	if err := e.making(signs, nil).takesMoney(again); err != nil {
 		return fmt.Errorf("the engine does not take the plan when it asks again: %w", err)
 	}
 	if err := e.within(again); err != nil {

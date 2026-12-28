@@ -292,7 +292,7 @@ The definition decides what is asked:
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
 | [`fetch`](#fetch) | `fetch: {by: program}` in one of `webhook.events` | No | 30 seconds away |
-| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
+| [`options`](#options) | `agent.access` with a `scope`, `grants`, `company` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
 | [`trip`](#trip) | `agent.access.trips` | No | 30 seconds away |
@@ -578,6 +578,7 @@ What can an agent be given now, and which ad accounts can the company set limits
 | `spend` | The ad accounts, where the definition has [`spend`](#plan): the `id` of each as a plan names it, its `name`, and its `currency` as three capital letters. A person types an account that is not among them, and the currency of one that comes without |
 | `where` | The page at the vendor on which a person acts |
 | `vendor_account` | What the company is called there |
+| `own` | Where the definition has [`agent.access.company`](#tool): why your program can't make an agent an account now, written as a `closed`. Nobody can then choose one. Leave it out where it can |
 
 `grants` has 2,000 entries at the most and any other list 500, and none names one twice. `closed` says why something can't be given yet, and maybe what opens it (`fix`) and where. An entry of `grants` has:
 
@@ -915,6 +916,20 @@ An agent calls a tool.
 ```
 
 The `level` or `permissions`, the `scope` and the `grants` are what the company gives the agent, as in [`accounts`](#accounts). **Where the vendor does not hold it to them, your program has to**, as where a key reaches a whole account.
+
+**`as` says whom the call is for**, where the definition leaves the company that choice:
+
+```yaml
+agent:
+  access: {by: program, company: default}
+```
+
+| `as` | |
+|---|---|
+| `own` | The agent has an account that your program made, which is there and can sign in. The engine refuses the calls of one whose account isn't there yet, and does not ask |
+| `company` | The agent works with the company's account. Sign as the company: the engine sends nothing that signs with the agent's own, and `settings` has nothing of what is kept for it |
+
+With `company: default` an agent works as the company until somebody gives it an account of its own, and with `company: allowed` it has its own until somebody chooses the company's. In [`accounts`](#accounts) and [`change`](#change), an agent that works as the company is one that is turned off: `"on":false`. Its account is turned off and kept. Without `company` in the definition there is no `as`.
 
 The engine has held `args` to the definition: what isn't `optional` is there, and each is of its kind, a text, a number, true or false, or a list of texts.
 

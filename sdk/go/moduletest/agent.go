@@ -24,6 +24,11 @@ type Agent struct {
 	// Off says that the connection was turned off for it, or that it left the company.
 	Off bool
 
+	// As is who it works as, where the definition leaves the company that choice
+	// (`agent.access.company`). Empty is what the definition says. For the questions about
+	// its account, an agent that works as the company is one that is turned off.
+	As module.As
+
 	// Access is what the company wants it to have. A level that is not there is the
 	// definition's first.
 	module.Access
@@ -179,7 +184,7 @@ func (e *Engine) member(handle string) (module.Member, error) {
 		return module.Member{}, fmt.Errorf("the company can't want this for %s: it %w", handle, err)
 	}
 	return module.Member{
-		Agent: about, On: !a.Off, Access: wants, Account: a.Account, Credential: a.Credential, Applied: a.Applied, Tried: a.Tried,
+		Agent: about, On: e.def.hasOwn(a), Access: wants, Account: a.Account, Credential: a.Credential, Applied: a.Applied, Tried: a.Tried,
 		Beside: e.beside(handle),
 	}, nil
 }
@@ -191,15 +196,61 @@ func (e *Engine) beside(handle string) (all []module.Beside) {
 	family := map[string]*Engine{base.def.Name: base}
 	maps.Copy(family, base.products)
 	for _, name := range slices.Sorted(maps.Keys(family)) {
-		if a := family[name].Agents[handle]; family[name] != e && a != nil && a.isThere() {
-			all = append(all, module.Beside{Name: name, On: !a.Off})
+		if a := family[name].Agents[handle]; family[name] != e && a != nil && family[name].def.isThere(a) {
+			all = append(all, module.Beside{Name: name, On: family[name].def.hasOwn(a)})
 		}
 	}
 	return all
 }
 
-// isThere is whether the engine has anything to do with an agent at a connection.
-func (a *Agent) isThere() bool { return !a.Off || a.Account != nil || !a.Tried.IsZero() }
+// isThere is whether the engine has anything to do with an agent's account at a connection.
+func (d *definition) isThere(a *Agent) bool {
+	return d.hasOwn(a) || a.Account != nil || !a.Tried.IsZero()
+}
+
+// hasOwn is whether an agent is to have an account of its own: it is on, and does not work
+// as the company.
+func (d *definition) hasOwn(a *Agent) bool { return !a.Off && d.as(a) != module.AsCompany }
+
+// as is who an agent works as, and empty where the definition leaves no choice of it.
+func (d *definition) as(a *Agent) module.As {
+	switch use := d.Agent.Access.Company; {
+	case use == "":
+		return ""
+	case a.As != "":
+		return a.As
+	case use == "default":
+		return module.AsCompany
+	}
+	return module.AsOwn
+}
+
+// caller is an agent as a call of a tool has it, and signs whose own the program may then
+// sign with. It is an error where the engine refuses each call of the agent's, whose own
+// account isn't there: it never makes one as the company in its place.
+func (e *Engine) caller(handle string, who *Agent) (c module.Caller, signs []string, err error) {
+	as := e.def.as(who)
+	switch {
+	case who.As != "" && as == "" || as != "" && as != module.AsOwn && as != module.AsCompany:
+		return c, nil, fmt.Errorf("%s can't work as %q: it is own or company, where agent.access.company leaves the choice", handle, who.As)
+	case as == module.AsOwn && (who.Account == nil || e.def.lacks(who.Given) != ""):
+		return c, nil, fmt.Errorf("the engine does not make this call: %s works with an account of its own, which isn't there yet", handle)
+	}
+	about, err := e.about(handle)
+	if err != nil {
+		return c, nil, err
+	}
+	c = module.Caller{Agent: about, As: as, Access: e.wants(who)}
+	if as != module.AsCompany {
+		return c, []string{handle}, nil
+	}
+	maps.DeleteFunc(c.Settings, func(name string, _ any) bool { // what is kept of an account that is turned off
+		before, _, _ := strings.Cut(name, ".")
+		_, kept := e.def.Agent.Keeps[before]
+		return kept
+	})
+	return c, nil, nil
+}
 
 // wants is what the company wants an agent to have.
 func (e *Engine) wants(a *Agent) module.Access {
@@ -220,7 +271,7 @@ func (e *Engine) Accounts() (map[string]module.Account, error) {
 	e.t.Helper()
 	var about []string
 	for handle, a := range e.Agents {
-		asked := a.isThere()
+		asked := e.def.isThere(a)
 		if e.def.Agent.Access.By != byProgram { // a person makes the account, and gives its credential
 			asked = !a.Off && e.def.Agent.unanswered(a.Given) == nil
 		}
@@ -334,6 +385,10 @@ func (e *Engine) takesAccount(a *module.Account, known *module.Known) error {
 type access struct {
 	By     string
 	Levels levels
+
+	// Company is where an agent may also work as the company: "default" where it does
+	// unless somebody chose its own account, "allowed" where somebody has to choose that.
+	Company string
 
 	// Permissions are what an agent is given one by one, in place of levels.
 	Permissions map[string]permission

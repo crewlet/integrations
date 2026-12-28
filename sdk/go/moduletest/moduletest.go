@@ -278,11 +278,11 @@ func asValues(kept map[string]string) module.Values {
 // `asks` in the definition is for [Engine.Plan] and [Engine.Allow].
 func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 	e.t.Helper()
-	question, _, err := e.calls(agent, tool, args, false)
+	question, signs, _, err := e.calls(agent, tool, args, false)
 	if err != nil {
 		return "", err
 	}
-	r := &run{Engine: e, do: "tool", about: []string{agent}, writes: e.def.Tools[tool].Writes, within: time.Minute, memory: &e.memory}
+	r := &run{Engine: e, do: "tool", about: signs, writes: e.def.Tools[tool].Writes, within: time.Minute, memory: &e.memory}
 	var answer struct {
 		Output  jsontext.Value  `json:"output"`
 		Refused *module.Refused `json:"refused"`
@@ -305,44 +305,45 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 }
 
 // calls is an agent's call of a tool as the program is asked about it, with the files that
-// it gives, and an error where the engine would not ask. plans is whether it is to be planned.
-func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (question map[string]any, files map[string]File, err error) {
+// it gives, whose own it may sign with, and an error where the engine would not ask. plans
+// is whether it is to be planned.
+func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (question map[string]any, signs []string, files map[string]File, err error) {
 	def := e.def.Tools[tool]
 	switch {
 	case def == nil || def.By != byProgram:
-		return nil, nil, fmt.Errorf("the definition has no tool %q by: program", tool)
+		return nil, nil, nil, fmt.Errorf("the definition has no tool %q by: program", tool)
 	case def.Asks != nil && !plans:
-		return nil, nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
+		return nil, nil, nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
 	case def.Asks == nil && plans:
-		return nil, nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
+		return nil, nil, nil, fmt.Errorf("the tool %q has no asks, so nobody plans it or allows it: Engine.Tool makes the call", tool)
 	}
 	who, err := e.turnedOn(agent)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if !e.has(who, def) {
-		return nil, nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
+		return nil, nil, nil, fmt.Errorf("the engine does not make this call: %s has the level %q, and the tool %q is there from %q on", agent, e.wants(who).Level, tool, def.From)
 	}
-	about, err := e.about(agent)
+	caller, signs, err := e.caller(agent, who)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	files, heard, err := def.files(args)
 	if err != nil {
-		return nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
+		return nil, nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
 	text, err := jsonv2.Marshal(heard)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var plain map[string]any
 	if err = jsonv2.Unmarshal(text, &plain); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err = def.amiss(plain); err != nil {
-		return nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
+		return nil, nil, nil, fmt.Errorf("the engine does not make this call: %w", err)
 	}
-	return map[string]any{"tool": tool, "args": plain, "agent": module.Caller{Agent: about, Access: e.wants(who)}}, files, nil
+	return map[string]any{"tool": tool, "args": plain, "agent": caller}, signs, files, nil
 }
 
 // turnedOn is an agent that the connection is on for, with all it takes to be used.
@@ -353,6 +354,9 @@ func (e *Engine) turnedOn(handle string) (*Agent, error) {
 	}
 	if who.Off {
 		return nil, fmt.Errorf("the connection is turned off for %s, so nothing is done there as this agent", handle)
+	}
+	if e.def.as(who) == module.AsCompany { // what an agent is asked is for an account of its own
+		return who, nil
 	}
 	if err = errors.Join(e.def.Agent.wrong(who.Given), e.def.Agent.unanswered(who.Given)); err != nil {
 		return nil, fmt.Errorf("the engine does not turn %s on: %w", handle, err)
