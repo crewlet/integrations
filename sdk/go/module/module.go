@@ -27,6 +27,11 @@ type Program struct {
 	// Webhook keeps the webhook that brings the vendor's events, for `webhook.register`.
 	Webhook func(ctx context.Context, run *Run, q WebhookQuestion) (WebhookAnswer, error)
 
+	// Missed reads what the vendor tried to deliver, for `webhook.missed`, and Resend has it
+	// send one of those once more.
+	Missed func(ctx context.Context, run *Run, q MissedQuestion) ([]Try, error)
+	Resend func(ctx context.Context, run *Run, q ResendQuestion) (ResendAnswer, error)
+
 	// Accounts reads what each agent has at the vendor: for `agent.check`, where a person
 	// makes an agent's account, and for `agent.access`, where Change does.
 	Accounts func(ctx context.Context, run *Run, q AccountsQuestion) (AccountsAnswer, error)
@@ -121,6 +126,20 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 		return ask(ctx, run, do, question, p.Company)
 	case "webhook":
 		return ask(ctx, run, do, question, p.Webhook)
+	case "missed":
+		if p.Missed == nil {
+			break
+		}
+		return ask(ctx, run, do, question, func(ctx context.Context, run *Run, q MissedQuestion) (answer struct {
+			Tries []Try `json:"tries"`
+		}, err error) {
+			if answer.Tries, err = p.Missed(ctx, run, q); answer.Tries == nil {
+				answer.Tries = []Try{} // an empty log, which an answer without any is not
+			}
+			return answer, err
+		})
+	case "resend":
+		return ask(ctx, run, do, question, p.Resend)
 	case "accounts":
 		return ask(ctx, run, do, question, p.Accounts)
 	case "options":

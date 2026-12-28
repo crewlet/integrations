@@ -33,7 +33,7 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 	}
 	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, within: time.Minute, memory: &e.memory}
 	question := map[string]any{"want": want, "address": address, "test": test}
-	place := e.def.Webhook.Proof.Secret.alone()
+	place := e.def.Webhook.Proof.Secret.at("company")
 	if of, name := e.def.half(place); kept && of != nil && of.Keeps[name].Make != "" {
 		e.def.Company.makes(e.Given)
 		if secret := e.Given.Text(name); secret != "" {
@@ -50,7 +50,7 @@ func (e *Engine) Webhook(want module.Want, address string, test bool) (module.We
 	if err := r.ask(question, &answer); err != nil {
 		return module.WebhookAnswer{}, err
 	}
-	if err := errors.Join(e.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
+	if err := errors.Join(e.def.Company.takesKept(answer.Keep), e.takesFound(answer.Found, webhookKinds)); err != nil {
 		return module.WebhookAnswer{}, err
 	}
 	if r.keeping {

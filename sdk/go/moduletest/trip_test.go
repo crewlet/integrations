@@ -38,6 +38,7 @@ type square struct {
 type app struct {
 	ID    string `json:"id"`
 	Token string `json:"token,omitempty"`
+	Proof string `json:"proof,omitempty"`
 	In    bool   `json:"in"`
 	Level string `json:"level"`
 
@@ -58,7 +59,7 @@ func (s *square) makes(t *testing.T, form string) url.Values {
 	}
 	n := len(s.apps) + 1
 	made.ID = fmt.Sprintf("app-%d", n)
-	made.Token = "the-token-of-" + made.ID
+	made.Token, made.Proof = "the-token-of-"+made.ID, "what-proves-"+made.ID
 	code := fmt.Sprintf("code-%d", n)
 	s.apps[made.ID], s.codes[code] = made, made
 	return url.Values{"code": {code}, "state": {"as it was sent"}}
@@ -104,6 +105,9 @@ func (s *square) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // anything.
 func lookers() module.Program {
 	return module.Program{
+		Company: func(context.Context, *module.Run, module.CompanyQuestion) (module.CompanyAnswer, error) {
+			return module.CompanyAnswer{}, nil
+		},
 		Accounts: func(ctx context.Context, run *module.Run, q module.AccountsQuestion) (module.AccountsAnswer, error) {
 			return module.EachAgent(ctx, run, q.Agents, func(context.Context, *module.Run, module.Member) (module.Account, error) {
 				return module.Account{}, nil
@@ -159,9 +163,11 @@ func TestADefinitionWithTripsAndItsProgram(t *testing.T) {
 	}
 }
 
-// brings has the vendor give a token for a code, and keeps it with the app's id.
+// brings has the vendor give a token for a code, and keeps it with the app's id and with
+// what proves the app's events.
 func brings(ctx context.Context, run *module.Run, code string) (*app, error) {
 	ctx, token := module.Keep(ctx, "agent.token", "token")
+	ctx, proof := module.Keep(ctx, "agent.proof", "proof")
 	ctx, id := module.Keep(ctx, "agent.app", "id")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plazaAPI+"codes/"+code, nil)
 	if err != nil {
@@ -176,7 +182,7 @@ func brings(ctx context.Context, run *module.Run, code string) (*app, error) {
 		return nil, &module.Refused{Said: "Plaza does not know this app.", Remedy: "Create it again."}
 	}
 	made := &app{}
-	return made, errors.Join(json.NewDecoder(resp.Body).Decode(made), token.Err(), id.Err())
+	return made, errors.Join(json.NewDecoder(resp.Body).Decode(made), token.Err(), proof.Err(), id.Err())
 }
 
 // sendsPeople is a program that has a person make an agent's app and let it in. told is
@@ -258,7 +264,7 @@ func TestAPersonMakesAnAgentsApp(t *testing.T) {
 		t.Errorf("the app is made with %+v", made)
 	}
 	next, err := engine.TripBack("ada", "create", back)
-	if err != nil || next.Then != "install" || ada.Given["token"] != "the-token-of-app-1" || ada.Given["app"] != "app-1" {
+	if err != nil || next.Then != "install" || ada.Given["token"] != "the-token-of-app-1" || ada.Given["proof"] != "what-proves-app-1" || ada.Given["app"] != "app-1" {
 		t.Fatalf("they are sent on to %+v, %v, and the engine keeps %v", next, err, ada.Given)
 	}
 	hears("back from create with map[code:code-1]", "it reads [withheld]")
@@ -502,7 +508,7 @@ func TestWhatATripLeavesBehind(t *testing.T) {
 					return c.does(ctx, run)
 				}
 				engine, ada := squares(t, p, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					fmt.Fprint(w, `{"id":"app-1","token":"the-new-token","owner":"otto"}`)
+					fmt.Fprint(w, `{"id":"app-1","token":"the-new-token","proof":"the-new-proof","owner":"otto"}`)
 				}))
 				if c.had {
 					ada.Given = module.Values{"token": "an-old-token", "app": "app-0"}
@@ -597,21 +603,28 @@ func TestATripThatNobodyGoesOn(t *testing.T) {
 }
 
 // THE ENGINE'S OWN ADDRESSES are in each question that an app may be made or finished in,
-// as they are for that agent, and in none of a definition that sends nobody away.
+// as they are for that agent. A definition that sends nobody away is told where the agent's
+// events go, and nothing where they have no address of their own.
 func TestTheEnginesOwnAddresses(t *testing.T) {
 	const at = "https://crewlet.example.com"
+	untraveled := definedFrom(t, plaza, "    trips:\n", "    no_trips:\n")
 	for name, c := range map[string]struct {
-		old, now string // what is another way in the definition
-		change   func(*module.Addresses)
-		want     module.Addresses
+		file   string
+		change func(*module.Addresses)
+		want   module.Addresses
+		stays  bool // whether nobody is sent away
 	}{
-		"an address for each agent": {want: module.Addresses{Back: at + "/trips/plaza", Webhook: at + "/webhooks/plaza/ada"}},
-		"one for the company":       {old: "  address: agent\n", want: module.Addresses{Back: at + "/trips/plaza", Webhook: at + "/webhooks/plaza"}},
-		"no webhook":                {old: "\nwebhook:\n", now: "\nno_webhook:\n", want: module.Addresses{Back: at + "/trips/plaza"}},
-		"none that a vendor reaches": {change: func(a *module.Addresses) { a.Webhook = "" },
+		"an address for each agent": {file: plaza, want: module.Addresses{Back: at + "/trips/plaza", Webhook: at + "/webhooks/plaza/ada"}},
+		"one more for the company": {file: definedFrom(t, plaza, "address: agent\n", "address: [company, agent]\n"),
+			want: module.Addresses{Back: at + "/trips/plaza", Webhook: at + "/webhooks/plaza/ada"}},
+		"one for the company": {file: definedFrom(t, plaza, "  address: agent\n", ""), want: module.Addresses{Back: at + "/trips/plaza", Webhook: at + "/webhooks/plaza"}},
+		"no webhook":          {file: definedFrom(t, plaza, "\nwebhook:\n", "\nno_webhook:\n"), want: module.Addresses{Back: at + "/trips/plaza"}},
+		"none that a vendor reaches": {file: plaza, change: func(a *module.Addresses) { a.Webhook = "" },
 			want: module.Addresses{Back: at + "/trips/plaza"}},
+		"no trips": {file: untraveled, want: module.Addresses{Webhook: at + "/webhooks/plaza/ada"}, stays: true},
 		// It needs none to begin a change either.
-		"no trips": {old: "    trips:\n", now: "    no_trips:\n", change: func(a *module.Addresses) { a.Back = "" }},
+		"no trips, and one for the company": {file: definedFrom(t, untraveled, "  address: agent\n", ""),
+			change: func(a *module.Addresses) { a.Back = "" }, stays: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			told := map[string]module.Addresses{}
@@ -629,10 +642,10 @@ func TestTheEnginesOwnAddresses(t *testing.T) {
 				return module.TripBackAnswer{}, nil
 			}
 			want := map[string]module.Addresses{"change": c.want, "trip": c.want, "trip_back": c.want}
-			if name == "no trips" {
-				p.Trip, p.TripBack, want = nil, nil, map[string]module.Addresses{"change": {}}
+			if c.stays {
+				p.Trip, p.TripBack, want = nil, nil, map[string]module.Addresses{"change": c.want}
 			}
-			engine := moduletest.New(t, definedFrom(t, plaza, c.old, c.now), p, http.HandlerFunc(nobody))
+			engine := moduletest.New(t, c.file, p, http.HandlerFunc(nobody))
 			engine.Given["square"], engine.Agents["ada"] = "north", &moduletest.Agent{}
 			if c.change != nil {
 				c.change(&engine.Addresses)
