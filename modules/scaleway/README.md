@@ -105,6 +105,7 @@ The atlas shows each project as an account. With more read-only sets in the poli
 | `LoadBalancersReadOnly` | Each Load Balancer as a server: its name, zone and addresses |
 | `RelationalDatabasesReadOnly` | Each managed database: its name, region, engine and version |
 | `RedisReadOnly` | Each Redis cluster: its name, zone and version |
+| `ObjectStorageBucketsRead` | Each bucket in Paris, Amsterdam and Warsaw: its name and region, and no object |
 | `DomainsDNSReadOnly` | Each DNS zone, and what its A, AAAA and CNAME records point at |
 | `ContainersReadOnly` | Each Serverless Container, by its name |
 | `FunctionsReadOnly` | Each Serverless Function, by its name |
@@ -120,5 +121,4 @@ Ask Crewlet can send a person to the console, the Organization's settings, proje
 ## What it does not do
 
 - **No events.** An alert at Scaleway wakes nobody by itself. An agent reads Cockpit when it is asked to.
-- **No buckets in the atlas.** Object Storage has an interface of its own, which this version doesn't read.
 - **No objects, secrets or changes to DNS.** No level and no single permission reaches them.
