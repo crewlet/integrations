@@ -68,6 +68,16 @@
 //		t.Fatal(err)
 //	}
 //
+// # A text that a person runs
+//
+// [Engine.Draw] has the program write the text for a setting with `run`, by what stands in
+// [Engine.Given] so far, with the key that the engine made:
+//
+//	got, err := engine.Draw("anchor")
+//	if err != nil || !strings.Contains(got.Text, "BEGIN CERTIFICATE") {
+//		t.Fatalf("somebody runs %q, %v", got.Text, err)
+//	}
+//
 // # A call that an administrator allows
 //
 // [Engine.Plan] is what an agent's call of a tool with `asks` would change. The program is

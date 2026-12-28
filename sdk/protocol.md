@@ -84,6 +84,7 @@ A number is free again once the call is over: when its result has been read, and
 | `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` |
 | `url` | The whole address with its query. Its host must be one of the definition's `hosts`, and no part of its path may be `.` or `..`, where a `%2F` counts as a slash and a `%2E` as a dot |
 | `as` | Who signs it: a name under the definition's `auth`, or `nobody` |
+| `where` | What it is signed for, by name, where the auth has [`where`](#requests) |
 | `agent` | The handle of the agent whose own credential signs it, or is kept. Leave it out where the question is about one agent |
 | `headers` | Each header once, as one text |
 | `body` | A list of pieces, sent one after another. A piece is a text, `{"bytes":"…"}` with base64, or the place of a [secret for the vendor](#webhook) |
@@ -108,7 +109,10 @@ auth:
 
 - The claim of a `jwt` is a list of one text: the method, the path, and the query's parameters in the order of their names, none of it escaped, such as `GET /v1/apps?filter[name]=a b`. `without` names the parameters that the vendor leaves out of it.
 - An `hmac` is written as `value` says, with `{hex}` or `{base64}`, in the place `{hmac}`. Its `hash` is `sha1`, `sha256` or `sha512`.
-- With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
+- **A key of the company's own** signs a `jwt` as `ES256`, where the engine makes it (`make: es256`), or vouches for the certificate that signs a request under `sigv4` (`make: authority`), as AWS's IAM Roles Anywhere takes one: `certificate: {by: "{company.authority}", name: "acme-{company.slug}-seat-{agent.short}", lasts: 15m}` in place of `key_id`, `secret` and `token`. The engine makes such a certificate for each request. The name says who signs in, so a program has no part in it.
+- **One auth signs for all the hosts of a cloud** where a program chooses a part of a host's name. The definition says what may stand there, as one of some words or by a pattern: `hosts: [{host: "{service}.{region}.example.com", where: {service: [compute, queues], region: "[a-z]{2}-[0-9]"}}]`. Then `sigv4: {service: "{host.service}", region: "{host.region}", …}` signs for what stands in the request's address.
+- **A program says what each request is signed for** where the vendor takes that in what signs it and nowhere else, such as whose project's files it lists. The definition says under the auth what may stand there, as it does for a part of a host's name: `files: {where: {project: "[a-z]{3}-[0-9]{4}"}, sigv4: {…, key_id: "{company.key_id}@{request.project}"}}`. The request brings the words: `"as": "files", "where": {"project": "abc-0001"}`. It is refused with one missing, one too many, or one that the definition does not allow. They are no secrets, and an administrator reads them beside a planned request. No request that the definition writes itself goes out as such an auth, and neither does a tool server's.
+- With `sigv4` the engine adds `X-Amz-Date`, `X-Amz-Security-Token` where there is a `token`, `X-Amz-X509` where there is a `certificate`, `X-Amz-Content-Sha256` to `s3`, and `Authorization`. The address goes out as it is signed: its parameters in the order of their names and, to `s3`, a `%2F` in the path as a slash.
 
 **A question that only looks may send only what reads.** `GET` and `HEAD` do. For any other request that changes nothing, such as a search by `POST`, the definition says so:
 
@@ -128,6 +132,8 @@ The last line is how to ask what a credential may do where the vendor has no add
 **A credential that is `issued` in the definition is fetched as a request needs it.** Where the vendor says no to that, as for an app that somebody suspended there, the request is not sent. Its result is then a `401` that is `refused`, with what the vendor said to the fetch as its body, so a program needs no case of its own for it. In `accounts`, `change` and `trip_back` it is a `failed` as long as an earlier change is still settling at the vendor, or nobody has said yet which account is the agent's, since the credential may be good in a moment.
 
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
+
+A path reads an answer in XML too, from the document's own element on: `AssumeRoleResponse.AssumeRoleResult.Credentials.AccessKeyId`. Elements of one name are a list, and `[]` of a single one is that one. Attributes are not read. The program itself is given the answer's text.
 
 A vendor's no keeps nothing. A yes keeps all of the request's values or none of them, and then the result has `"unkept":"…"`, which says why. The credential exists at the vendor by then, so take it back there.
 
@@ -206,17 +212,22 @@ Every question has these:
 | `connection` | What the company calls this connection |
 | `company` | What the company answered, and what is kept for it, by the definition's names |
 
-In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does.
+In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
+
+**A key that the engine makes for the company** (`make: es256` or `make: authority` under `keeps`) is `true` like any secret, and what a vendor is told to trust stands beside it: `key.jwks`, a JSON Web Key Set, with `key.id`, the key's name there, or `authority.certificate`, in PEM.
+
+**Each agent has a `short`** beside its `handle` and its `name`: the front of the handle and a part of its hash, 27 characters at the most, such as `ada-fdee43`. It is what `{agent.short}` stands for in the definition, for a vendor that allows few characters. No two agents share one, so name what you make for an agent by it, and never cut a handle yourself.
 
 The definition decides what is asked:
 
 | `do` | Asked where the definition has | May write | `until` is |
 |---|---|---|---|
 | [`company`](#company) | `company.check: {by: program}` | Yes, but not with `"test":true` | 2 minutes away, for a test 1 minute |
+| [`draw`](#draw) | `run: {by: program}` in one of the company's settings | No request at all | 10 seconds away |
 | [`webhook`](#webhook) | `webhook.register: {by: program}` | Yes, but not with `"test":true` | 1 minute away |
 | [`missed`](#missed) | `webhook.missed: {by: program}` | No | 2 minutes away |
 | [`resend`](#resend) | `webhook.missed: {by: program}` | Yes | 1 minute away |
-| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` and `by: program` | No | 1 minute away at the most |
+| [`options`](#options) | `agent.access` with a `scope`, `grants` or `levels: program`, or with `levels` or `permissions` and `by: program`, or with `spend` | No | 1 minute away at the most |
 | [`accounts`](#accounts) | `agent.access: {by: program}` or `agent.check: {by: program}` | No | 90 seconds away at the most |
 | [`change`](#change) | `agent.access: {by: program}` | Yes | 1 minute away |
 | [`trip`](#trip) | `agent.access.trips` | No | 30 seconds away |
@@ -284,30 +295,75 @@ The kinds of what is found:
 
 Where nothing works, answer `refused`.
 
-### `webhook`
+### `draw`
 
-See to it that the vendor sends its events to the engine, or that it sends them no longer. The first is asked again and again, so look for the webhook before you make one.
+Some vendors keep no key of a company's, and trust one that the company has. Somebody with the rights to has to say so there once. What is the text they run for that?
+
+```yaml
+company:
+  settings:
+    slug: {kind: text, label: Short name, shape: {pattern: "[a-z0-9-]{1,20}", says: small letters and dashes}}
+    anchor:
+      kind: text
+      label: Trust anchor
+      shape: {pattern: "acme:(?P<account>[0-9]+):(?P<id>[a-z0-9]+)", says: "acme:, the account, a colon and its id"}
+      run:
+        by: program
+        label: Setup script
+        hint: Run it in the shell of the vendor's console.
+        language: sh
+        from: [company.slug, company.authority]
+  keeps:
+    authority: {secret: true, make: authority}
+```
 
 ```json
-{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false, "fingerprint": "5f1c0a9be274"}
+{"setting": "anchor", "company": {"slug": "acme", "authority": true, "authority.certificate": "-----BEGIN CERTIFICATE-----\n…"}}
+```
+
+```json
+{"text": "#!/bin/sh\nacme anchors create --name crewlet-acme …\n"}
 ```
 
 | Key | What it holds |
 |---|---|
-| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there |
-| `address` | Where the engine takes them: the company's address, also where each agent has one of its own beside it. It is empty only with `gone`, where the engine has no public address any more |
-| `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
-| `fingerprint` | 12 letters and digits that change with the secret that proves the events. It is there with `kept`, and only where the engine made that secret |
+| `setting` | The setting that the text is for. What the text prints answers it |
+| `text` | All of the text, 64 KiB at the most |
 
-The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
+- **It is asked while the person types**, before anything is saved, and again whenever something it is written from changes. So it sends no request, and `company` has only what `from` names. An answer that isn't there yet is left out: say what to do first with `refused`.
+- **Somebody runs it as it is**, with all the rights they have. So it does no harm when it runs twice, and prints what the setting asks for at its end. A text with a private key in it, or with a character that nobody can see, is not taken.
+- **What a person typed is data in it.** Quote each value for the language of the text.
 
-**The vendor has to know the secret that proves its events, and the program does not.** Where the engine made it (`make` under `company.keeps`), a request's body has its place between two texts:
+### `webhook`
+
+See to it that the vendor sends its events to the engine, or that it sends them no longer. The first is asked again and again, so look for the webhook before you make one.
+
+**It is asked for one address at a time**: the company's, and each agent's own where `webhook.address` names `agent`. An address that has `webhook.steps` is a person's to give the vendor, and the program is not asked for it.
 
 ```json
-{"body": ["{\"url\":\"https://crewlet.example.com/webhooks/tracker\",\"secret\":\"", {"secret": "company.hook_secret", "in": "json"}, "\"}"]}
+{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker/ada", "test": false, "fingerprint": "5f1c0a9be274",
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}}
 ```
 
-`in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` names.
+| Key | What it holds |
+|---|---|
+| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there. Only the company's is ever to go, since an agent's goes with its account |
+| `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
+| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's |
+| `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
+| `fingerprint` | 12 letters and digits that change with the secret that proves the events of this address. It is there with `kept`, and only where the engine made that secret |
+
+**An agent's app can be there without a webhook**, or with one that leads elsewhere: it was made before the engine had a public address, or the engine has moved since. So the answer to [`change`](#change) need not wait for the webhook, and this sets it.
+
+The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. At an agent's address both are that agent's: `keep` has names under `agent.keeps`, and what is found has no `about`. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
+
+**The vendor has to know the secret that proves its events, and the program does not.** Where the engine made it (`make` under `company.keeps` or `agent.keeps`), a request's body has its place between two texts:
+
+```json
+{"body": ["{\"url\":\"https://crewlet.example.com/webhooks/tracker/ada\",\"secret\":\"", {"secret": "agent.hook_secret", "in": "json"}, "\"}"]}
+```
+
+`in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` has for the address asked about.
 
 **Some vendors never show which secret a webhook has.** Keep the `fingerprint` with `keep` once the vendor was told the secret, or write it where the vendor shows it, such as the webhook's description. Where the one that you find is another, the vendor still signs with an older secret, so tell it again.
 
@@ -375,7 +431,7 @@ Have the vendor send an event once more.
 Both can be left out, and then the answer is `{}`.
 
 - **A webhook that fails again is let be**, and the engine goes on with the others. Many vendors switch one off that fails too often.
-- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question find `deliveries_missed` for some days after. It asks about the company's address alone, so what an agent's own never got can't be told.
+- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question for that address find `deliveries_missed` for some days after.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
 ### `options`
@@ -393,6 +449,7 @@ What can an agent be given now, and which ad accounts can the company set limits
 | Key | What it holds |
 |---|---|
 | `levels` | The levels that can't be given now, each `closed`. With `levels: program` it is all there are, least first, and each can have a `label`, a `note` and, where it can manage the vendor's own members or keys, `"administers":true` |
+| `permissions` | Those of the definition's `permissions` that can't be given now, each as `{"value":"workflows","closed":{…}}` |
 | `scope` | What an agent can be narrowed to, as `entries`. `"open":true` says that others can be named too, as for a list that is too long, and `why_not` why there is no list |
 | `grants` | The permissions that can stand beside a level |
 | `grant_scope` | What a grant can name, where that is not the scope's entries |
@@ -400,7 +457,7 @@ What can an agent be given now, and which ad accounts can the company set limits
 | `where` | The page at the vendor on which a person acts |
 | `vendor_account` | What the company is called there |
 
-Each list has 500 entries at the most, and names none twice. `closed` says why something can't be given yet, and maybe what opens it (`fix`) and where. An entry of `grants` has:
+`grants` has 2,000 entries at the most and any other list 500, and none names one twice. `closed` says why something can't be given yet, and maybe what opens it (`fix`) and where. An entry of `grants` has:
 
 | Key | What it holds |
 |---|---|
@@ -426,7 +483,7 @@ What does each of these agents have at the vendor? Where the program makes the a
 | Key | What it holds |
 |---|---|
 | `handle`, `name`, `settings` | The agent, and what was answered and is kept for it |
-| `on`, `level`, `scope`, `grants` | What the company wants for it. A grant is `{"permission":"labels.write","scope":["p-7"]}`, and without `scope` it holds wherever it can |
+| `on`, `level`, `permissions`, `scope`, `grants` | What the company wants for it. `permissions` stand in place of a level, where the definition gives them one by one, as `{"contents":"write","issues":"read"}`: one that is not there is one it has no access to. A grant is `{"permission":"labels.write","scope":["p-7"]}`, and without `scope` it holds wherever it can |
 | `account` | The account that the engine knows, with other ids under `also` by which the vendor's events name it |
 | `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
 | `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
@@ -444,7 +501,8 @@ What does each of these agents have at the vendor? Where the program makes the a
 | `there` | Whether it has an account. With `false`, nothing else counts, and what a person gave for the agent is good no longer |
 | `on` | Whether the account can be used |
 | `id`, `name`, `also` | Who it is. `id` has to be there, and is the one in `account` where the program made that. `also` has 8 at the most |
-| `level`, `scope`, `grants` | What it may do now, as the vendor says and not as the question does. `level` is the `value` of one, and 500 entries in the scope and 100 grants are the most |
+| `level`, `permissions`, `scope`, `grants` | What it may do now, as the vendor says and not as the question does. Of an app whose tokens are made with what the company wants, a permission is the lower of that and what the vendor gave. `level` is the `value` of one, and 500 entries in the scope and 100 grants are the most |
+| `ceiling` | What the vendor has the agent's app registered with, as `permissions` are, past which only a person there raises it. Leave it out where there is no such thing. A permission that the definition has not is passed over |
 | `credential` | `good`, or `gone` where the vendor has it no longer. Leave it out where the vendor can't tell |
 | `ends` | When what it signs in with stops working |
 | `retired` | The program's own credentials that it still has besides the one in use, 20 at the most and each with a `label`. The engine asks for a `retire`, which deletes them, so leave out one that a person made |
@@ -475,9 +533,9 @@ One step of a change to an agent's account.
 
 | `change` | When it is asked, and for what |
 |---|---|
-| `create` | The agent is on and has no account. Make one with its level, scope and grants, and what it signs in with |
+| `create` | The agent is on and has no account. Make one with its level or permissions, its scope and its grants, and what it signs in with |
 | `enable` | Its account is off. Turn it on with all of that, and make what it signs in with where `agent` has no `credential`, or `have` says that it is `gone` |
-| `level`, `scope`, `grants` | The account has another one than the company wants. Give it that one |
+| `level`, `scope`, `grants` | The account has another one than the company wants. Give it that one. `level` is asked for `permissions` as well: where the vendor's owner has to let the app have one first, the answer [waits](#change) for them |
 | `mint` | It has nothing to sign in with, or that is gone or ends soon. Make it |
 | `disable` | The agent was turned off, or left the company. Turn its account off, and keep it |
 | `revoke` | After that. Delete what it signs in with, but for what the vendor [gives out once](#a-secret-given-out-once) |
@@ -667,7 +725,7 @@ These are the kinds. "Your own" is a key that begins with your vendor, which is 
 | `host` | A server or a virtual machine | Your own, or `addr/192.0.2.7` for one that only its address names | `address`*, `port`, `open_port`*, `containers`, `region`* |
 | `datastore` | A database or a cache | Your own | `engine`, `engine_version`, `port`, `region`* |
 | `queue` | A broker, a topic or a queue | Your own | `engine`, `engine_version`, `port`, `region`* |
-| `bucket` | Storage for objects | Your own | `region`* |
+| `bucket` | Storage for objects | Your own, or `s3/example-files` for one of Amazon S3's, by its name. The engine names the one it keeps its own files in that way too, so the two are one entry. It is for a bucket at AWS itself, whose names are unique only there | `region`* |
 | `repository` | A code repository | `github.com/acme/shop` | `default_branch`, `visibility`, `status`, `pull_mirror_of`, `push_mirror_to`, `imported_from` |
 | `pipeline` | What builds or deploys code | The key of what it builds, a hash sign and its name: `github.com/acme/shop#ci.yml` | `last_result`, `pipeline_state`, `runner`, `required` |
 | `monitor` | A monitor or an alert | Your own | `monitor_state`, `state_since` |
@@ -732,7 +790,7 @@ An agent calls a tool.
  "agent": {"handle": "ada", "name": "Ada", "settings": {"token": true}, "level": "read", "scope": ["p-7"]}}
 ```
 
-The `level`, `scope` and `grants` are what the company gives the agent, as in [`accounts`](#accounts). **Where the vendor does not hold it to them, your program has to**, as where a key reaches a whole account.
+The `level` or `permissions`, the `scope` and the `grants` are what the company gives the agent, as in [`accounts`](#accounts). **Where the vendor does not hold it to them, your program has to**, as where a key reaches a whole account.
 
 The engine has held `args` to the definition: what isn't `optional` is there, and each is of its kind, a text, a number, true or false, or a list of texts.
 

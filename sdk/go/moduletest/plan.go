@@ -142,7 +142,7 @@ func (r *run) makes(ctx context.Context, w planWrite, told *Told) {
 		value, there := out.Headers[strings.ToLower(name)]
 		return value, there
 	}
-	answer := message{body: decoded(out.body), header: header}
+	answer := message{body: answered(out.body), header: header}
 	switch {
 	case isRefusal: // by the engine: what signs it, for one, was there for the plan and is no longer
 		told.Why = string(no)
@@ -209,13 +209,14 @@ type planWrite struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	As      string            `json:"as"`
+	Where   map[string]string `json:"where"`
 	Headers map[string]string `json:"headers"`
 	Body    []piece           `json:"body"`
 	Answer  map[string]string `json:"answer"`
 }
 
 func (w *planWrite) request() request {
-	return request{Method: w.Method, URL: w.URL, As: w.As, Headers: w.Headers, Body: w.Body}
+	return request{Method: w.Method, URL: w.URL, As: w.As, Where: w.Where, Headers: w.Headers, Body: w.Body}
 }
 
 func (w *planWrite) body() (all []byte) {
@@ -388,7 +389,7 @@ func (r *run) takesWrite(at string, w *planWrite, several bool) (module.PlanWrit
 			all = append(all, fmt.Errorf("%s.answer.%s: %w", at, name, err))
 		}
 	}
-	write := module.PlanWrite{To: w.To, As: w.As, Answer: w.Answer}
+	write := module.PlanWrite{To: w.To, As: w.As, Where: w.Where, Answer: w.Answer}
 	if _, err := (&turn{r, r.about[0]}).allows(w.request()); err != nil {
 		return write, errors.Join(append(all, fmt.Errorf("%s: %w", at, err))...)
 	}

@@ -27,16 +27,16 @@ type record struct {
 }
 
 // dnsPart is every zone, and the names in it that point somewhere.
-func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 	const what, set = "the DNS zones", "DomainsDNSReadOnly"
 	a := apiOf(run, q.Question)
 	rows, err := list[zone](ctx, a, "/domain/v2beta1/dns-zones", "dns_zones", a.ours())
 	if err != nil {
-		return nil, cannot(err, what, set)
+		return module.AtlasAnswer{}, cannot(err, what, set)
 	}
 	answers, err := a.whatAnswers(ctx)
 	if err != nil {
-		return nil, err
+		return module.AtlasAnswer{}, err
 	}
 	var zones []string
 	all := []module.Entry{}
@@ -55,7 +55,7 @@ func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]mo
 		for _, kind := range []string{"A", "AAAA", "CNAME"} {
 			records, err := list[record](ctx, a, "/domain/v2beta1/dns-zones/"+url.PathEscape(zone)+"/records", "records", url.Values{"type": {kind}})
 			if err != nil {
-				return nil, cannot(err, what, set)
+				return module.AtlasAnswer{}, cannot(err, what, set)
 			}
 			for _, r := range records {
 				if r.Type == kind && r.Data != "" {
@@ -64,7 +64,7 @@ func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]mo
 			}
 		}
 	}
-	return all, nil
+	return module.AtlasAnswer{Entries: all}, nil
 }
 
 // whatAnswers is the server or the Load Balancer behind each public address of the

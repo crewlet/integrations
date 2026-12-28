@@ -236,7 +236,8 @@ func (d *definition) takesKey(kind, key string) error {
 	case kind == "host" && first == "ssh", first == "gitlet" && (kind == "repository" || kind == "pipeline"),
 		first == "crewlet" && slices.Contains([]string{"host", "queue", "bucket"}, kind):
 		return fmt.Errorf("the engine itself tells of the %s %s", kind, key)
-	case !k.shared && first != vendor && (kind != "host" || first != "addr"):
+	case kind == "host" && first == "addr", kind == "bucket" && first == "s3":
+	case !k.shared && first != vendor:
 		return fmt.Errorf("the %s %s is another vendor's: a key of this one's begins with %s/", kind, key, vendor)
 	}
 	return nil

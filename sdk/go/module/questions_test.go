@@ -19,10 +19,10 @@ import (
 )
 
 const (
-	ada = `{"handle":"ada","name":"Ada","settings":{"team":"shop"},"on":true,"level":"write","scope":["p1"],` +
+	ada = `{"handle":"ada","name":"Ada","short":"ada-fdee43","settings":{"team":"shop"},"on":true,"level":"write","scope":["p1"],` +
 		`"grants":[{"permission":"dns","scope":["p1"]},{"permission":"logs"}],"account":{"id":"u-1","name":"crewlet-ada","also":["a-1"]},` +
 		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z"}`
-	bob = `{"handle":"bob","name":"Bob","settings":{},"on":false}`
+	bob = `{"handle":"bob","name":"Bob","short":"bob-81b637","settings":{},"on":false}`
 
 	addresses = `"back":"https://crewlet.example.com/trips/tracker-eu","webhook":"https://crewlet.example.com/webhooks/tracker-eu/ada"`
 )
@@ -392,8 +392,12 @@ func TestASecretInABody(t *testing.T) {
 func TestTheWebhook(t *testing.T) {
 	var got []string
 	p := module.Program{Webhook: func(_ context.Context, _ *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
-		got = append(got, fmt.Sprint(q.Want, " ", q.Address, " ", q.Test))
-		if q.Want == module.WantGone {
+		who := "the company's"
+		if q.Agent != nil {
+			who = q.Agent.Name + "'s, of " + q.Agent.Settings.Text("team")
+		}
+		got = append(got, fmt.Sprintf("%s %s at %q, a test: %t", who, q.Want, q.Address, q.Test))
+		if q.Want == module.WantGone || q.Agent != nil {
 			return module.WebhookAnswer{}, nil
 		}
 		return module.WebhookAnswer{Keep: map[string]string{"hook": "w-1"}, Found: []module.Found{{Kind: module.IngressPending, Title: "Not proved", Said: "Nothing came yet."}}}, nil
@@ -401,7 +405,10 @@ func TestTheWebhook(t *testing.T) {
 	asks(t, p, `{"do":"webhook",`+base+`,"want":"kept","address":"https://example.com/w","test":true}`).ends(
 		`{"answer":{"keep":{"hook":"w-1"},"found":[{"kind":"ingress_pending","title":"Not proved","said":"Nothing came yet."}]}}`)
 	asks(t, p, `{"do":"webhook","want":"gone","address":"","test":false}`).ends(`{"answer":{}}`)
-	if want := []string{"kept https://example.com/w true", "gone  false"}; !slices.Equal(got, want) {
+	asks(t, p, `{"do":"webhook","want":"kept","address":"https://example.com/w/ada","test":false,`+
+		`"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}}`).ends(`{"answer":{}}`)
+	if want := []string{`the company's kept at "https://example.com/w", a test: true`, `the company's gone at "", a test: false`,
+		`Ada's, of shop kept at "https://example.com/w/ada", a test: false`}; !slices.Equal(got, want) {
 		t.Errorf("the handler is asked for %q, want %q", got, want)
 	}
 }
@@ -488,7 +495,7 @@ func TestTheQuestionAboutAThread(t *testing.T) {
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {
 	const (
-		about = base + `,"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}`
+		about = base + `,"agent":{"handle":"ada","name":"Ada","short":"ada-fdee43","settings":{"team":"shop"}}`
 		web   = about + `,"repository":"acme/web"`
 	)
 	asked := func(q module.CodeQuestion, what, want string) {

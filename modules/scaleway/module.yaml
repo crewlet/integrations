@@ -4,11 +4,13 @@
 # a person makes lets it do so.
 format: 1
 name: scaleway
-version: 0.1.0
+version: 0.2.0
 title: Scaleway
 summary: Each agent works in the projects you choose as an IAM application of its own, made, renewed and deleted by Crewlet.
 category: cloud
-hosts: [api.scaleway.com]
+hosts:
+  - api.scaleway.com
+  - {host: "s3.{region}.scw.cloud", where: {region: [fr-par, nl-ams, pl-waw]}}
 
 program: {protocol: 1}
 
@@ -16,7 +18,7 @@ company:
   steps:
     - "In the Scaleway console, open [IAM > Applications](https://console.scaleway.com/iam/applications) and create an application named **crewlet-provisioner**."
     - "Open [Policies](https://console.scaleway.com/iam/policies) and create a policy for it, with one rule whose scope is the **Organization** and these permission sets: **IAMApplicationManager**, **IAMPolicyManager** and **ProjectReadOnly**."
-    - "To see more in the atlas, add a rule for **all current and future projects** with any of these: **InstancesReadOnly**, **KubernetesReadOnly**, **LoadBalancersReadOnly**, **RelationalDatabasesReadOnly**, **RedisReadOnly**."
+    - "To see more in the atlas, add a rule for **all current and future projects** with any of these: **InstancesReadOnly**, **KubernetesReadOnly**, **LoadBalancersReadOnly**, **RelationalDatabasesReadOnly**, **RedisReadOnly**, **ObjectStorageBucketsRead**."
     - "The atlas can also show what these read: **DomainsDNSReadOnly**, **ContainersReadOnly** and **FunctionsReadOnly**. No agent is given anything by this rule."
     - "Open [API keys](https://console.scaleway.com/iam/api-keys) and generate a key for the application. Give it an end: this key can give itself and others any permission in the Organization."
     - "Paste both halves of the key here and test them. The secret key is shown once."
@@ -96,6 +98,9 @@ agent:
 auth:
   company:
     headers: {X-Auth-Token: "{company.secret_key}"}
+  buckets: # Object Storage lists what the project after the @ has
+    where: {project: "[0-9a-f-]{36}"}
+    sigv4: {service: s3, region: "{host.region}", key_id: "{company.access_key}@{request.project}", secret: "{company.secret_key}"}
 
 answers:
   says: message
@@ -144,6 +149,13 @@ atlas:
       optional: true
       does: database
       holds: {kind: datastore, under: redis}
+    buckets:
+      by: program
+      label: Object Storage buckets
+      needs: ObjectStorageBucketsRead
+      optional: true
+      does: object_storage
+      holds: {kind: bucket, under: buckets}
     dns:
       by: program
       label: DNS zones and their records

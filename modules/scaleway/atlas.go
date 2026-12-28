@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/xml"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -59,18 +61,18 @@ func across[T any](places []string, list func(place string) ([]T, error)) ([]T, 
 // product is one listing of the atlas: the set it needs, and what a row comes to. The first of a
 // row's entries is the thing itself, and any other says one more fact of it.
 func product[T any](set string, list func(context.Context, api) ([]T, error), entries func(T) (of []module.Entry, project string)) module.AtlasPart {
-	return func(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+	return func(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 		a := apiOf(run, q.Question)
 		rows, err := list(ctx, a)
 		if err != nil {
-			return nil, cannot(err, "the "+shown(set), set)
+			return module.AtlasAnswer{}, cannot(err, "the "+shown(set), set)
 		}
 		all := []module.Entry{}
 		for _, row := range rows {
 			of, project := entries(row)
 			if project != "" {
 				e, at := &of[0], a.projectAt(project)
-				if e.Kind != "host" {
+				if e.Kind == "workload" || e.Kind == "datastore" {
 					e.Relates = append(e.Relates, module.Relation{As: "runs_on", To: at})
 				}
 				if e.Kind != "workload" { // which belongs to no account on the atlas
@@ -79,16 +81,16 @@ func product[T any](set string, list func(context.Context, api) ([]T, error), en
 			}
 			all = append(all, of...)
 		}
-		return all, nil
+		return module.AtlasAnswer{Entries: all}, nil
 	}
 }
 
 // projectsPart are the Organization's projects, each an account of its own.
-func projectsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) ([]module.Entry, error) {
+func projectsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) (module.AtlasAnswer, error) {
 	a := apiOf(run, q.Question)
 	projects, err := a.projects(ctx)
 	if err != nil {
-		return nil, reading(err, "the Organization's projects", "ProjectReadOnly")
+		return module.AtlasAnswer{}, reading(err, "the Organization's projects", "ProjectReadOnly")
 	}
 	all := []module.Entry{}
 	for _, p := range projects {
@@ -97,7 +99,7 @@ func projectsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) 
 				Says: map[string]string{"account_ref": p.ID, "account_name": p.Name, "name": p.Name}})
 		}
 	}
-	return all, nil
+	return module.AtlasAnswer{Entries: all}, nil
 }
 
 type address struct {
@@ -282,3 +284,65 @@ var (
 	containersPart = serverlessPart("ContainersReadOnly", "containers")
 	functionsPart  = serverlessPart("FunctionsReadOnly", "functions")
 )
+
+const bucketsRead = "ObjectStorageBucketsRead"
+
+type bucket struct {
+	Name    string `xml:"Name"`
+	region  string
+	project string
+}
+
+// buckets are those of one project in one region. Whose they are is in the same answer, and is
+// not read.
+func (a api) buckets(ctx context.Context, project, region string) ([]bucket, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://s3."+region+".scw.cloud/", http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := a.stored(project).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if outcome := module.OutcomeOf(resp); outcome != module.OutcomeYes {
+		var why struct{ Code, Message string }
+		_ = xml.NewDecoder(resp.Body).Decode(&why) // one that says nothing is still a no
+		return nil, &fault{outcome: outcome, status: resp.StatusCode, kind: why.Code, said: why.Message}
+	}
+	var got struct {
+		XMLName xml.Name `xml:"ListAllMyBucketsResult"`
+		Buckets []bucket `xml:"Buckets>Bucket"`
+	}
+	if err := xml.NewDecoder(resp.Body).Decode(&got); err != nil {
+		return nil, fmt.Errorf("reading the buckets of %s in Object Storage's answer: %w", region, err)
+	}
+	for i := range got.Buckets {
+		got.Buckets[i].region, got.Buckets[i].project = region, project
+	}
+	return got.Buckets, nil
+}
+
+// listBuckets asks for each project in turn, since Object Storage knows no Organization.
+func listBuckets(ctx context.Context, a api) ([]bucket, error) {
+	projects, err := a.projects(ctx)
+	if err != nil {
+		return nil, reading(err, "the Organization's projects", "ProjectReadOnly")
+	}
+	var all []bucket
+	for _, p := range projects {
+		got, err := across(regions, func(region string) ([]bucket, error) { return a.buckets(ctx, p.ID, region) })
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, got...)
+	}
+	return all, nil
+}
+
+// A bucket has no id: its name is its own in its region.
+var bucketsPart = product(bucketsRead, listBuckets, func(b bucket) ([]module.Entry, string) {
+	at := b.region + "/" + b.Name
+	return []module.Entry{{At: "buckets[" + at + "]", Kind: "bucket", Key: "scaleway/buckets/" + at,
+		Says: map[string]string{"name": b.Name, "region": b.region}}}, b.project
+})

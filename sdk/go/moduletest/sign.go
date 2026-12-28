@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // auth is one way a request is signed.
@@ -35,6 +36,32 @@ type auth struct {
 	JWT     *jwt
 	HMAC    *keyed
 	SigV4   *sigV4
+
+	// Where is what a program says of each request that this has to name, in {request.…}.
+	Where map[string]hostPart
+}
+
+// maxWord is how long one of those may be.
+const maxWord = 256
+
+// takes holds the words of a request to the definition: each of them, and no other.
+func (a *auth) takes(where map[string]string, as string) error {
+	for _, name := range slices.Sorted(maps.Keys(a.Where)) {
+		v, there := where[name]
+		l := a.Where[name]
+		switch {
+		case !there:
+			return refuse("%q signs for a %s, and the request says none under where", as, name)
+		case v == "" || len(v) > maxWord || strings.ContainsFunc(v, unicode.IsControl) || !l.allows(v):
+			return refuse("%q is no %s that %q signs for", v, name, as)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(where)) {
+		if _, is := a.Where[name]; !is {
+			return refuse("%q signs for no %s, and the request has one under where", as, name)
+		}
+	}
+	return nil
 }
 
 // ofAgent is whether it signs with an agent's own.
@@ -54,6 +81,9 @@ func (a *auth) ofAgent() bool {
 	}
 	if s := a.SigV4; s != nil {
 		all = append(all, s.Region, s.KeyID, s.Secret, s.Token)
+		if c := s.Certificate; c != nil {
+			all = append(all, c.By, c.Name)
+		}
 	}
 	return slices.ContainsFunc(slices.Concat(all...), func(p part) bool { return strings.HasPrefix(p.place, "agent.") })
 }
@@ -102,6 +132,19 @@ func (t *turn) signs(o *outgoing, a *auth, as string) error {
 			made[place], err = a.JWT.sign(o, from, now)
 		case place == "hmac" && a.HMAC != nil:
 			made[place], err = a.HMAC.sign(o, from)
+		case strings.HasPrefix(place, "host."):
+			name := strings.TrimPrefix(place, "host.")
+			chosen, _ := t.def.chosen(o.url, t.place)
+			if chosen[name] == "" {
+				return nil, refuse("%q signs for the %s in a host's name, and %s has none", as, name, o.url.Host)
+			}
+			return chosen[name], nil
+		case strings.HasPrefix(place, "request."):
+			v, there := o.where[strings.TrimPrefix(place, "request.")]
+			if !there {
+				return nil, refuse("%q names {%s}, and has nothing of that name under where", as, place)
+			}
+			return v, nil
 		default:
 			v, no := t.place(place)
 			if s, isText := v.(string); isText && t.def.secret(place) {
