@@ -151,6 +151,45 @@ company:
 
 A person pastes the first one, and the engine goes on from there. One node asks, and seals what came for all of them before any request goes out with it. What a person pastes later begins anew. The setting stands in that one request alone, in its headers, query or body, and never in its address. It is the company's, since an agent's box asks for what it signs in with as often as it likes. A form has no test that would use one up, so saving is what tries it. An answer without the next one is a failure, whatever else it brings, and a clear no is shown at the setting.
 
+**Where a person of the company has to sign in, the definition says where**, and the engine does the rest: it sends them to the vendor, keeps what comes back sealed, renews it and signs with it. This is OAuth 2's authorization code grant with PKCE.
+
+```yaml
+company:
+  settings:
+    client_id: {kind: text, label: Client ID}
+    client_secret: {kind: secret, label: Client secret}
+  keeps:
+    token:
+      label: Sign in to Acme
+      secret: true
+      sign_in:
+        hint: As somebody who may invite members.
+        authorize: https://api.example.com/oauth/authorize
+        query: {access_type: offline}  # what the vendor wants beside OAuth's own
+        token: https://api.example.com/oauth/token
+        revoke: https://api.example.com/oauth/revoke
+        client: {id: "{company.client_id}", secret: "{company.client_secret}", in: header}
+        scopes: [members.read]
+        separator: ","  # left out: a space
+        optional: true  # left out: nothing works before somebody signed in
+        refused: Acme ends every sign-in when its owner leaves.
+        by_hand: "Remove Crewlet under [your apps](https://example.com/apps)."
+agent:
+  access:
+    levels:
+      - {value: read, label: Read}
+      - {value: invite, label: Invite, scopes: [invitations.write]}
+auth:
+  company: {headers: {Authorization: "Bearer {company.token}"}}
+```
+
+- **The program has no part in it.** It reads `true` at `token` where somebody signed in and nothing where nobody did. What it remembers is forgotten once somebody signs in anew, and not when a token is renewed.
+- **Without a sign-in that has to be there the program isn't asked anything.** For an `optional` one, look whether it is there before you send a request that is signed with it: that request is refused otherwise.
+- **A sign-in that the vendor takes no longer** is a `401` that is `refused`, as for a credential that is `issued`. The engine renewed it first where it could, and tells the company itself that somebody has to sign in again.
+- **A level's `scopes`** are asked for beside those of the sign-in once an agent has the level, so each level names all that it needs. Whether they were granted is the engine's to tell. A vendor can still say no to a single request.
+- **`client` is an app that the company registers at the vendor.** The form shows the address that people come back to, so a step needs only to say where the app is made.
+- **A product signs with the module's** as `{base.token}`, and may have a sign-in of its own with the same app: `client: {id: "{base.client_id}", …}`.
+
 **A credential that a request brings is kept before the program reads the answer.** `keeps` names the place in full, `company.` or `agent.` and the name under the definition's `keeps`, which says `by: program` there. Beside it stands the path to the value in the answer. The program reads `[withheld]` in a secret's place, and its later requests are signed with the new value already.
 
 A path reads an answer in XML too, from the document's own element on: `AssumeRoleResponse.AssumeRoleResult.Credentials.AccessKeyId`. Elements of one name are a list, and `[]` of a single one is that one. Attributes are not read. The program itself is given the answer's text.

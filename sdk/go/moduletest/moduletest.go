@@ -36,6 +36,10 @@ type Engine struct {
 	// What the definition has `issued:` by a request stands here too: this kit sends no
 	// request but the program's and those that use something up, with `next:`. One with
 	// `parts:` has a name for each, such as `session.key`.
+	//
+	// What a person signs in for (`sign_in:`) is the token that the engine has by that now.
+	// Leave it out for a company where nobody signed in. This kit renews none, so another
+	// token here is another sign-in.
 	Given module.Values
 
 	// Agents are the company's, by their handles.

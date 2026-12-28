@@ -236,6 +236,13 @@ type keep struct {
 	Make   string
 	Once   bool    // the vendor gives it out a single time
 	Issued *issued // nil for one that no request fetches
+	SignIn *signIn `yaml:"sign_in"` // nil for one that nobody signs in for
+}
+
+// signIn is how a person of the company signs in at the vendor. The engine does all of it,
+// and this kit begins where somebody did.
+type signIn struct {
+	Optional bool // some of the module works without
 }
 
 // issued is a value that a request fetches. One that is several values has each as a
@@ -508,6 +515,8 @@ func (p *party) wrong(given module.Values) error {
 			all = append(all, fmt.Errorf("%s is several values: give each by its name, such as %s.%s", name, name, parts[0]))
 		case !asked && !kept:
 			all = append(all, fmt.Errorf("%s is no name of the definition's", name))
+		case p.Keeps[name].SignIn != nil && given.Text(name) == "":
+			all = append(all, fmt.Errorf("%s is no token: give the one that a sign-in brought, or leave it out where nobody signed in", name))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Settings)) {
@@ -526,9 +535,16 @@ func (p *party) wrong(given module.Values) error {
 	return errors.Join(all...)
 }
 
-// unanswered is what somebody has to answer yet, before the engine goes on.
+// unanswered is what somebody has to answer yet, or to sign in for, before the engine
+// goes on.
 func (p *party) unanswered(given module.Values) error {
-	return p.lacking(given, func(string) bool { return true })
+	all := []error{p.lacking(given, func(string) bool { return true })}
+	for _, name := range slices.Sorted(maps.Keys(p.Keeps)) {
+		if in := p.Keeps[name].SignIn; in != nil && !in.Optional && !given.Has(name) {
+			all = append(all, fmt.Errorf("nobody has signed in for %s", name))
+		}
+	}
+	return errors.Join(all...)
 }
 
 // unsigned is what is unanswered of the secrets alone.
