@@ -392,8 +392,12 @@ func TestASecretInABody(t *testing.T) {
 func TestTheWebhook(t *testing.T) {
 	var got []string
 	p := module.Program{Webhook: func(_ context.Context, _ *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
-		got = append(got, fmt.Sprint(q.Want, " ", q.Address, " ", q.Test))
-		if q.Want == module.WantGone {
+		who := "the company's"
+		if q.Agent != nil {
+			who = q.Agent.Name + "'s, of " + q.Agent.Settings.Text("team")
+		}
+		got = append(got, fmt.Sprintf("%s %s at %q, a test: %t", who, q.Want, q.Address, q.Test))
+		if q.Want == module.WantGone || q.Agent != nil {
 			return module.WebhookAnswer{}, nil
 		}
 		return module.WebhookAnswer{Keep: map[string]string{"hook": "w-1"}, Found: []module.Found{{Kind: module.IngressPending, Title: "Not proved", Said: "Nothing came yet."}}}, nil
@@ -401,7 +405,10 @@ func TestTheWebhook(t *testing.T) {
 	asks(t, p, `{"do":"webhook",`+base+`,"want":"kept","address":"https://example.com/w","test":true}`).ends(
 		`{"answer":{"keep":{"hook":"w-1"},"found":[{"kind":"ingress_pending","title":"Not proved","said":"Nothing came yet."}]}}`)
 	asks(t, p, `{"do":"webhook","want":"gone","address":"","test":false}`).ends(`{"answer":{}}`)
-	if want := []string{"kept https://example.com/w true", "gone  false"}; !slices.Equal(got, want) {
+	asks(t, p, `{"do":"webhook","want":"kept","address":"https://example.com/w/ada","test":false,`+
+		`"agent":{"handle":"ada","name":"Ada","settings":{"team":"shop"}}}`).ends(`{"answer":{}}`)
+	if want := []string{`the company's kept at "https://example.com/w", a test: true`, `the company's gone at "", a test: false`,
+		`Ada's, of shop kept at "https://example.com/w/ada", a test: false`}; !slices.Equal(got, want) {
 		t.Errorf("the handler is asked for %q, want %q", got, want)
 	}
 }

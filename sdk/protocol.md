@@ -287,26 +287,32 @@ Where nothing works, answer `refused`.
 
 See to it that the vendor sends its events to the engine, or that it sends them no longer. The first is asked again and again, so look for the webhook before you make one.
 
+**It is asked for one address at a time**: the company's, and each agent's own where `webhook.address` names `agent`. An address that has `webhook.steps` is a person's to give the vendor, and the program is not asked for it.
+
 ```json
-{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker", "test": false, "fingerprint": "5f1c0a9be274"}
+{"want": "kept", "address": "https://crewlet.example.com/webhooks/tracker/ada", "test": false, "fingerprint": "5f1c0a9be274",
+ "agent": {"handle": "ada", "name": "Ada", "settings": {"account": "1042", "token": true}}}
 ```
 
 | Key | What it holds |
 |---|---|
-| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there |
-| `address` | Where the engine takes them: the company's address, also where each agent has one of its own beside it. It is empty only with `gone`, where the engine has no public address any more |
+| `want` | `kept`: the vendor sends its events to the address, with the proof that the definition reads. `gone`: it sends none there. Only the company's is ever to go, since an agent's goes with its account |
+| `address` | Where the engine takes them. It is empty only with `gone`, where the engine has no public address any more |
+| `agent` | Whose address it is, once the engine can sign in as that agent, whose credential may then sign the requests. It is left out for the company's |
 | `test` | `true` to only look. What is not as wanted is `found`, and left as it is |
-| `fingerprint` | 12 letters and digits that change with the secret that proves the events. It is there with `kept`, and only where the engine made that secret |
+| `fingerprint` | 12 letters and digits that change with the secret that proves the events of this address. It is there with `kept`, and only where the engine made that secret |
 
-The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
+**An agent's app can be there without a webhook**, or with one that leads elsewhere: it was made before the engine had a public address, or the engine has moved since. So the answer to [`change`](#change) need not wait for the webhook, and this sets it.
 
-**The vendor has to know the secret that proves its events, and the program does not.** Where the engine made it (`make` under `company.keeps`), a request's body has its place between two texts:
+The answer has `keep` and `found` as that of [`company`](#company) has them, and `{}` says that all is as wanted. At an agent's address both are that agent's: `keep` has names under `agent.keeps`, and what is found has no `about`. What can be found is `ingress_blocked`, a webhook that brings no events, `ingress_pending`, one that brings none yet, `deliveries_missed`, events that the vendor never sent because it had switched the webhook off, `approval_required`, `registration_orphaned` and `coverage_partial`.
+
+**The vendor has to know the secret that proves its events, and the program does not.** Where the engine made it (`make` under `company.keeps` or `agent.keeps`), a request's body has its place between two texts:
 
 ```json
-{"body": ["{\"url\":\"https://crewlet.example.com/webhooks/tracker\",\"secret\":\"", {"secret": "company.hook_secret", "in": "json"}, "\"}"]}
+{"body": ["{\"url\":\"https://crewlet.example.com/webhooks/tracker/ada\",\"secret\":\"", {"secret": "agent.hook_secret", "in": "json"}, "\"}"]}
 ```
 
-`in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` names.
+`in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` has for the address asked about.
 
 **Some vendors never show which secret a webhook has.** Keep the `fingerprint` with `keep` once the vendor was told the secret, or write it where the vendor shows it, such as the webhook's description. Where the one that you find is another, the vendor still signs with an older secret, so tell it again.
 
@@ -374,7 +380,7 @@ Have the vendor send an event once more.
 Both can be left out, and then the answer is `{}`.
 
 - **A webhook that fails again is let be**, and the engine goes on with the others. Many vendors switch one off that fails too often.
-- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question find `deliveries_missed` for some days after. It asks about the company's address alone, so what an agent's own never got can't be told.
+- **A vendor may send nothing through a webhook that it switched off.** Switch it on first, and look for that whenever you are asked for the [`webhook`](#webhook) too. What the vendor did not even try to deliver while it was off is lost, and stands in no log. So `keep` when you switched it on, here as there, and have the `webhook` question for that address find `deliveries_missed` for some days after.
 - **Where the vendor asks to wait**, the engine has nothing more of that address sent again until the wait is over.
 
 ### `options`

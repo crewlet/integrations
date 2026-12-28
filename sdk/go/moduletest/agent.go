@@ -54,6 +54,54 @@ func (e *Engine) about(handle string) (module.Agent, error) {
 	return module.Agent{Handle: handle, Name: called(handle), Settings: settings}, err
 }
 
+// asks has the run's question be about an agent, whose own credentials it may then sign
+// with, or about the company where none is named. It is an error where the engine asks
+// nothing as that agent, who is off or can't sign in.
+func (r *run) asks(agent string, question map[string]any) error {
+	if agent == "" {
+		r.def.Company.makes(r.Given)
+		return nil
+	}
+	who, err := r.turnedOn(agent)
+	if err != nil {
+		return err
+	}
+	if lacks := r.def.lacks(who.Given); lacks != "" {
+		return fmt.Errorf("%s has no %s yet, so nothing is done there as this agent", agent, lacks)
+	}
+	about, err := r.Engine.about(agent)
+	if err != nil {
+		return err
+	}
+	r.about, question["agent"] = []string{agent}, about
+	return nil
+}
+
+// subject is the half of the definition that the question is about, and what was given for it.
+func (r *run) subject() (of *party, given module.Values) {
+	if len(r.about) == 0 {
+		return &r.def.Company, r.Given
+	}
+	return &r.def.Agent, r.Agents[r.about[0]].Given
+}
+
+// lacks is the secret that an agent signs in with, by its name, while the program brought
+// none that does. What proves its webhook does not: the engine may have made that before
+// there was an account, and one that was made without a webhook has none.
+func (d *definition) lacks(given module.Values) string {
+	var lacks string
+	for _, name := range slices.Sorted(maps.Keys(d.Agent.Keeps)) {
+		switch {
+		case !d.Agent.brings(name), "agent."+name == d.Webhook.Proof.Secret.at("agent"):
+		case given.Has(name):
+			return ""
+		case lacks == "":
+			lacks = name
+		}
+	}
+	return lacks
+}
+
 // errNobody is that a program that looks as the agents has none to look as.
 var errNobody = errors.New("the engine does not ask: the program looks as the agents, and none is on that can sign in")
 
@@ -73,8 +121,8 @@ func (e *Engine) looksAs(do string, within time.Duration, asks map[string]any) (
 			e.t.Logf("the program does not look as %s: %v", handle, err)
 			continue
 		}
-		if with := e.def.Agent.credential; with != "" && !who.Given.Has(with) {
-			e.t.Logf("the program does not look as %s, which has no %s yet", handle, with)
+		if lacks := e.def.lacks(who.Given); lacks != "" {
+			e.t.Logf("the program does not look as %s, which has no %s yet", handle, lacks)
 			every = false
 			continue
 		}

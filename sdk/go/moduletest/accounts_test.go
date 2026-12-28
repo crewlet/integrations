@@ -433,7 +433,7 @@ func TestWhatIsAnAgentsOwn(t *testing.T) {
 	if !slices.Equal(said, want) {
 		t.Errorf("of several agents the program has %q, want %q", said, want)
 	}
-	if _, err := engine.Webhook(module.WantKept, "https://example.com/w", false); err != nil {
+	if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); err != nil {
 		t.Fatal(err)
 	}
 	want = []string{nobodys, `the question is not about an agent "ada"`, `"agent.token_id" is an agent's own, and the request names no agent`}

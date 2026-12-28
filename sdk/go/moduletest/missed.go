@@ -84,10 +84,7 @@ func (e *Engine) Resend(agent string, last module.Try) (module.ResendAnswer, err
 	if err = r.ask(question, &answer); err != nil {
 		return module.ResendAnswer{}, err
 	}
-	of, given := &e.def.Company, e.Given
-	if agent != "" {
-		of, given = &e.def.Agent, e.Agents[agent].Given
-	}
+	of, given := r.subject()
 	if err = of.takesKept(answer.Keep); err != nil {
 		return module.ResendAnswer{}, err
 	}
@@ -105,36 +102,26 @@ func (e *Engine) Resend(agent string, last module.Try) (module.ResendAnswer, err
 
 // delivers is a run about the deliveries to one address, and what its question has.
 func (e *Engine) delivers(do, agent string) (*run, map[string]any, error) {
-	hook, whose, at := &e.def.Webhook, "company", e.Addresses.Webhook
-	if agent != "" {
-		whose = "agent"
-	}
+	hook, whose, at := &e.def.Webhook, addressOf(agent), e.Addresses.Webhook
 	switch {
 	case hook.Missed.By != byProgram:
 		return nil, nil, errors.New("the definition has no webhook.missed, so the engine does not ask for it")
 	case !hook.has(whose):
-		return nil, nil, fmt.Errorf("webhook.address has no %s, so nothing is delivered there", whose)
+		return nil, nil, noneAt(whose)
 	case at == "":
 		return nil, nil, errors.New("the engine misses nothing while it has no address that a vendor reaches")
 	}
 	r, question := &run{Engine: e, do: do, memory: &e.memory}, map[string]any{}
-	e.def.Company.makes(e.Given)
-	given := e.Given
-	if agent != "" {
-		who, err := e.turnedOn(agent)
-		if err != nil {
-			return nil, nil, err
-		}
-		about, err := e.about(agent)
-		if err != nil {
-			return nil, nil, err
-		}
-		r.about, question["agent"], at, given = []string{agent}, about, at+"/"+agent, who.Given
+	if err := r.asks(agent, question); err != nil {
+		return nil, nil, err
 	}
+	_, given := r.subject()
 	if of, name := e.def.half(hook.Proof.Secret.at(whose)); of != nil && !given.Has(name) {
 		return nil, nil, fmt.Errorf("the engine has nothing sent again that it could not prove, and %s.%s is not there", whose, name)
 	}
-	question["address"] = at
+	if question["address"] = at; agent != "" {
+		question["address"] = at + "/" + agent
+	}
 	return r, question, nil
 }
 
@@ -144,4 +131,18 @@ func isStatus(n int) bool { return n == 0 || n >= 100 && n <= 599 }
 // has is whether events come to an address of the company's, or of each agent's.
 func (h *webhook) has(whose string) bool {
 	return slices.Contains(h.Address, whose) || len(h.Address) == 0 && whose == "company"
+}
+
+// noneAt is that a definition has no such address.
+func noneAt(whose string) error {
+	return fmt.Errorf("webhook.address has no %s, so nothing is delivered there", whose)
+}
+
+// addressOf is whose address it is, as a definition names that: an agent's, or the
+// company's where none is named.
+func addressOf(agent string) string {
+	if agent == "" {
+		return "company"
+	}
+	return "agent"
 }
