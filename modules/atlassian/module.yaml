@@ -2,11 +2,14 @@
 # with agents, tools and events of its own. An agent works in both as one service account.
 format: 1
 name: atlassian
-version: 0.2.0
+version: 0.3.0
 title: Atlassian
 summary: The company's Atlassian site, on which Jira and Confluence rest.
 category: work
 products: [atlassian_jira, atlassian_confluence]
+replaces: # each signs in by itself, so it gets an agent around its role and its projects
+  - {title: The mcp-atlassian server, package: mcp-atlassian}
+  - {title: Atlassian's own MCP server, url: mcp.atlassian.com/v1}
 hosts: ["{company.site}", api.atlassian.com]
 
 program:

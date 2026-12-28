@@ -2,12 +2,16 @@
 
 Each agent works in [Jira](https://www.atlassian.com/software/jira) and [Confluence](https://www.atlassian.com/software/confluence) as a **service account of its own**, with the role you choose for it. It is assigned issues, moves them along and comments. It writes pages and answers comments on them. Atlassian names it as the author, and what happens to it there wakes it.
 
-It works with Atlassian Cloud, at an address of `atlassian.net`. It does not work with Data Center.
+It works with Atlassian Cloud, at an address of `atlassian.net`. It does not work with Data Center, Atlassian Government Cloud, or a site at `jira.com` or a domain of your own. Somebody has to be an **organization admin** to connect it, since only they can make the key that it needs.
+
+It takes the place of the MCP servers `mcp-atlassian` and `mcp.atlassian.com`. Crewlet doesn't have one of them beside this connection, since an agent would get around its role and its projects with it.
 
 > **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
 >
 > - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
 > - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and mentions are looked for in both.
+> - A search says which space a page is in, and which pages it is under. Where Confluence leaves that out, the space is read from the page's address.
+> - Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
 
 ## Connect
 
@@ -75,6 +79,16 @@ Crewlet makes the webhooks itself. Jira signs what it sends. Confluence signs no
 - **Confluence**: search, read pages as Markdown, create and change them, add to the end of one, and read and write comments. A page is not overwritten if somebody saved it since the agent read it. What Markdown can't hold, such as a picture or a macro, is named, and goes only if the agent says that it may.
 
 It does all of this with its own account.
+
+## As the company's tracker and its wiki
+
+**Jira can be where your company keeps its work**, and **Confluence where it keeps its pages**. Choose the connection as the tracker or as the knowledge base in your company's settings. Crewlet then asks whether your units' projects and spaces are there, and names each that Atlassian doesn't show.
+
+With Confluence as the knowledge base:
+
+- **An agent searches with its own account**, so it finds no page that it can't read. For an agent without one, Crewlet searches the spaces that you name for the company with the administrator's.
+- **Instructions for tools** are read from one space, of 1,000 pages at the most, and a page that changes there is read again at once.
+- **A folder of Markdown that you publish** is written with the administrator's account. A page with the same title is written over, with all that Markdown can't hold, such as a picture. One that somebody saved meanwhile is not.
 
 ## People
 

@@ -3,7 +3,7 @@ module github.com/crewlet/integrations/modules/atlassian
 go 1.27.0
 
 require (
-	github.com/crewlet/integrations/sdk/go v0.10.0
+	github.com/crewlet/integrations/sdk/go v0.12.0
 	github.com/yuin/goldmark v1.8.8
 )
 

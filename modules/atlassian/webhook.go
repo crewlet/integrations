@@ -151,7 +151,7 @@ func sameTexts(a, b []string) bool {
 
 // confluenceEvents are all that the definition reads.
 var confluenceEvents = []string{
-	"page_created", "page_updated", "page_trashed", "page_removed", "blog_created", "blog_updated", "comment_created", "comment_updated",
+	"page_created", "page_updated", "page_trashed", "page_removed", "page_moved", "page_restored", "blog_created", "blog_updated", "comment_created", "comment_updated",
 }
 
 // confluenceWebhooks keeps a webhook for each event. CONFLUENCE'S DELIVERIES SAY NEITHER WHAT
