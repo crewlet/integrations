@@ -2,7 +2,9 @@
 
 Each agent works in [Jira](https://www.atlassian.com/software/jira) and [Confluence](https://www.atlassian.com/software/confluence) as a **service account of its own**, with the role you choose for it. It is assigned issues, moves them along and comments. It writes pages and answers comments on them. Atlassian names it as the author, and what happens to it there wakes it.
 
-It works with Atlassian Cloud, at an address of `atlassian.net`. It does not work with Data Center.
+It works with Atlassian Cloud, at an address of `atlassian.net`. It does not work with Data Center, Atlassian Government Cloud, or a site at `jira.com` or a domain of your own. Somebody has to be an **organization admin** to connect it, since only they can make the key that it needs.
+
+It takes the place of the MCP servers `mcp-atlassian` and `mcp.atlassian.com`. Crewlet doesn't have one of them beside this connection, since an agent would get around its role and its projects with it.
 
 > **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
 >

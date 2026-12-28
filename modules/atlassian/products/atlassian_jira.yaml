@@ -181,6 +181,7 @@ webhook:
   register: {by: program}
   proof: {kind: hmac, header: X-Hub-Signature, hash: sha256, value: "sha256={hex}", signs: "{body}", secret: "{company.hook_secret}"}
   id: header.X-Atlassian-Webhook-Identifier
+  at: timestamp
   # Jira sends a text as wiki markup or as a tree of nodes, and its documentation shows both.
   # So a mention is looked for in each. In a tree it stands in a paragraph, or in one of a list.
   # Who watches the issue it never says, so the program asks.
@@ -306,4 +307,6 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
+      text: comment.body
+      writer: comment.author.accountId
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
