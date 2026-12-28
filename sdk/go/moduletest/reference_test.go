@@ -117,6 +117,7 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		}{}, struct {
 			module.PlanAnswer
 			Writes []planWrite `json:"writes"`
+			Undo   *planWrite  `json:"undo"`
 		}{}},
 		"chat_thread": {module.ChatThreadQuestion{}, module.ChatThreadAnswer{}},
 		"tracker_projects": {module.ProjectsQuestion{}, struct {
@@ -245,12 +246,24 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 		t.Errorf("the engine does not take the page's plan: %+v, %v", plan, err)
 	}
 
+	for i, writes := range []int{2, 3} { // that build on each other, and one of which is staged
+		if answer = jsontext.Value(found[2+i]); answer.Compact() != nil {
+			t.Fatalf("the page's plan is no JSON: %s", answer)
+		}
+		engine = newEngine(t, def, theAnswer(answer), nil)
+		engine.Agents["ada"] = &Agent{}
+		plan, err := engine.Plan("ada", call.Tool, call.Args)
+		if err != nil || len(plan.Writes) != writes || plan.Staged != (i == 1) || plan.Staged != (plan.Undo != nil) {
+			t.Errorf("the engine does not take the page's plan of %d writes: %+v, %v", writes, plan, err)
+		}
+	}
+
 	spends, err := readDefinition([]byte("program: {protocol: 1}\nhosts: [api.example.com]\nauth: {company: {headers: {X-Key: a}}}\n" +
 		"tools: {set_budget: {by: program, asks: {for: spend}}}\n" + all(defined, section)[1]))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if answer = jsontext.Value(found[2]); answer.Compact() != nil {
+	if answer = jsontext.Value(found[4]); answer.Compact() != nil {
 		t.Fatalf("the page's plan that spends is no JSON: %s", answer)
 	}
 	engine = newEngine(t, spends, theAnswer(answer), nil)
@@ -266,9 +279,9 @@ func TestTheReferenceHasAPlanThatIsTaken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer = jsontext.Value(found[4])
+	answer = jsontext.Value(found[6])
 	call.Args = nil
-	if err := errors.Join(json.Unmarshal([]byte(found[3]), &call), answer.Compact()); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(found[5]), &call), answer.Compact()); err != nil {
 		t.Fatal(err)
 	}
 	_, heard, err := sends.Tools[call.Tool].files(map[string]any{"product": "p-12", "picture": mug})

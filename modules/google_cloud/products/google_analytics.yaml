@@ -1,0 +1,253 @@
+# Google Analytics. A property is what an agent is narrowed to. The program makes each agent a
+# Google service account, which a person adds to its properties. Every call is signed as that
+# account and held to the agent's properties first.
+title: Google Analytics
+summary: Agents read reports and manage key events, audiences and settings of your properties, each as an account of its own.
+category: analytics
+hosts:
+  - analyticsdata.googleapis.com
+  - analyticsadmin.googleapis.com
+  - accounts.google.com
+  - oauth2.googleapis.com
+  - iam.googleapis.com
+  - iamcredentials.googleapis.com
+  - serviceusage.googleapis.com
+
+program:
+  reads:
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*:batchRunPivotReports"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*:batchRunReports"}
+    - {post: "https://analyticsdata.googleapis.com/v1alpha/properties/*:chat"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*:checkCompatibility"}
+    - {post: "https://analyticsdata.googleapis.com/v1alpha/properties/*:runFunnelReport"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*:runPivotReport"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*:runRealtimeReport"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*:runReport"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*/audienceExports"}
+    - {post: "https://analyticsdata.googleapis.com/v1beta/properties/*/audienceExports/*:query"}
+    - {post: "https://analyticsdata.googleapis.com/v1alpha/properties/*/audienceLists"}
+    - {post: "https://analyticsdata.googleapis.com/v1alpha/properties/*/audienceLists/*:query"}
+    - {post: "https://analyticsdata.googleapis.com/v1alpha/properties/*/reportTasks"}
+    - {post: "https://analyticsdata.googleapis.com/v1alpha/properties/*/reportTasks/*:query"}
+    - {post: "https://analyticsadmin.googleapis.com/v1beta/accounts/*:runAccessReport"}
+    - {post: "https://analyticsadmin.googleapis.com/v1beta/accounts/*:searchChangeHistoryEvents"}
+    - {post: "https://analyticsadmin.googleapis.com/v1beta/properties/*:runAccessReport"}
+
+company:
+  steps:
+    - "Save this form. Crewlet turns on the APIs of Google Analytics and makes an account that reads which properties you have."
+    - "In [Google Analytics](https://analytics.google.com/analytics/web/), open **Admin > Account access management**, press **+**, then **Add users**, and add **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** as a **Viewer**. Untick **Notify new users by email**. Without it you type the properties yourself."
+    - "**Sign in with Google** below as an Administrator, and Crewlet adds agents by itself. Or leave that out: the **Agents** tab then says which account to add to which property, and with which role."
+    - "Turn agents on, on the **Agents** tab."
+  settings:
+    properties:
+      kind: list
+      label: Properties
+      hint: "The numbers of those that agents may be given, each under its name in Google Analytics. Leave it empty for all that you have."
+      optional: true
+      shape: {pattern: "[0-9]{1,20}", says: "a property's number, such as 123456789"}
+  keeps:
+    # Who looks after the users of the company's properties. No call of an agent is signed with it.
+    administrator:
+      label: Sign in with Google
+      secret: true
+      sign_in:
+        hint: "As an **Administrator** in Google Analytics. Crewlet then adds agents to their properties and takes them out by itself. Without it a person does."
+        authorize: https://accounts.google.com/o/oauth2/v2/auth
+        query: {access_type: offline, prompt: consent}
+        token: https://oauth2.googleapis.com/token
+        revoke: https://oauth2.googleapis.com/revoke
+        client: {id: "{base.client_id}", secret: "{base.client_secret}", in: form}
+        scopes: ["https://www.googleapis.com/auth/analytics.manage.users"]
+        optional: true
+        refused: "Google ends the sign-in of an app in **Testing** after seven days. Make the app **Internal**, or publish it."
+        by_hand: "Remove Crewlet from [your Google account](https://myaccount.google.com/connections)."
+    reader_id: {by: program}
+    reader_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{company.reader_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/analytics.readonly"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Runs every report and reads every setting. Its account is a Viewer."
+      - value: market
+        label: Marketer
+        note: "All Read does, and changes audiences, key events, annotations, attribution and event create rules. Its account is a Marketer."
+        administers: true
+      - value: operate
+        label: Operate
+        note: "All Marketer does, and changes properties, data streams and custom definitions. Its account is an Editor."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "All Operate does, and asks an administrator about access, links and whatever can't be undone. Its account is an Editor, or an Administrator to change access."
+        administers: true
+    scope:
+      label: Properties
+      one: property
+      required: true
+      shape: {pattern: "[0-9]{1,20}", says: "a property's number, such as 123456789"}
+    changes:
+      create:
+        - "Make it a Google service account of its own, or use the one it has for another product of Google"
+        - {say: "Let Crewlet sign in as it, for an hour at a time", verb: grant}
+        - {say: "Add it to {scope} for {level}, or have a person do it", verb: scope}
+      enable:
+        - "Turn its Google account on"
+        - {say: "Add it to {scope} for {level}, or have a person do it", verb: scope}
+      level: ["Give it the role for {level} on {scope}, or have a person do it"]
+      scope: ["Add it to {scope}, or have a person do it"]
+      disable: ["Turn its Google account off, unless another product of Google needs it"]
+      remove: ["Delete its Google account, unless it has it for another product of Google"]
+  keeps:
+    account_id: {label: Account ID, by: program}
+    read_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/analytics.readonly"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    edit_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/analytics.edit"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    users_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/analytics.manage.users.readonly"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    members_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/analytics.manage.users"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    chat_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/analytics.chatbot.read"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+
+auth:
+  provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
+  reader: {headers: {Authorization: "Bearer {company.reader_token}"}}
+  administrator: {headers: {Authorization: "Bearer {company.administrator}"}}
+  read: {headers: {Authorization: "Bearer {agent.read_token}"}}
+  edit: {headers: {Authorization: "Bearer {agent.edit_token}"}}
+  users: {headers: {Authorization: "Bearer {agent.users_token}"}}
+  members: {headers: {Authorization: "Bearer {agent.members_token}"}}
+  chat: {headers: {Authorization: "Bearer {agent.chat_token}"}}
+
+answers:
+  says: error.message
+
+tools:
+  operations:
+    about: >-
+      Find a method of the Google Analytics Data and Admin APIs: its ID, which tool calls it, whether that asks an
+      administrator, and which role it takes at Google. read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or address, such as audiences or runFunnelReport.", optional: true}
+      kind: {about: The tool that calls it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  properties:
+    about: List your properties, each with its number, its name and its account.
+    by: program
+    writes: false
+  report:
+    about: >-
+      Read how a property did over some days: metrics such as activeUsers, sessions, keyEvents or totalRevenue, by
+      dimensions such as date, sessionDefaultChannelGroup, pagePath or country. read with
+      analyticsdata.properties.getMetadata lists all that a property has.
+    args:
+      property: {about: "The number of one of your properties, as properties lists it."}
+      metrics: {about: "One to ten, by Google's names for them.", kind: list}
+      dimensions: {about: "What a row is of, nine at most. One row for all where you give none.", kind: list, optional: true}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, last_90_days], optional: true}
+      start: {about: "The first day in place of range, as 2026-01-31, 7daysAgo, yesterday or today.", optional: true}
+      end: {about: The last day., optional: true}
+      filters: {about: "What a row has to have, all of it. A dimension with equals, contains, beginsWith, endsWith, matches, notEquals, notContains or notMatches: country equals Germany. A metric with is, above, atLeast, below or atMost: sessions above 100.", kind: list, optional: true}
+      order: {about: "One of its metrics or dimensions, with desc behind it for the largest first: sessions desc", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+      from: {about: How many rows to pass over. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  realtime_report:
+    about: Read what happened in a property in the last 30 minutes, by metrics such as activeUsers and eventCount.
+    args:
+      property: {about: "The number of one of your properties, as properties lists it."}
+      metrics: {about: "One to ten, by Google's names for them.", kind: list}
+      dimensions: {about: "What a row is of, such as country, unifiedScreenName or eventName.", kind: list, optional: true}
+      filters: {about: "What a row has to have, all of it. A dimension with equals, contains, beginsWith, endsWith, matches, notEquals, notContains or notMatches: country equals Germany. A metric with is, above, atLeast, below or atMost: sessions above 100.", kind: list, optional: true}
+      order: {about: "One of its metrics or dimensions, with desc behind it for the largest first: activeUsers desc", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+    by: program
+    writes: false
+  read:
+    about: Call any method that only reads, in one of your properties. You get Google's JSON, and a long answer in parts.
+    args:
+      operation: {about: "The method's ID, such as analyticsadmin.properties.keyEvents.list."}
+      path: {about: "What stands in its address, each as name=value: propertiesId=123456789", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  mark_key_event:
+    about: Have a property count an event as a key event. It changes reports from now on, and is done at once.
+    args:
+      property: {about: "The number of one of your properties, as properties lists it."}
+      event: {about: "The event's name, such as purchase."}
+      count: {about: "Whether several in one visit count each, which is usual, or as one.", options: [once_per_event, once_per_session], optional: true}
+    by: program
+    from: market
+    asks: {for: public}
+  change:
+    about: >-
+      Call any method that changes something and that takes nobody's word: audiences, key events, custom definitions,
+      settings of properties and data streams.
+    args:
+      operation: {about: "The method's ID, such as analyticsadmin.properties.audiences.create."}
+      path: {about: "What stands in its address, each as name=value: propertiesId=123456789", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value: updateMask=displayName.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: market
+    asks: {for: public}
+  administer:
+    about: >-
+      Ask an administrator to change who has access, a link to another product, how long data is kept, or to delete or
+      archive something, by the method's ID.
+    args:
+      operation: {about: "The method's ID, such as analyticsadmin.properties.keyEvents.delete."}
+      path: {about: "What stands in its address, each as name=value: propertiesId=123456789", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value: updateMask=displayName.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}

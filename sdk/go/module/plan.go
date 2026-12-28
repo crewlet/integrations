@@ -88,8 +88,22 @@ type PlanAnswer struct {
 	Each bool `json:"each,omitempty"`
 
 	// Writes are the requests, in the order in which the engine sends them: 1 to 50, whose
-	// addresses and bodies come to 256 KiB at the most.
+	// addresses and bodies come to 256 KiB at the most. A later one can have an id that an
+	// earlier one brings ([Brought]).
 	Writes []PlanWrite `json:"-"`
+
+	// Staged says that nothing takes effect before the last write: the others fill a draft at
+	// the vendor, and the last one publishes it. Such a call was done or it was not. Where it
+	// stops earlier, the engine tells the agent that nothing was changed. It goes with two
+	// writes or more, and not with Each.
+	Staged bool `json:"staged,omitempty"`
+
+	// Undo throws away what the writes of a Staged plan began. The engine sends it where the
+	// last write was not reached or was refused, and NOT WHERE THAT HAS NO ANSWER, since it may
+	// have been done. The administrator reads it with the others. It has no Name, no Answer
+	// and no file, and can have an id that a write brings. Leave it out where the vendor drops
+	// a draft that nobody uses.
+	Undo *PlanWrite `json:"-"`
 }
 
 // Class is what kind of call a plan is of. Each is above the ones before it.
@@ -204,6 +218,10 @@ type PlanQuote struct {
 
 // PlanWrite is one request of a plan.
 type PlanWrite struct {
+	// Name is what the later writes call it by, to have what it brings ([Brought]). It is
+	// written as [PlanField.Name] is, and only one that they need has it.
+	Name string
+
 	// To is what it does, as [PlanAnswer.To] is written. Only one that is alone can leave
 	// it out.
 	To string
@@ -218,7 +236,8 @@ type PlanWrite struct {
 
 	// Request is made as one for [Run.HTTP] is, with a body of JSON or of anything else,
 	// and THE PROGRAM DOES NOT SEND IT. It keeps nothing ([Keep]) and holds no [Secret]. Its
-	// body, and no other, may have a file that the agent gave ([FileBytes]).
+	// body, and no other, may have a file that the agent gave ([FileBytes]). Its address and
+	// its body may have an id that an earlier write brings ([Brought]).
 	Request *http.Request
 
 	// Answer is what the agent reads of the vendor's answer: the path to each value by a
@@ -233,11 +252,13 @@ type PlanWrite struct {
 type planned struct {
 	PlanAnswer
 	Writes []write `json:"writes,omitempty"`
+	Undo   *write  `json:"undo,omitempty"`
 }
 
 // write is one request of a plan as the engine reads it.
 type write struct {
-	To string `json:"to,omitempty"`
+	Name string `json:"name,omitempty"`
+	To   string `json:"to,omitempty"`
 	request
 	Answer map[string]string `json:"answer,omitempty"`
 }
@@ -245,13 +266,28 @@ type write struct {
 func (a PlanAnswer) planned() (planned, error) {
 	out := planned{PlanAnswer: a}
 	for i, w := range a.Writes {
-		r, err := w.request()
+		r, err := w.write()
 		if err != nil {
 			return planned{}, fmt.Errorf("write %d of the plan: %w", i+1, err)
 		}
-		out.Writes = append(out.Writes, write{To: w.To, request: r, Answer: w.Answer})
+		out.Writes = append(out.Writes, r)
+	}
+	if a.Undo != nil {
+		r, err := a.Undo.write()
+		if err != nil {
+			return planned{}, fmt.Errorf("the undo of the plan: %w", err)
+		}
+		out.Undo = &r
 	}
 	return out, nil
+}
+
+func (w PlanWrite) write() (write, error) {
+	r, err := w.request()
+	if err != nil {
+		return write{}, err
+	}
+	return write{Name: w.Name, To: w.To, request: r, Answer: w.Answer}, nil
 }
 
 // request is the write's as the engine reads it. What a request of the program's own may

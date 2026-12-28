@@ -91,8 +91,14 @@ jobs:
       - name: vet the library as a program is built
         run: GOOS=wasip1 GOARCH=wasm go vet ./module
       - run: go test -race -count=1 ./...
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11" # the only one that py2wasm works with
+      - name: build the examples in other languages
+        working-directory: sdk/examples
+        run: for build in */build.sh; do "$build"; done
       # A module of its own, so that nobody who builds on the SDK fetches its runtime.
-      - name: run a program under WebAssembly
+      - name: run programs under WebAssembly
         working-directory: sdk/go/wasmtest
         run: |
           go mod tidy -diff

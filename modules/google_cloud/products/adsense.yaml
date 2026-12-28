@@ -1,0 +1,271 @@
+# Google AdSense. A publisher account is what an agent is narrowed to. Google lets no service
+# account in, so a person signs in once for the company, and every agent works as that person.
+# The program holds each call to the agent's own accounts before it goes out.
+title: Google AdSense
+summary: Agents read what your sites earn, and look after ad units and channels, in the accounts that you give them.
+category: advertising
+hosts:
+  - adsense.googleapis.com
+  - adsenseplatform.googleapis.com
+  - accounts.google.com
+  - oauth2.googleapis.com
+  - serviceusage.googleapis.com
+
+company:
+  steps:
+    - "On Google Cloud's page, give the **Client ID** and the **Client secret** of an OAuth client that you made in the identity project. The page says how."
+    - "Save this form, and Crewlet turns on the AdSense Management API in the identity project."
+    - "Sign in with Google, as an **Administrator** or a **Standard user** of your AdSense account. Agents reach what that person reaches, each only in its own accounts. Once an agent may change something, sign in again and allow that too."
+    - "Turn agents on, on the **Agents** tab."
+  settings:
+    accounts:
+      kind: list
+      label: Publisher accounts
+      hint: "Those that agents may be given, each by its ID: **Account > Settings > Account information** has it. Leave it empty for all that the sign-in reaches."
+      optional: true
+      shape: {pattern: "pub-[0-9]{16}", says: "a publisher ID, such as pub-1234567890123456"}
+  keeps:
+    token:
+      label: Sign in with Google
+      secret: true
+      sign_in:
+        hint: "As an **Administrator** or a **Standard user** of your AdSense account."
+        authorize: https://accounts.google.com/o/oauth2/v2/auth
+        query: {access_type: offline, prompt: consent}
+        token: https://oauth2.googleapis.com/token
+        revoke: https://oauth2.googleapis.com/revoke
+        client: {id: "{base.client_id}", secret: "{base.client_secret}", in: form}
+        scopes: ["https://www.googleapis.com/auth/adsense.readonly"]
+        refused: "Google ends the sign-in of an app in **Testing** after seven days. Make the app **Internal**, or publish it."
+        by_hand: "Remove Crewlet from [your Google account](https://myaccount.google.com/connections)."
+  check: {by: program}
+
+agent:
+  access:
+    levels:
+      - value: read
+        label: Read
+        note: "Reads sites, ad units, alerts, policy issues, payments and every report."
+      - value: operate
+        label: Operate
+        note: "All Read does, and changes ad units and channels. Asks an administrator before visitors see an ad unit change."
+        scopes: ["https://www.googleapis.com/auth/adsense"]
+      - value: administer
+        label: Administer
+        note: "All Operate does, and asks an administrator for what can't be undone, and about a platform's accounts, sites and shares."
+        administers: true
+        scopes: ["https://www.googleapis.com/auth/adsense"]
+    scope:
+      label: Publisher accounts
+      one: publisher account
+      required: true
+      shape: {pattern: "pub-[0-9]{16}", says: "a publisher ID, such as pub-1234567890123456"}
+
+pages:
+  home: {label: AdSense, url: "https://adsense.google.com/"}
+
+auth:
+  provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
+  company: {headers: {Authorization: "Bearer {company.token}"}}
+
+answers:
+  says: error.message
+
+tools:
+  operations:
+    about: >-
+      Find a method of the AdSense APIs: its ID, which tool calls it, and whether that asks an administrator. read, change
+      and administer take the ID.
+    args:
+      text: {about: "Words in its ID or address, such as adunits or platforms.", optional: true}
+      kind: {about: The tool that calls it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  accounts:
+    about: List your publisher accounts, each with its name, its state, the time zone of its reports and what is still to do there.
+    by: program
+    writes: false
+  ad_clients:
+    about: List an account's ad clients, each with its product, such as AFC for content, and its state.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  ad_units:
+    about: List an ad client's ad units, each with its name, state, size and type.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  custom_channels:
+    about: List an ad client's custom channels, which label parts of a report.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  sites:
+    about: List an account's sites, each with its state and whether auto ads are on.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  alerts:
+    about: List an account's alerts, such as a payment on hold, each with how severe it is.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      language: {about: "The language of the messages, such as de.", optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  policy_issues:
+    about: List what breaks a policy on the sites of an account, with what Google did about it and when that gets stricter.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  payments:
+    about: List what an account has earned and not been paid, and its past payments.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  ad_code:
+    about: Read the code that a page carries, of an ad unit or of a whole ad client. It is there to be placed, never to be run.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      ad_unit: {about: "The ID of an ad unit, behind adunits/ in its name. Leave it out for the ad client.", optional: true}
+    by: program
+    writes: false
+  report:
+    about: >-
+      Read what an account earned, and its page views, impressions, clicks and rates. Metrics are ESTIMATED_EARNINGS,
+      PAGE_VIEWS, IMPRESSIONS, CLICKS, PAGE_VIEWS_RPM, PAGE_VIEWS_CTR, COST_PER_CLICK, ACTIVE_VIEW_VIEWABILITY and others:
+      one that is unknown is answered with all of them.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      metrics: {about: One or more of its metrics., kind: list}
+      dimensions: {about: "What a row is of: DATE, WEEK, MONTH, OWNED_SITE_DOMAIN_NAME, PAGE_URL, AD_UNIT_NAME, CUSTOM_CHANNEL_NAME, COUNTRY_CODE, PLATFORM_TYPE_NAME, TRAFFIC_SOURCE_NAME and others. An unknown one is answered with all. One row for all where you give none.", kind: list, optional: true}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range. Google has three years.", optional: true}
+      end: {about: The last day., optional: true}
+      filters: {about: "What a row has to have. Each is a dimension, == or != or =@ (has) or !@ (has not), and a value: COUNTRY_CODE==US. A comma between two means either.", kind: list, optional: true}
+      order: {about: "The report's own metrics or dimensions, with desc behind one for the largest first: ESTIMATED_EARNINGS desc", kind: list, optional: true}
+      currency: {about: "The currency of the earnings, such as EUR. The account's where you leave it out.", optional: true}
+      pacific: {about: "Count the days in Pacific time, and not in the account's time zone.", kind: toggle, optional: true}
+      language: {about: "The language of names, such as de.", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+    by: program
+    writes: false
+  saved_reports:
+    about: List the reports that somebody saved in AdSense, which saved_report reads.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      page: {about: The nextPageToken of the answer before it., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  saved_report:
+    about: Read a report that somebody saved in AdSense, with its own metrics and dimensions, over the days that you give.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      report: {about: "Its ID, behind reports/ in its name."}
+      range: {about: "Which days. The last 28 up to yesterday where you give none.", options: [yesterday, last_7_days, last_28_days, month_to_date], optional: true}
+      start: {about: "The first day, as 2026-01-31, in place of range. Google has three years.", optional: true}
+      end: {about: The last day., optional: true}
+      currency: {about: "The currency of the earnings, such as EUR. The account's where you leave it out.", optional: true}
+      pacific: {about: "Count the days in Pacific time, and not in the account's time zone.", kind: toggle, optional: true}
+      language: {about: "The language of names, such as de.", optional: true}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+    by: program
+    writes: false
+  read:
+    about: Call any method that only reads, in one of your accounts. You get Google's answer, and a long one in parts.
+    args:
+      operation: {about: "The method's ID, such as adsense.accounts.adclients.urlchannels.list."}
+      path: {about: "What stands in its address, each as name=value: accountsId=pub-1234567890123456", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value. A report's dimensions, metrics, filters and orderBy may be there more than once.", kind: list, optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  create_ad_unit:
+    about: Create a display ad unit. No page shows it until it carries the unit's code. Google allows this to some companies alone.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      name: {about: What it is called in AdSense.}
+      size: {about: "Its width and height such as 728x90, or 1x3 for one that fits its place."}
+    by: program
+    from: operate
+    asks: {for: public}
+  change_ad_unit:
+    about: >-
+      Rename, archive or bring back an ad unit, which is done at once, or change its size, which every visitor sees and so
+      asks an administrator. An archived one still shows ads. Google allows this to some companies alone.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      ad_unit: {about: "Its ID, behind adunits/ in its name."}
+      name: {about: Its new name., optional: true}
+      state: {about: Whether AdSense lists it., options: [active, archived], optional: true}
+      size: {about: "Its new width and height such as 728x90, or 1x3 for one that fits its place.", optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  create_channel:
+    about: Create a custom channel, which labels a part of the reports. Google allows this to some companies alone.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      name: {about: What it is called in AdSense.}
+    by: program
+    from: operate
+    asks: {for: public}
+  change_channel:
+    about: Rename a custom channel, or say whether it collects data. Google allows this to some companies alone.
+    args:
+      account: {about: "One of your accounts, as accounts lists it: pub-1234567890123456"}
+      ad_client: {about: "An ad client of it, as ad_clients lists it: ca-pub-1234567890123456"}
+      channel: {about: "Its ID, behind customchannels/ in its name."}
+      name: {about: Its new name., optional: true}
+      collects: {about: Whether it collects data., options: ["yes", "no"], optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  change:
+    about: >-
+      Call any method that changes an ad unit, a channel or the description of a platform's group, or that asks Google to
+      review a platform's site. What visitors see asks an administrator, and the rest is done at once.
+    args:
+      operation: {about: "The method's ID, such as adsense.accounts.adclients.customchannels.patch."}
+      path: {about: "What stands in its address, each as name=value: accountsId=pub-1234567890123456", kind: list, optional: true}
+      query: {about: "Its parameters, each as name=value: updateMask=displayName", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: operate
+    asks: {for: public}
+  administer:
+    about: >-
+      Ask an administrator for what can't be undone, by the method's ID: deleting a custom channel, and a platform's
+      accounts, their sites, and a site's move to another group.
+    args:
+      operation: {about: "The method's ID, such as adsense.accounts.adclients.customchannels.delete."}
+      path: {about: "What stands in its address, each as name=value: accountsId=pub-1234567890123456", kind: list, optional: true}
+      query: {about: "Its parameters, each as name=value: updateMask=displayName", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}

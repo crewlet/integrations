@@ -1,0 +1,987 @@
+# Every operation of the Marketing API v27.0, one to a line, with these columns:
+# ID | method | path | class | permissions of the token | tasks at Meta | final, held | what it does | why it is not offered
+root.ad_campaign_placement.get | GET | /ad_campaign_placement | read | ads_read | ad_account:ANALYZE |  | Compute valid placements for an objective, optimization goal and billing event |
+root.integrity_appeals_ads.create | POST | /integrity/appeals/ads | spend | ads_management | ad_account:ADVERTISE |  | Appeal ad rejections in bulk (approved ads may start delivering) |
+root.integrity_appeals_ads_eligibility.get | GET | /integrity/appeals/ads/eligibility | read | ads_read | ad_account:ANALYZE |  | Check whether rejected ads can be appealed, in bulk (ad_ids) |
+root.integrity_appeals_ads_eligibility.get.single_ad | GET | /integrity/appeals/ads/eligibility | never | ads_read | ad_account:ANALYZE |  | Check whether a rejected ad can be appealed (single-ad form; spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+root.integrity_appeals_ads_status.get | GET | /integrity/appeals/ads/status | read | ads_read | ad_account:ANALYZE |  | Read the appeal status of several ads (ad_ids) |
+root.integrity_appeals_ads_status.get.single_ad | GET | /integrity/appeals/ads/status | never | ads_read | ad_account:ANALYZE |  | Read the appeal status of an ad (single-ad form; spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+ad.delete | DELETE | /{ad_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete an ad |
+ad.get | GET | /{ad_id} | read | ads_read | ad_account:ANALYZE |  | Read ad fields (status, effective status, creative, review feedback) |
+ad.update | POST | /{ad_id} | spend | ads_management | ad_account:ADVERTISE |  | Update an ad (status, creative, name, tracking) |
+ad.adcreatives.list | GET | /{ad_id}/adcreatives | read | ads_read | ad_account:ANALYZE | held | List adcreatives of the ad |
+ad.adlabels.update | POST | /{ad_id}/adlabels | operate | ads_management | ad_account:ADVERTISE |  | Attach labels to an ad |
+ad.adrules_governed.list | GET | /{ad_id}/adrules_governed | read | ads_read | ad_account:ANALYZE | held | List adrules governed of the ad |
+ad.copies.list | GET | /{ad_id}/copies | read | ads_read | ad_account:ANALYZE | held | List copies of the ad |
+ad.copies.update | POST | /{ad_id}/copies | spend | ads_management | ad_account:ADVERTISE |  | Copy an ad into an ad set |
+ad.insights.list | GET | /{ad_id}/insights | read | ads_read | ad_account:ANALYZE |  | Read insights for the ad |
+ad.insights.create | POST | /{ad_id}/insights | read | ads_read | ad_account:ANALYZE |  | Start an async insights report for the ad |
+ad.leads.list | GET | /{ad_id}/leads | read | leads_retrieval ads_management pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE page:MANAGE_LEADS |  | Read leads collected by a lead ad |
+ad.previews.list | GET | /{ad_id}/previews | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE |  | Render previews of the ad by placement |
+ad.targetingsentencelines.list | GET | /{ad_id}/targetingsentencelines | read | ads_read | ad_account:ANALYZE |  | Read targetingsentencelines for the ad |
+ad_account.get | GET | /act_{ad_account_id} | read | ads_read | ad_account:ANALYZE |  | Read ad account fields (status, currency, spend cap, amount spent, balance, funding source details, business) |
+ad_account.update | POST | /act_{ad_account_id} | admin | ads_management | ad_account:MANAGE |  | Update ad account settings (name, spend cap, attribution, DSA defaults, business info) |
+ad_account.account_controls.list | GET | /act_{ad_account_id}/account_controls | read | ads_read | ad_account:ANALYZE |  | Read account-level audience and placement controls |
+ad_account.account_controls.create | POST | /act_{ad_account_id}/account_controls | spend | ads_management | ad_account:ADVERTISE |  | Set account-level audience and placement controls |
+ad_account.activities.list | GET | /act_{ad_account_id}/activities | read | ads_read | ad_account:ANALYZE |  | Read the account activity log (who changed what) |
+ad_account.ad_place_page_sets.list | GET | /act_{ad_account_id}/ad_place_page_sets | read | ads_read | ad_account:ANALYZE | held | List place page sets (store locations) for local ads |
+ad_account.ad_place_page_sets.create | POST | /act_{ad_account_id}/ad_place_page_sets | operate | ads_management | ad_account:ADVERTISE |  | Create a place page set of store locations |
+ad_account.ad_place_page_sets_async.create | POST | /act_{ad_account_id}/ad_place_page_sets_async | operate | ads_management | ad_account:ADVERTISE |  | Create a place page set asynchronously |
+ad_account.ad_saved_keywords.list | GET | /act_{ad_account_id}/ad_saved_keywords | read | ads_read | ad_account:ANALYZE |  | List saved keyword lists |
+ad_account.ad_studies.list | GET | /act_{ad_account_id}/ad_studies | read | ads_read | ad_account:ANALYZE |  | List lift and split-test studies |
+ad_account.adcloudplayables.list | GET | /act_{ad_account_id}/adcloudplayables | read | ads_read | ad_account:ANALYZE |  | List cloud playable game assets |
+ad_account.adcreatives.list | GET | /act_{ad_account_id}/adcreatives | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE | held | List ad creatives |
+ad_account.adcreatives.create | POST | /act_{ad_account_id}/adcreatives | operate | ads_management pages_read_engagement pages_show_list | ad_account:ADVERTISE page:ADVERTISE |  | Create an ad creative (not shown until an ad uses it) |
+ad_account.adcreativesbylabels.list | GET | /act_{ad_account_id}/adcreativesbylabels | read | ads_read | ad_account:ANALYZE | held | List ad creatives by label |
+ad_account.adimages.delete | DELETE | /act_{ad_account_id}/adimages | admin | ads_management | ad_account:ADVERTISE | final | Delete an uploaded ad image by hash |
+ad_account.adimages.list | GET | /act_{ad_account_id}/adimages | read | ads_read | ad_account:ANALYZE | held | List uploaded ad images |
+ad_account.adimages.create | POST | /act_{ad_account_id}/adimages | operate | ads_management | ad_account:ADVERTISE |  | Upload an ad image (or copy one from another account) |
+ad_account.adlabels.list | GET | /act_{ad_account_id}/adlabels | read | ads_read | ad_account:ANALYZE |  | List ad labels |
+ad_account.adlabels.create | POST | /act_{ad_account_id}/adlabels | operate | ads_management | ad_account:ADVERTISE |  | Create an ad label |
+ad_account.adplayables.list | GET | /act_{ad_account_id}/adplayables | read | ads_read | ad_account:ANALYZE |  | List playable ad assets |
+ad_account.adplayables.create | POST | /act_{ad_account_id}/adplayables | operate | ads_management | ad_account:ADVERTISE |  | Upload a playable ad asset |
+ad_account.adrules_history.list | GET | /act_{ad_account_id}/adrules_history | read | ads_read | ad_account:ANALYZE |  | Read automated rule execution history |
+ad_account.adrules_library.list | GET | /act_{ad_account_id}/adrules_library | read | ads_read | ad_account:ANALYZE | held | List automated rules |
+ad_account.adrules_library.create | POST | /act_{ad_account_id}/adrules_library | spend | ads_management | ad_account:ADVERTISE |  | Create an automated rule |
+ad_account.ads.list | GET | /act_{ad_account_id}/ads | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE | held | List ads |
+ad_account.ads.create | POST | /act_{ad_account_id}/ads | spend | ads_management pages_read_engagement pages_show_list | ad_account:ADVERTISE page:ADVERTISE |  | Create an ad |
+ad_account.ads_reporting_mmm_reports.list | GET | /act_{ad_account_id}/ads_reporting_mmm_reports | read | ads_read | ad_account:ANALYZE |  | List marketing mix model reports |
+ad_account.ads_reporting_mmm_schedulers.list | GET | /act_{ad_account_id}/ads_reporting_mmm_schedulers | read | ads_read | ad_account:ANALYZE |  | List marketing mix model report schedules |
+ad_account.ads_reporting_report_specs.list | GET | /act_{ad_account_id}/ads_reporting_report_specs | read | ads_read | ad_account:ANALYZE |  | List saved ads reporting report specs |
+ad_account.ads_volume.list | GET | /act_{ad_account_id}/ads_volume | read | ads_read | ad_account:ANALYZE |  | Read running ad volume against the account ad limit |
+ad_account.adsbylabels.list | GET | /act_{ad_account_id}/adsbylabels | read | ads_read | ad_account:ANALYZE | held | List ads by label |
+ad_account.adsets.list | GET | /act_{ad_account_id}/adsets | read | ads_read | ad_account:ANALYZE | held | List ad sets |
+ad_account.adsets.create | POST | /act_{ad_account_id}/adsets | spend | ads_management | ad_account:ADVERTISE |  | Create an ad set |
+ad_account.adsetsbylabels.list | GET | /act_{ad_account_id}/adsetsbylabels | read | ads_read | ad_account:ANALYZE | held | List ad sets by label |
+ad_account.adspixels.list | GET | /act_{ad_account_id}/adspixels | read | ads_read | ad_account:ANALYZE |  | List pixels (datasets) the account can use |
+ad_account.adspixels.create | POST | /act_{ad_account_id}/adspixels | operate | ads_management | ad_account:ADVERTISE |  | Create a pixel (dataset) |
+ad_account.advertisable_applications.list | GET | /act_{ad_account_id}/advertisable_applications | read | ads_read | ad_account:ANALYZE |  | List apps the account can advertise |
+ad_account.advideos.delete | DELETE | /act_{ad_account_id}/advideos | admin | ads_management | ad_account:ADVERTISE | final | Delete an uploaded ad video |
+ad_account.advideos.list | GET | /act_{ad_account_id}/advideos | read | ads_read | ad_account:ANALYZE |  | List uploaded ad videos |
+ad_account.advideos.create | POST | /act_{ad_account_id}/advideos | operate | ads_management | ad_account:ADVERTISE |  | Upload an ad video (single or chunked) |
+ad_account.affectedadsets.list | GET | /act_{ad_account_id}/affectedadsets | read | ads_read | ad_account:ANALYZE | held | List ad sets affected by a targeting deprecation |
+ad_account.agencies.delete | DELETE | /act_{ad_account_id}/agencies | admin | ads_management business_management | ad_account:MANAGE business:ADMIN |  | Remove an agency's access to the account |
+ad_account.agencies.list | GET | /act_{ad_account_id}/agencies | never | ads_management business_management | ad_account:MANAGE |  | List agencies (partner businesses) with access to the account | Only an admin-level task may read it, and Crewlet calls with none for a read made at once: a person reads it in Business Settings.
+ad_account.agencies.update | POST | /act_{ad_account_id}/agencies | admin | ads_management business_management | ad_account:MANAGE business:ADMIN |  | Grant an agency business access to the account with tasks |
+ad_account.applications.list | GET | /act_{ad_account_id}/applications | read | ads_read | ad_account:ANALYZE |  | List apps connected to the account |
+ad_account.assigned_users.delete | DELETE | /act_{ad_account_id}/assigned_users | admin | ads_management business_management | ad_account:MANAGE business:ADMIN |  | Remove a user's access to the account |
+ad_account.assigned_users.list | GET | /act_{ad_account_id}/assigned_users | never | ads_management business_management | ad_account:MANAGE |  | List business users and system users assigned to the account, with tasks | Only an admin-level task may read it, and Crewlet calls with none for a read made at once: a person reads it in Business Settings.
+ad_account.assigned_users.update | POST | /act_{ad_account_id}/assigned_users | admin | ads_management business_management | ad_account:MANAGE business:ADMIN |  | Assign a business or system user to the account with tasks |
+ad_account.async_batch_requests.create | POST | /act_{ad_account_id}/async_batch_requests | never | ads_management | ad_account:ADVERTISE |  | Submit an async batch of create or update requests | What it makes can't be held to an ad account or to the company's limits. Make each thing by itself, or ads with ad_account.asyncadrequestsets.create.
+ad_account.async_requests.list | GET | /act_{ad_account_id}/async_requests | read | ads_read | ad_account:ANALYZE |  | List async requests |
+ad_account.asyncadcreatives.list | GET | /act_{ad_account_id}/asyncadcreatives | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE |  | List async creative batch jobs |
+ad_account.asyncadcreatives.create | POST | /act_{ad_account_id}/asyncadcreatives | operate | ads_management pages_read_engagement pages_show_list | ad_account:ADVERTISE page:ADVERTISE |  | Create creatives in an async batch |
+ad_account.asyncadrequestsets.list | GET | /act_{ad_account_id}/asyncadrequestsets | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE |  | List async ad request sets |
+ad_account.asyncadrequestsets.create | POST | /act_{ad_account_id}/asyncadrequestsets | spend | ads_management pages_read_engagement pages_show_list | ad_account:ADVERTISE page:ADVERTISE |  | Create ads in an async request set |
+ad_account.audience_funnel.list | GET | /act_{ad_account_id}/audience_funnel | read | ads_read | ad_account:ANALYZE |  | Read audience funnel breakdown |
+ad_account.block_list_drafts.create | POST | /act_{ad_account_id}/block_list_drafts | operate | ads_management | ad_account:ADVERTISE |  | Upload a publisher block list draft (exclusions) |
+ad_account.brand_safety_content_filter_levels.update | POST | /act_{ad_account_id}/brand_safety_content_filter_levels | spend | ads_management | ad_account:ADVERTISE |  | Set the inventory filter (brand safety) level |
+ad_account.broadtargetingcategories.list | GET | /act_{ad_account_id}/broadtargetingcategories | read | ads_read | ad_account:ANALYZE |  | Read broad targeting categories |
+ad_account.businessprojects.list | GET | /act_{ad_account_id}/businessprojects | read | ads_read | ad_account:ANALYZE |  | List business projects the account belongs to |
+ad_account.campaigns.delete | DELETE | /act_{ad_account_id}/campaigns | admin | ads_management | ad_account:ADVERTISE | final | Bulk delete campaigns by strategy (any, oldest, archived before a date) |
+ad_account.campaigns.list | GET | /act_{ad_account_id}/campaigns | read | ads_read | ad_account:ANALYZE | held | List campaigns |
+ad_account.campaigns.create | POST | /act_{ad_account_id}/campaigns | spend | ads_management | ad_account:ADVERTISE |  | Create a campaign |
+ad_account.campaignsbylabels.list | GET | /act_{ad_account_id}/campaignsbylabels | read | ads_read | ad_account:ANALYZE | held | List campaigns by label |
+ad_account.connected_instagram_accounts.list | GET | /act_{ad_account_id}/connected_instagram_accounts | read | ads_read | ad_account:ANALYZE |  | List Instagram accounts connected for ads |
+ad_account.connected_instagram_accounts_with_iabp.list | GET | /act_{ad_account_id}/connected_instagram_accounts_with_iabp | read | ads_read | ad_account:ANALYZE |  | List connected Instagram accounts including Instagram-backed Pages |
+ad_account.conversion_goals.list | GET | /act_{ad_account_id}/conversion_goals | read | ads_read | ad_account:ANALYZE |  | List conversion goals |
+ad_account.creative_stickers.create | POST | /act_{ad_account_id}/creative_stickers | never | ads_management | ad_account:ADVERTISE |  | Create a creative sticker asset (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+ad_account.customaudiences.list | GET | /act_{ad_account_id}/customaudiences | read | ads_read | ad_account:ANALYZE | held | List custom audiences (including lookalikes) |
+ad_account.customaudiences.create | POST | /act_{ad_account_id}/customaudiences | operate | ads_management | ad_account:ADVERTISE |  | Create a custom or lookalike audience (reaches nobody until an ad set uses it) |
+ad_account.customaudiencestos.list | GET | /act_{ad_account_id}/customaudiencestos | read | ads_read | ad_account:ANALYZE |  | Read Custom Audience terms of service status |
+ad_account.customaudiencestos.update | POST | /act_{ad_account_id}/customaudiencestos | admin | ads_management | ad_account:MANAGE |  | Accept the Custom Audience terms of service for the account |
+ad_account.customconversions.list | GET | /act_{ad_account_id}/customconversions | read | ads_read | ad_account:ANALYZE | held | List custom conversions |
+ad_account.customconversions.create | POST | /act_{ad_account_id}/customconversions | operate | ads_management | ad_account:ADVERTISE |  | Create a custom conversion |
+ad_account.delivery_estimate.list | GET | /act_{ad_account_id}/delivery_estimate | read | ads_read | ad_account:ANALYZE |  | Estimate audience size and delivery for a targeting spec |
+ad_account.deprecatedtargetingadsets.list | GET | /act_{ad_account_id}/deprecatedtargetingadsets | read | ads_read | ad_account:ANALYZE | held | List ad sets using deprecated targeting |
+ad_account.dsa_recommendations.list | GET | /act_{ad_account_id}/dsa_recommendations | read | ads_read | ad_account:ANALYZE |  | Read suggested DSA beneficiary and payor values |
+ad_account.generatepreviews.list | GET | /act_{ad_account_id}/generatepreviews | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE |  | Render ad previews from a creative spec |
+ad_account.impacting_ad_studies.list | GET | /act_{ad_account_id}/impacting_ad_studies | read | ads_read | ad_account:ANALYZE |  | List studies affecting this account |
+ad_account.insights.list | GET | /act_{ad_account_id}/insights | read | ads_read | ad_account:ANALYZE |  | Read performance insights (synchronous) |
+ad_account.insights.create | POST | /act_{ad_account_id}/insights | read | ads_read | ad_account:ANALYZE |  | Start an async insights report run |
+ad_account.insights_feature_settings.create | POST | /act_{ad_account_id}/insights/feature-settings | never | ads_management | ad_account:ADVERTISE |  | Change insights feature settings (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+ad_account.insights_feature_settings_list_features.list | GET | /act_{ad_account_id}/insights/feature-settings/list-features | read | ads_read | ad_account:ANALYZE |  | List insights feature settings |
+ad_account.instagram_accounts.list | GET | /act_{ad_account_id}/instagram_accounts | read | ads_read | ad_account:ANALYZE |  | List Instagram accounts linked to the account |
+ad_account.ios_fourteen_campaign_limits.list | GET | /act_{ad_account_id}/ios_fourteen_campaign_limits | read | ads_read | ad_account:ANALYZE |  | Read iOS 14+ campaign limits for apps |
+ad_account.light_adsets.list | GET | /act_{ad_account_id}/light_adsets | read | ads_read | ad_account:ANALYZE |  | List ad sets in a lightweight format |
+ad_account.light_campaigns.list | GET | /act_{ad_account_id}/light_campaigns | read | ads_read | ad_account:ANALYZE |  | List campaigns in a lightweight format |
+ad_account.lightads.list | GET | /act_{ad_account_id}/lightads | read | ads_read | ad_account:ANALYZE |  | List ads in a lightweight format |
+ad_account.matched_search_applications.list | GET | /act_{ad_account_id}/matched_search_applications | read | ads_read | ad_account:ANALYZE |  | Search app store apps to promote |
+ad_account.max_bid.list | GET | /act_{ad_account_id}/max_bid | read | ads_read | ad_account:ANALYZE |  | Read the account maximum bid |
+ad_account.mcmeconversions.list | GET | /act_{ad_account_id}/mcmeconversions | read | ads_read | ad_account:ANALYZE |  | List multi-channel conversion events |
+ad_account.message_campaign.create | POST | /act_{ad_account_id}/message_campaign | never | ads_management pages_messaging paid_marketing_messages | ad_account:ADVERTISE page:MESSAGING |  | Create a Messenger marketing messages campaign with a budget for a Page; Meta limits the Marketing Message API for Messenger to tech providers whose app passed App Review, businesses in listed countries, and recipients outside the EU, UK, Japan, South Korea and Australia | Meta limits the Marketing Message API for Messenger to tech providers that passed App Review, in listed countries; not offered in this release.
+ad_account.message_delivery_estimate.list | GET | /act_{ad_account_id}/message_delivery_estimate | read | ads_read | ad_account:ANALYZE |  | Estimate delivery for message ads |
+ad_account.messages.create | POST | /act_{ad_account_id}/messages | never | ads_management pages_messaging paid_marketing_messages | ad_account:ADVERTISE page:MESSAGING |  | Send Messenger marketing messages to subscribers (customer facing and charged); Meta limits the Marketing Message API for Messenger to tech providers whose app passed App Review, businesses in listed countries, and recipients outside the EU, UK, Japan, South Korea and Australia | Meta limits the Marketing Message API for Messenger to tech providers that passed App Review, in listed countries; not offered in this release.
+ad_account.minimum_budgets.list | GET | /act_{ad_account_id}/minimum_budgets | read | ads_read | ad_account:ANALYZE |  | Read minimum daily budgets by bid amount |
+ad_account.naming_templates.create | POST | /act_{ad_account_id}/naming_templates | never | ads_management | ad_account:ADVERTISE |  | Create a naming template for ads objects (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+ad_account.onbehalf_requests.list | GET | /act_{ad_account_id}/onbehalf_requests | read | ads_read | ad_account:ANALYZE |  | List on-behalf-of access requests |
+ad_account.product_audiences.create | POST | /act_{ad_account_id}/product_audiences | operate | ads_management | ad_account:ADVERTISE |  | Create a product audience from a product set |
+ad_account.promote_pages.list | GET | /act_{ad_account_id}/promote_pages | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE |  | List Pages the account can promote |
+ad_account.publisher_block_lists.list | GET | /act_{ad_account_id}/publisher_block_lists | read | ads_read | ad_account:ANALYZE |  | List Audience Network publisher block lists |
+ad_account.publisher_block_lists.create | POST | /act_{ad_account_id}/publisher_block_lists | operate | ads_management | ad_account:ADVERTISE |  | Create an Audience Network publisher block list |
+ad_account.reachestimate.list | GET | /act_{ad_account_id}/reachestimate | read | ads_read | ad_account:ANALYZE |  | Estimate audience reach for a targeting spec |
+ad_account.reachfrequencypredictions.list | GET | /act_{ad_account_id}/reachfrequencypredictions | read | ads_read | ad_account:ANALYZE | held | List reach and frequency predictions and reservations |
+ad_account.reachfrequencypredictions.create | POST | /act_{ad_account_id}/reachfrequencypredictions | never | ads_management | ad_account:ADVERTISE |  | Create a reach and frequency prediction, or reserve or cancel one | Reach and frequency buying is a reservation program Meta grants; not offered in this release.
+ad_account.recommendations.list | GET | /act_{ad_account_id}/recommendations | read | ads_read | ad_account:ANALYZE |  | Read Meta optimization recommendations |
+ad_account.recommendations.create | POST | /act_{ad_account_id}/recommendations | never | ads_management | ad_account:ADVERTISE |  | Apply a Meta optimization recommendation (may raise budgets or widen targeting) | Nobody can tell what a recommendation adds to a day. Make the change that it proposes by itself.
+ad_account.saved_audiences.list | GET | /act_{ad_account_id}/saved_audiences | read | ads_read | ad_account:ANALYZE |  | List saved audiences |
+ad_account.subscribed_apps.delete | DELETE | /act_{ad_account_id}/subscribed_apps | admin | ads_management business_management | ad_account:MANAGE |  | Unsubscribe an app from account webhooks |
+ad_account.subscribed_apps.list | GET | /act_{ad_account_id}/subscribed_apps | never | ads_management business_management | ad_account:MANAGE |  | List apps subscribed to the account webhooks | Only an admin-level task may read it, and Crewlet calls with none for a read made at once: a person reads it in Business Settings.
+ad_account.subscribed_apps.create | POST | /act_{ad_account_id}/subscribed_apps | admin | ads_management business_management | ad_account:MANAGE |  | Subscribe an app to account webhooks |
+ad_account.targetingbrowse.list | GET | /act_{ad_account_id}/targetingbrowse | read | ads_read | ad_account:ANALYZE |  | Browse targeting categories |
+ad_account.targetingsearch.list | GET | /act_{ad_account_id}/targetingsearch | read | ads_read | ad_account:ANALYZE |  | Search targeting options (interests, behaviors, demographics) |
+ad_account.targetingsentencelines.list | GET | /act_{ad_account_id}/targetingsentencelines | read | ads_read | ad_account:ANALYZE |  | Render a targeting spec as human-readable lines |
+ad_account.targetingsuggestions.list | GET | /act_{ad_account_id}/targetingsuggestions | read | ads_read | ad_account:ANALYZE |  | Suggest related targeting options |
+ad_account.targetingvalidation.list | GET | /act_{ad_account_id}/targetingvalidation | read | ads_read | ad_account:ANALYZE |  | Validate targeting option IDs or names |
+ad_account.tracking.list | GET | /act_{ad_account_id}/tracking | read | ads_read | ad_account:ANALYZE |  | Read account tracking specs |
+ad_account.tracking.update | POST | /act_{ad_account_id}/tracking | operate | ads_management | ad_account:ADVERTISE |  | Set account tracking specs |
+ad_account.users.list | GET | /act_{ad_account_id}/users | never | ads_management business_management | ad_account:MANAGE |  | List users with roles on the account (legacy role view) | Only an admin-level task may read it, and Crewlet calls with none for a read made at once: a person reads it in Business Settings.
+ad_account.usersofanyaudience.delete | DELETE | /act_{ad_account_id}/usersofanyaudience | admin | ads_management | ad_account:ADVERTISE | final | Remove people from every custom audience in the account |
+ad_account.value_rule_set.list | GET | /act_{ad_account_id}/value_rule_set | read | ads_read | ad_account:ANALYZE |  | List value rule sets (bid multipliers by audience) |
+ad_account.value_rule_set.create | POST | /act_{ad_account_id}/value_rule_set | spend | ads_management | ad_account:ADVERTISE |  | Create a value rule set (bid multipliers by audience segment) |
+ad_account.value_rule_set_translation.create | POST | /act_{ad_account_id}/value_rule_set_translation | read | ads_read | ad_account:ANALYZE |  | Translate legacy bid multipliers into a value rule set spec (inferred from name; not documented in the spec) |
+ad_account.video_ads.list | GET | /act_{ad_account_id}/video_ads | read | ads_read | ad_account:ANALYZE |  | List video ads uploaded for the account |
+ad_account.video_ads.create | POST | /act_{ad_account_id}/video_ads | operate | ads_management | ad_account:ADVERTISE |  | Upload a video for ads (phased upload) |
+ad_account_agency_fee_config.get | GET | /{ad_account_agency_fee_config_id} | read | ads_read | ad_account:ANALYZE |  | Read ad account agency fee config fields (reachable by ID only) |
+ad_account_user_settings.get | GET | /{ad_account_user_settings_id} | read | ads_read | ad_account:ANALYZE |  | Read ad account user settings fields (reachable by ID only) |
+ad_async_request.delete | DELETE | /{ad_async_request_id} | admin | ads_management | ad_account:ADVERTISE | final | Cancel an async request |
+ad_async_request.get | GET | /{ad_async_request_id} | read | ads_read | ad_account:ANALYZE |  | Read ad async request fields |
+ad_async_request_set.delete | DELETE | /{ad_async_request_set_id} | admin | ads_management | ad_account:ADVERTISE | final | Cancel and delete an async request set |
+ad_async_request_set.get | GET | /{ad_async_request_set_id} | read | ads_read | ad_account:ANALYZE |  | Read ad async request set fields |
+ad_async_request_set.update | POST | /{ad_async_request_set_id} | operate | ads_management | ad_account:ADVERTISE |  | Rename an async request set or change its notifications |
+ad_async_request_set.requests.list | GET | /{ad_async_request_set_id}/requests | read | ads_read | ad_account:ANALYZE |  | List requests of the ad async request set |
+ad_column_sizes.get | GET | /{ad_column_sizes_id} | read | ads_read | ad_account:ANALYZE |  | Read ad column sizes fields (reachable by ID only) |
+ad_creation_package_config.get | GET | /{ad_creation_package_config_id} | read | ads_read | ad_account:ANALYZE |  | Read ad creation package config fields (reachable by ID only) |
+ad_creative.delete | DELETE | /{ad_creative_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete an ad creative |
+ad_creative.get | GET | /{ad_creative_id} | read | ads_read | ad_account:ANALYZE |  | Read ad creative fields |
+ad_creative.update | POST | /{ad_creative_id} | admin | ads_management | ad_account:ADVERTISE |  | Rename or delete an ad creative (content is immutable after creation) |
+ad_creative.adlabels.update | POST | /{ad_creative_id}/adlabels | operate | ads_management | ad_account:ADVERTISE |  | Attach labels to a creative |
+ad_creative.creative_insights.list | GET | /{ad_creative_id}/creative_insights | read | ads_read | ad_account:ANALYZE |  | Read creative insights for the ad creative |
+ad_creative.previews.list | GET | /{ad_creative_id}/previews | read | ads_read pages_read_engagement pages_show_list | ad_account:ANALYZE page:ADVERTISE |  | Render previews of the creative by placement |
+ad_custom_derived_metrics.get | GET | /{ad_custom_derived_metrics_id} | read | ads_read | ad_account:ANALYZE |  | Read ad custom derived metrics fields |
+ad_draft.get | GET | /{ad_draft_id} | read | ads_read | ad_account:ANALYZE |  | Read ad draft fields (reachable by ID only) |
+ad_export_preset.get | GET | /{ad_export_preset_id} | read | ads_read | ad_account:ANALYZE |  | Read ad export preset fields (reachable by ID only) |
+ad_image.get | GET | /{ad_image_id} | read | ads_read | ad_account:ANALYZE |  | Read an ad image |
+ad_label.delete | DELETE | /{ad_label_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete an ad label |
+ad_label.get | GET | /{ad_label_id} | read | ads_read | ad_account:ANALYZE |  | Read ad label fields |
+ad_label.update | POST | /{ad_label_id} | operate | ads_management | ad_account:ADVERTISE |  | Rename an ad label |
+ad_label.adcreatives.list | GET | /{ad_label_id}/adcreatives | read | ads_read | ad_account:ANALYZE | held | List adcreatives of the ad label |
+ad_label.ads.list | GET | /{ad_label_id}/ads | read | ads_read | ad_account:ANALYZE | held | List ads of the ad label |
+ad_label.adsets.list | GET | /{ad_label_id}/adsets | read | ads_read | ad_account:ANALYZE | held | List adsets of the ad label |
+ad_label.campaigns.list | GET | /{ad_label_id}/campaigns | read | ads_read | ad_account:ANALYZE | held | List campaigns of the ad label |
+ad_light_adgroup.get | GET | /{ad_light_adgroup_id} | read | ads_read | ad_account:ANALYZE |  | Read ad light adgroup fields (reachable by ID only) |
+ad_light_campaign.get | GET | /{ad_light_campaign_id} | read | ads_read | ad_account:ANALYZE |  | Read ad light campaign fields (reachable by ID only) |
+ad_light_campaign_group.get | GET | /{ad_light_campaign_group_id} | read | ads_read | ad_account:ANALYZE |  | Read ad light campaign group fields (reachable by ID only) |
+ad_place_page_set.get | GET | /{ad_place_page_set_id} | read | ads_read | ad_account:ANALYZE |  | Read ad place page set fields |
+ad_proposal.get | GET | /{ad_proposal_id} | read | ads_read | ad_account:ANALYZE |  | Read ad proposal fields (reachable by ID only) |
+ad_report_run.delete | DELETE | /{ad_report_run_id} | admin | ads_management | ad_account:ADVERTISE |  | Delete an async report run |
+ad_report_run.get | GET | /{ad_report_run_id} | read | ads_read | ad_account:ANALYZE |  | Poll an async report run (status, percent complete) |
+ad_report_run.insights.list | GET | /{ad_report_run_id}/insights | read | ads_read | ad_account:ANALYZE |  | Read results of an async report run |
+ad_rule.delete | DELETE | /{ad_rule_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete an automated rule |
+ad_rule.get | GET | /{ad_rule_id} | read | ads_read | ad_account:ANALYZE |  | Read ad rule fields |
+ad_rule.update | POST | /{ad_rule_id} | spend | ads_management | ad_account:ADVERTISE |  | Update an automated rule |
+ad_rule.execute.update | POST | /{ad_rule_id}/execute | spend | ads_management | ad_account:ADVERTISE |  | Run an automated rule now |
+ad_rule.history.list | GET | /{ad_rule_id}/history | read | ads_read | ad_account:ANALYZE |  | List history of the ad rule |
+ad_rule.preview.create | POST | /{ad_rule_id}/preview | read | ads_read | ad_account:ANALYZE |  | Preview which objects a rule would act on |
+ad_rule_evaluation_spec.get | GET | /{ad_rule_evaluation_spec_id} | read | ads_read | ad_account:ANALYZE |  | Read ad rule evaluation spec fields (reachable by ID only) |
+ad_rule_execution_spec.get | GET | /{ad_rule_execution_spec_id} | read | ads_read | ad_account:ANALYZE |  | Read ad rule execution spec fields (reachable by ID only) |
+ad_saved_keywords.get | GET | /{ad_saved_keywords_id} | read | ads_read | ad_account:ANALYZE |  | Read ad saved keywords fields |
+ad_saved_location.get | GET | /{ad_saved_location_id} | read | ads_read | ad_account:ANALYZE |  | Read ad saved location fields (reachable by ID only) |
+ad_saved_report.get | GET | /{ad_saved_report_id} | read | ads_read | ad_account:ANALYZE |  | Read ad saved report fields (reachable by ID only) |
+ad_set.delete | DELETE | /{ad_set_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete an ad set and its ads |
+ad_set.get | GET | /{ad_set_id} | read | ads_read | ad_account:ANALYZE |  | Read ad set fields (targeting, budget, bid, optimization goal, schedule, status) |
+ad_set.update | POST | /{ad_set_id} | spend | ads_management | ad_account:ADVERTISE |  | Update an ad set (status, budget, bid, targeting, schedule, optimization) |
+ad_set.activities.list | GET | /{ad_set_id}/activities | read | ads_read | ad_account:ANALYZE |  | List activities of the ad set |
+ad_set.ad_studies.list | GET | /{ad_set_id}/ad_studies | read | ads_read | ad_account:ANALYZE |  | List ad studies of the ad set |
+ad_set.adcreatives.list | GET | /{ad_set_id}/adcreatives | read | ads_read | ad_account:ANALYZE | held | List adcreatives of the ad set |
+ad_set.adlabels.delete | DELETE | /{ad_set_id}/adlabels | operate | ads_management | ad_account:ADVERTISE |  | Remove labels from an ad set |
+ad_set.adlabels.update | POST | /{ad_set_id}/adlabels | operate | ads_management | ad_account:ADVERTISE |  | Attach labels to an ad set |
+ad_set.adrules_governed.list | GET | /{ad_set_id}/adrules_governed | read | ads_read | ad_account:ANALYZE | held | List adrules governed of the ad set |
+ad_set.ads.list | GET | /{ad_set_id}/ads | read | ads_read | ad_account:ANALYZE | held | List ads of the ad set |
+ad_set.asyncadrequests.list | GET | /{ad_set_id}/asyncadrequests | read | ads_read | ad_account:ANALYZE |  | List asyncadrequests of the ad set |
+ad_set.budget_schedules.list | GET | /{ad_set_id}/budget_schedules | read | ads_read | ad_account:ANALYZE |  | List budget schedules of the ad set |
+ad_set.budget_schedules.create | POST | /{ad_set_id}/budget_schedules | spend | ads_management | ad_account:ADVERTISE |  | Schedule a budget increase for a high-demand period |
+ad_set.copies.list | GET | /{ad_set_id}/copies | read | ads_read | ad_account:ANALYZE | held | List copies of the ad set |
+ad_set.copies.update | POST | /{ad_set_id}/copies | spend | ads_management | ad_account:ADVERTISE |  | Copy an ad set (optionally with its ads) |
+ad_set.delivery_estimate.list | GET | /{ad_set_id}/delivery_estimate | read | ads_read | ad_account:ANALYZE |  | Estimate delivery for the ad set targeting |
+ad_set.insights.list | GET | /{ad_set_id}/insights | read | ads_read | ad_account:ANALYZE |  | Read insights for the ad set |
+ad_set.insights.create | POST | /{ad_set_id}/insights | read | ads_read | ad_account:ANALYZE |  | Start an async insights report for the ad set |
+ad_set.message_delivery_estimate.list | GET | /{ad_set_id}/message_delivery_estimate | read | ads_read | ad_account:ANALYZE |  | Read message delivery estimate for the ad set |
+ad_set.targetingsentencelines.list | GET | /{ad_set_id}/targetingsentencelines | read | ads_read | ad_account:ANALYZE |  | Read targetingsentencelines for the ad set |
+ad_study.delete | DELETE | /{ad_study_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete a study |
+ad_study.get | GET | /{ad_study_id} | read | ads_read | ad_account:ANALYZE |  | Read ad study fields |
+ad_study.update | POST | /{ad_study_id} | operate | ads_management | ad_account:ADVERTISE |  | Update a study (cells, objectives, schedule) |
+ad_study.cells.list | GET | /{ad_study_id}/cells | read | ads_read | ad_account:ANALYZE |  | List cells of the ad study |
+ad_study.checkpoint.update | POST | /{ad_study_id}/checkpoint | operate | ads_management | ad_account:ADVERTISE |  | Record a private lift study checkpoint |
+ad_study.instances.list | GET | /{ad_study_id}/instances | read | ads_read | ad_account:ANALYZE |  | List instances of the ad study |
+ad_study.instances.create | POST | /{ad_study_id}/instances | operate | ads_management | ad_account:ADVERTISE |  | Start a private lift study instance |
+ad_study.objectives.list | GET | /{ad_study_id}/objectives | read | ads_read | ad_account:ANALYZE |  | List objectives of the ad study |
+ad_study_cell.get | GET | /{ad_study_cell_id} | read | ads_read | ad_account:ANALYZE |  | Read ad study cell fields |
+ad_study_cell.update | POST | /{ad_study_cell_id} | operate | ads_management | ad_account:ADVERTISE |  | Update a study cell (campaigns, ad sets, ads) |
+ad_study_cell.adaccounts.list | GET | /{ad_study_cell_id}/adaccounts | read | ads_read | ad_account:ANALYZE | held | List adaccounts of the ad study cell |
+ad_study_cell.adsets.list | GET | /{ad_study_cell_id}/adsets | read | ads_read | ad_account:ANALYZE | held | List adsets of the ad study cell |
+ad_study_cell.campaigns.list | GET | /{ad_study_cell_id}/campaigns | read | ads_read | ad_account:ANALYZE | held | List campaigns of the ad study cell |
+ad_study_objective.get | GET | /{ad_study_objective_id} | read | ads_read | ad_account:ANALYZE |  | Read ad study objective fields |
+ad_study_objective.update | POST | /{ad_study_objective_id} | operate | ads_management | ad_account:ADVERTISE |  | Update a study objective (pixels, apps, conversions) |
+ad_study_objective.adspixels.list | GET | /{ad_study_objective_id}/adspixels | read | ads_read | ad_account:ANALYZE |  | List adspixels of the ad study objective |
+ad_study_objective.applications.list | GET | /{ad_study_objective_id}/applications | read | ads_read | ad_account:ANALYZE |  | List applications of the ad study objective |
+ad_study_objective.brand_requests.list | GET | /{ad_study_objective_id}/brand_requests | read | ads_read | ad_account:ANALYZE |  | List brand requests of the ad study objective |
+ad_study_objective.customconversions.list | GET | /{ad_study_objective_id}/customconversions | read | ads_read | ad_account:ANALYZE | held | List customconversions of the ad study objective |
+ad_study_objective.offline_conversion_data_sets.list | GET | /{ad_study_objective_id}/offline_conversion_data_sets | read | ads_read | ad_account:ANALYZE |  | List offline conversion data sets of the ad study objective |
+ad_study_objective.partner_private_studies.list | GET | /{ad_study_objective_id}/partner_private_studies | read | ads_read | ad_account:ANALYZE |  | List partner private studies of the ad study objective |
+ad_study_objective.partnerstudies.list | GET | /{ad_study_objective_id}/partnerstudies | read | ads_read | ad_account:ANALYZE |  | List partnerstudies of the ad study objective |
+ad_topline.get | GET | /{ad_topline_id} | read | ads_read | ad_account:ANALYZE |  | Read ad topline fields (reachable by ID only) |
+ad_topline_detail.get | GET | /{ad_topline_detail_id} | read | ads_read | ad_account:ANALYZE |  | Read ad topline detail fields (reachable by ID only) |
+ad_video.delete | DELETE | /{ad_video_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete a video |
+ad_video.get | GET | /{ad_video_id} | read | ads_read | ad_account:ANALYZE |  | Read ad video fields |
+ad_video.update | POST | /{ad_video_id} | public | ads_management | ad_account:ADVERTISE |  | Update a video (title, description, call to action, publishing) |
+ad_video.boost_ads_list.list | GET | /{ad_video_id}/boost_ads_list | read | ads_read | ad_account:ANALYZE |  | List boost ads list of the ad video |
+ad_video.captions.list | GET | /{ad_video_id}/captions | read | ads_read | ad_account:ANALYZE |  | List captions of the ad video |
+ad_video.captions.update | POST | /{ad_video_id}/captions | public | ads_management | ad_account:ADVERTISE |  | Add or remove video captions |
+ad_video.collaborators.list | GET | /{ad_video_id}/collaborators | read | ads_read | ad_account:ANALYZE |  | List collaborators of the ad video |
+ad_video.collaborators.update | POST | /{ad_video_id}/collaborators | admin | ads_management | ad_account:ADVERTISE |  | Add a collaborator Page to a video |
+ad_video.comments.list | GET | /{ad_video_id}/comments | read | ads_read | ad_account:ANALYZE |  | List comments of the ad video |
+ad_video.comments.create | POST | /{ad_video_id}/comments | public | ads_management | ad_account:ADVERTISE |  | Comment on a video |
+ad_video.crosspost_shared_pages.list | GET | /{ad_video_id}/crosspost_shared_pages | read | ads_read | ad_account:ANALYZE |  | List crosspost shared pages of the ad video |
+ad_video.likes.list | GET | /{ad_video_id}/likes | read | ads_read | ad_account:ANALYZE |  | List likes of the ad video |
+ad_video.likes.update | POST | /{ad_video_id}/likes | public | ads_management | ad_account:ADVERTISE |  | Like a video as the Page |
+ad_video.poll_settings.list | GET | /{ad_video_id}/poll_settings | read | ads_read | ad_account:ANALYZE |  | Read poll settings for the ad video |
+ad_video.polls.list | GET | /{ad_video_id}/polls | read | ads_read | ad_account:ANALYZE |  | List polls of the ad video |
+ad_video.polls.create | POST | /{ad_video_id}/polls | public | ads_management | ad_account:ADVERTISE |  | Add a poll to a video |
+ad_video.sponsor_tags.list | GET | /{ad_video_id}/sponsor_tags | read | ads_read | ad_account:ANALYZE |  | List sponsor tags of the ad video |
+ad_video.tags.list | GET | /{ad_video_id}/tags | read | ads_read | ad_account:ANALYZE |  | List tags of the ad video |
+ad_video.thumbnails.list | GET | /{ad_video_id}/thumbnails | read | ads_read | ad_account:ANALYZE |  | List thumbnails of the ad video |
+ad_video.thumbnails.update | POST | /{ad_video_id}/thumbnails | public | ads_management | ad_account:ADVERTISE |  | Upload or choose a video thumbnail |
+ad_video.video_insights.list | GET | /{ad_video_id}/video_insights | read | ads_read | ad_account:ANALYZE |  | Read video insights for the ad video |
+adgroup_facebook_feedback.comments.list | GET | /{adgroup_facebook_feedback_id}/comments | read | ads_read | ad_account:ANALYZE |  | List comments of the adgroup facebook feedback (reachable by ID only) |
+ads_conversion_goal.get | GET | /{ads_conversion_goal_id} | read | ads_read | ad_account:ANALYZE |  | Read ads conversion goal fields |
+ads_conversion_goal.conversion_events.list | GET | /{ads_conversion_goal_id}/conversion_events | read | ads_read | ad_account:ANALYZE |  | List conversion events of the ads conversion goal |
+ads_creation_saved_state.get | GET | /{ads_creation_saved_state_id} | read | ads_read | ad_account:ANALYZE |  | Read ads creation saved state fields (reachable by ID only) |
+ads_mcme_conversion.get | GET | /{ads_mcme_conversion_id} | read | ads_read | ad_account:ANALYZE |  | Read ads mcme conversion fields |
+ads_naming_template.get | GET | /{ads_naming_template_id} | read | ads_read | ad_account:ANALYZE |  | Read ads naming template fields (reachable by ID only) |
+ads_pivot_rules.get | GET | /{ads_pivot_rules_id} | read | ads_read | ad_account:ANALYZE |  | Read ads pivot rules fields (reachable by ID only) |
+ads_quick_views.get | GET | /{ads_quick_views_id} | read | ads_read | ad_account:ANALYZE |  | Read ads quick views fields (reachable by ID only) |
+ads_report_builder_export_core.get | GET | /{ads_report_builder_export_core_id} | read | ads_read | ad_account:ANALYZE |  | Read ads report builder export core fields (reachable by ID only) |
+ads_report_builder_mmm_report.get | GET | /{ads_report_builder_mmm_report_id} | read | ads_read | ad_account:ANALYZE |  | Read ads report builder mmm report fields |
+ads_report_builder_mmm_report_scheduler.get | GET | /{ads_report_builder_mmm_report_scheduler_id} | read | ads_read | ad_account:ANALYZE |  | Read ads report builder mmm report scheduler fields |
+ads_report_builder_saved_report.get | GET | /{ads_report_builder_saved_report_id} | read | ads_read | ad_account:ANALYZE |  | Read ads report builder saved report fields (reachable by ID only) |
+ads_start_your_day_widget.get | GET | /{ads_start_your_day_widget_id} | read | ads_read | ad_account:ANALYZE |  | Read ads start your day widget fields (reachable by ID only) |
+ads_subscription.subscriptions.list | GET | /{id}/subscriptions | never | ads_read | ad_account:ANALYZE |  | List subscriptions (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+ads_subscription.subscriptions_dynamic.delete | DELETE | /{id}/subscriptions/{Dynamic} | never | ads_management | ad_account:ADVERTISE |  | Delete a subscription (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+ads_user_settings.get | GET | /{ads_user_settings_id} | read | ads_read | ad_account:ANALYZE |  | Read ads user settings fields (reachable by ID only) |
+ads_value_adjustment_rule_collection.get | GET | /{ads_value_adjustment_rule_collection_id} | read | ads_read | ad_account:ANALYZE |  | Read ads value adjustment rule collection fields |
+ads_value_adjustment_rule_collection.update | POST | /{ads_value_adjustment_rule_collection_id} | spend | ads_management | ad_account:ADVERTISE |  | Update a value rule set |
+ads_value_adjustment_rule_collection.deleteruleset.update | POST | /{ads_value_adjustment_rule_collection_id}/deleteruleset | admin | ads_management | ad_account:ADVERTISE | final | Delete a value rule set |
+ads_value_adjustment_rule_collection.rules.list | GET | /{ads_value_adjustment_rule_collection_id}/rules | read | ads_read | ad_account:ANALYZE |  | List rules of the ads value adjustment rule collection |
+adv_a_instance.get | GET | /{adv_a_instance_id} | read | ads_read | ad_account:ANALYZE |  | Read adv a instance fields (reachable by ID only) |
+bcp_campaign.get | GET | /{bcp_campaign_id} | read | ads_read | ad_account:ANALYZE |  | Read bcp campaign fields (reachable by ID only) |
+benchmark_availability.insights_benchmark_availability.list | GET | /{id}/insights/benchmark-availability | never | ads_read | ad_account:ANALYZE |  | Check which benchmark insights are available for an entity and country (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+bid_schedule.get | GET | /{bid_schedule_id} | read | ads_read | ad_account:ANALYZE |  | Read bid schedule fields (reachable by ID only) |
+brand_request.get | GET | /{brand_request_id} | read | ads_read | ad_account:ANALYZE |  | Read brand request fields |
+brand_safety_downloadable.get | GET | /{brand_safety_downloadable_id} | read | ads_read | ad_account:ANALYZE |  | Read brand safety downloadable fields (reachable by ID only) |
+calibrator_existing_rule.get | GET | /{calibrator_existing_rule_id} | read | ads_read | ad_account:ANALYZE |  | Read calibrator existing rule fields (reachable by ID only) |
+call_ads_phone_data.get | GET | /{call_ads_phone_data_id} | read | ads_read | ad_account:ANALYZE |  | Read call ads phone data fields (reachable by ID only) |
+campaign.delete | DELETE | /{campaign_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete a campaign and its ad sets and ads |
+campaign.get | GET | /{campaign_id} | read | ads_read | ad_account:ANALYZE |  | Read campaign fields (objective, status, budgets, bid strategy, schedule) |
+campaign.update | POST | /{campaign_id} | spend | ads_management | ad_account:ADVERTISE |  | Update a campaign (status, budget, bid strategy, schedule, name) |
+campaign.ad_studies.list | GET | /{campaign_id}/ad_studies | read | ads_read | ad_account:ANALYZE |  | List ad studies of the campaign |
+campaign.adlabels.update | POST | /{campaign_id}/adlabels | operate | ads_management | ad_account:ADVERTISE |  | Attach labels to a campaign |
+campaign.adrules_governed.list | GET | /{campaign_id}/adrules_governed | read | ads_read | ad_account:ANALYZE | held | List adrules governed of the campaign |
+campaign.ads.list | GET | /{campaign_id}/ads | read | ads_read | ad_account:ANALYZE | held | List ads of the campaign |
+campaign.adsets.list | GET | /{campaign_id}/adsets | read | ads_read | ad_account:ANALYZE | held | List adsets of the campaign |
+campaign.budget_schedules.list | GET | /{campaign_id}/budget_schedules | read | ads_read | ad_account:ANALYZE |  | List budget schedules of the campaign |
+campaign.budget_schedules.create | POST | /{campaign_id}/budget_schedules | spend | ads_management | ad_account:ADVERTISE |  | Schedule a budget increase for a high-demand period |
+campaign.copies.list | GET | /{campaign_id}/copies | read | ads_read | ad_account:ANALYZE | held | List copies made of the campaign |
+campaign.copies.update | POST | /{campaign_id}/copies | spend | ads_management | ad_account:ADVERTISE |  | Copy a campaign (optionally with its ad sets and ads) |
+campaign.insights.list | GET | /{campaign_id}/insights | read | ads_read | ad_account:ANALYZE |  | Read campaign insights (synchronous) |
+campaign.insights.create | POST | /{campaign_id}/insights | read | ads_read | ad_account:ANALYZE |  | Start an async insights report for the campaign |
+category_benchmark_countries.insights_category_benchmark_countries.list | GET | /{id}/insights/category-benchmark/countries | never | ads_read | ad_account:ANALYZE |  | Read category benchmark insights by country (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+category_benchmark_subcategories.insights_category_benchmark_subcategories.list | GET | /{id}/insights/category-benchmark/subcategories | never | ads_read | ad_account:ANALYZE |  | Read category benchmark insights by subcategory (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+cloud_game.get | GET | /{cloud_game_id} | read | ads_read | ad_account:ANALYZE |  | Read cloud game fields |
+content_block_list.get | GET | /{content_block_list_id} | read | ads_read | ad_account:ANALYZE |  | Read content block list fields (reachable by ID only) |
+content_block_list.applied_ad_accounts.list | GET | /{content_block_list_id}/applied_ad_accounts | read | ads_read | ad_account:ANALYZE | held | List applied ad accounts of the content block list (reachable by ID only) |
+content_block_list.facebook_content.list | GET | /{content_block_list_id}/facebook_content | read | ads_read | ad_account:ANALYZE |  | List facebook content of the content block list (reachable by ID only) |
+content_block_list.instagram_content.list | GET | /{content_block_list_id}/instagram_content | read | ads_read | ad_account:ANALYZE |  | List instagram content of the content block list (reachable by ID only) |
+creative_diagnostics.creative_diagnostics.create | POST | /{id}/creative_diagnostics | never | ads_read | ad_account:ANALYZE |  | Run creative diagnostics (spec gives no parameters) (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+creative_generations.creative_generations.list | GET | /{id}/creative_generations | never | ads_read | ad_account:ANALYZE |  | Read results of a generative creative request (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+high_demand_period.delete | DELETE | /{high_demand_period_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete a scheduled budget increase |
+high_demand_period.get | GET | /{high_demand_period_id} | read | ads_read | ad_account:ANALYZE |  | Read high demand period fields |
+high_demand_period.update | POST | /{high_demand_period_id} | spend | ads_management | ad_account:ADVERTISE |  | Change a scheduled budget increase |
+live_video_ad_campaign_config.get | GET | /{live_video_ad_campaign_config_id} | read | ads_read | ad_account:ANALYZE |  | Read live video ad campaign config fields (reachable by ID only) |
+measurement_report.get | GET | /{measurement_report_id} | read | ads_read | ad_account:ANALYZE |  | Read measurement report fields (reachable by ID only) |
+my_top_products.insights_my_top_products.list | GET | /{id}/insights/my-top-products | never | ads_read | ad_account:ANALYZE |  | Read top product benchmark insights (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+offline_terms_of_service.get | GET | /{offline_terms_of_service_id} | read | ads_read | ad_account:ANALYZE |  | Read offline terms of service fields (reachable by ID only) |
+opportunity_score_changelog.opportunity_score_history.list | GET | /{id}/opportunity_score_history | never | ads_read | ad_account:ANALYZE |  | Read opportunity score history, optionally with reasons (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+partner_study.get | GET | /{partner_study_id} | read | ads_read | ad_account:ANALYZE |  | Read partner study fields |
+playable_content.get | GET | /{playable_content_id} | read | ads_read | ad_account:ANALYZE |  | Read playable content fields |
+private_lift_study_instance.get | GET | /{private_lift_study_instance_id} | read | ads_read | ad_account:ANALYZE |  | Read private lift study instance fields |
+private_lift_study_instance.update | POST | /{private_lift_study_instance_id} | operate | ads_management | ad_account:ADVERTISE |  | Run or cancel a private lift study instance step |
+publisher_block_list.delete | DELETE | /{publisher_block_list_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete a publisher block list |
+publisher_block_list.get | GET | /{publisher_block_list_id} | read | ads_read | ad_account:ANALYZE |  | Read publisher block list fields |
+publisher_block_list.update | POST | /{publisher_block_list_id} | spend | ads_management | ad_account:ADVERTISE |  | Replace a block list spec |
+publisher_block_list.append_publisher_urls.update | POST | /{publisher_block_list_id}/append_publisher_urls | operate | ads_management | ad_account:ADVERTISE |  | Add publishers to a block list |
+publisher_block_list.paged_web_publishers.list | GET | /{publisher_block_list_id}/paged_web_publishers | read | ads_read | ad_account:ANALYZE |  | List paged web publishers of the publisher block list |
+reach_frequency_prediction.get | GET | /{reach_frequency_prediction_id} | read | ads_read | ad_account:ANALYZE |  | Read a reach and frequency prediction or reservation |
+research_poll_study.get | GET | /{research_poll_study_id} | read | ads_read | ad_account:ANALYZE |  | Read research poll study fields (reachable by ID only) |
+share_of_voice.insights_share_of_voice.list | GET | /{id}/insights/share-of-voice | never | ads_read | ad_account:ANALYZE |  | Read share of voice benchmark insights by category and country (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+third_party_partner_lift_request.get | GET | /{third_party_partner_lift_request_id} | read | ads_read | ad_account:ANALYZE |  | Read third party partner lift request fields (reachable by ID only) |
+third_party_partner_panel_request.get | GET | /{third_party_partner_panel_request_id} | read | ads_read | ad_account:ANALYZE |  | Read third party partner panel request fields (reachable by ID only) |
+third_party_partner_panel_scheduled.get | GET | /{third_party_partner_panel_scheduled_id} | read | ads_read | ad_account:ANALYZE |  | Read third party partner panel scheduled fields (reachable by ID only) |
+third_party_partner_viewability_request.get | GET | /{third_party_partner_viewability_request_id} | read | ads_read | ad_account:ANALYZE |  | Read third party partner viewability request fields (reachable by ID only) |
+website_creative_asset_source.get | GET | /{website_creative_asset_source_id} | read | ads_read | ad_account:ANALYZE |  | Read website creative asset source fields (reachable by ID only) |
+website_creative_asset_suggestions.get | GET | /{website_creative_asset_suggestions_id} | read | ads_read | ad_account:ANALYZE |  | Read website creative asset suggestions fields (reachable by ID only) |
+website_creative_info.get | GET | /{website_creative_info_id} | read | ads_read | ad_account:ANALYZE |  | Read website creative info fields (reachable by ID only) |
+custom_audience.delete | DELETE | /{custom_audience_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete an audience |
+custom_audience.get | GET | /{custom_audience_id} | read | ads_read | ad_account:ANALYZE |  | Read audience fields (subtype, size bounds, delivery status, rule, lookalike spec) |
+custom_audience.update | POST | /{custom_audience_id} | spend | ads_management | ad_account:ADVERTISE |  | Update an audience (rule, lookalike spec, name, description) |
+custom_audience.adaccounts.delete | DELETE | /{custom_audience_id}/adaccounts | admin | ads_management business_management | business:ADMIN ad_account:MANAGE |  | Stop sharing an audience with ad accounts |
+custom_audience.adaccounts.list | GET | /{custom_audience_id}/adaccounts | read | ads_read | ad_account:ANALYZE |  | List adaccounts of the custom audience |
+custom_audience.adaccounts.update | POST | /{custom_audience_id}/adaccounts | admin | ads_management business_management | business:ADMIN ad_account:MANAGE |  | Share an audience with other ad accounts |
+custom_audience.ads.list | GET | /{custom_audience_id}/ads | read | ads_read | ad_account:ANALYZE | held | List ads of the custom audience |
+custom_audience.health.list | GET | /{custom_audience_id}/health | read | ads_read | ad_account:ANALYZE |  | Read health for the custom audience |
+custom_audience.salts.list | GET | /{custom_audience_id}/salts | read | ads_read | ad_account:ANALYZE |  | List salts of the custom audience |
+custom_audience.salts.update | POST | /{custom_audience_id}/salts | operate | ads_management | ad_account:ADVERTISE |  | Set hashing salts for audience matching |
+custom_audience.sessions.list | GET | /{custom_audience_id}/sessions | read | ads_read | ad_account:ANALYZE |  | List sessions of the custom audience |
+custom_audience.shared_account_info.list | GET | /{custom_audience_id}/shared_account_info | read | ads_read | ad_account:ANALYZE |  | List shared account info of the custom audience |
+custom_audience.users.delete | DELETE | /{custom_audience_id}/users | admin | ads_management | ad_account:ADVERTISE |  | Remove people from a customer list audience |
+custom_audience.users.update | POST | /{custom_audience_id}/users | spend | ads_management | ad_account:ADVERTISE |  | Add people (hashed identifiers) to a customer list audience |
+custom_audience.usersreplace.update | POST | /{custom_audience_id}/usersreplace | spend | ads_management | ad_account:ADVERTISE |  | Replace all people in a customer list audience |
+custom_conversion.delete | DELETE | /{custom_conversion_id} | admin | ads_management | ad_account:ADVERTISE | final | Delete a custom conversion |
+custom_conversion.get | GET | /{custom_conversion_id} | read | ads_read | ad_account:ANALYZE |  | Read custom conversion fields |
+custom_conversion.update | POST | /{custom_conversion_id} | operate | ads_management | ad_account:ADVERTISE |  | Update a custom conversion (name, description, default value) |
+custom_conversion.stats.list | GET | /{custom_conversion_id}/stats | read | ads_read | ad_account:ANALYZE |  | Read stats for the custom conversion |
+saved_audience.get | GET | /{saved_audience_id} | read | ads_read | ad_account:ANALYZE |  | Read a saved audience |
+ads_pixel.get | GET | /{ads_pixel_id} | read | ads_read | pixel:ANALYZE |  | Read ads pixel fields |
+ads_pixel.update | POST | /{ads_pixel_id} | admin | ads_management business_management | pixel:EDIT |  | Update pixel settings (name, automatic advanced matching, cookies, data use, server event sharing) |
+ads_pixel.activities.head | HEAD | /{ads_pixel_id}/activities | read | ads_read | pixel:ANALYZE |  | Check pixel activity events (dataset audit log) |
+ads_pixel.adaccounts.list | GET | /{ads_pixel_id}/adaccounts | read | ads_read | pixel:ANALYZE | held | List adaccounts of the ads pixel |
+ads_pixel.agencies.delete | DELETE | /{ads_pixel_id}/agencies | admin | ads_management business_management | business:ADMIN |  | Stop sharing the pixel with an agency |
+ads_pixel.agencies.list | GET | /{ads_pixel_id}/agencies | read | ads_read | pixel:ANALYZE |  | List agencies of the ads pixel |
+ads_pixel.agencies.update | POST | /{ads_pixel_id}/agencies | admin | ads_management business_management | business:ADMIN |  | Share the pixel with an agency business |
+ads_pixel.ahp_configs.create | POST | /{ads_pixel_id}/ahp_configs | admin | ads_management business_management | pixel:EDIT |  | Configure app link auto setup for the pixel |
+ads_pixel.assigned_users.list | GET | /{ads_pixel_id}/assigned_users | read | ads_read | pixel:ANALYZE |  | List assigned users of the ads pixel |
+ads_pixel.assigned_users.update | POST | /{ads_pixel_id}/assigned_users | admin | ads_management business_management | business:ADMIN |  | Assign a user to the pixel with tasks |
+ads_pixel.da_checks.list | GET | /{ads_pixel_id}/da_checks | read | ads_read | pixel:ANALYZE |  | Run dynamic ads readiness checks on the pixel |
+ads_pixel.events.create | POST | /{ads_pixel_id}/events | admin | ads_management | pixel:UPLOAD | final | Send server events (Conversions API); events cannot be recalled |
+ads_pixel.offline_event_uploads.list | GET | /{ads_pixel_id}/offline_event_uploads | read | ads_read | pixel:ANALYZE |  | List offline event uploads of the ads pixel |
+ads_pixel.openbridge_configurations.list | GET | /{ads_pixel_id}/openbridge_configurations | read | ads_read | pixel:ANALYZE |  | Read openbridge configurations for the ads pixel |
+ads_pixel.shadowtraffichelper.create | POST | /{ads_pixel_id}/shadowtraffichelper | never | ads_management business_management | pixel:EDIT |  | Pixel shadow traffic helper (no parameters; purpose not documented in the spec) | Held until a call confirms it: Meta's spec gives it no parameters.
+ads_pixel.shared_accounts.delete | DELETE | /{ads_pixel_id}/shared_accounts | admin | ads_management business_management | business:ADMIN |  | Stop sharing the pixel with an ad account |
+ads_pixel.shared_accounts.list | GET | /{ads_pixel_id}/shared_accounts | read | ads_read | pixel:ANALYZE | held | List shared accounts of the ads pixel |
+ads_pixel.shared_accounts.update | POST | /{ads_pixel_id}/shared_accounts | admin | ads_management business_management | business:ADMIN |  | Share the pixel with an ad account |
+ads_pixel.shared_agencies.list | GET | /{ads_pixel_id}/shared_agencies | read | ads_read | pixel:ANALYZE |  | List shared agencies of the ads pixel |
+ads_pixel.stats.list | GET | /{ads_pixel_id}/stats | read | ads_read | pixel:ANALYZE |  | Read pixel event stats (counts, match keys, sources) |
+ads_pixel_capability_override.get | GET | /{ads_pixel_capability_override_id} | read | ads_read | pixel:ANALYZE |  | Read ads pixel capability override fields (reachable by ID only) |
+event_source_group.get | GET | /{event_source_group_id} | read | ads_read | pixel:ANALYZE |  | Read event source group fields |
+event_source_group.update | POST | /{event_source_group_id} | admin | ads_management business_management | pixel:EDIT |  | Update an event source group (name, event sources) |
+event_source_group.shared_accounts.list | GET | /{event_source_group_id}/shared_accounts | read | ads_read | pixel:ANALYZE | held | List shared accounts of the event source group |
+event_source_group.shared_accounts.update | POST | /{event_source_group_id}/shared_accounts | admin | ads_management business_management | business:ADMIN |  | Share an event source group with ad accounts |
+offline_conversion_data_set.get | GET | /{offline_conversion_data_set_id} | read | ads_read | pixel:ANALYZE |  | Read offline conversion data set fields (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.adaccounts.list | GET | /{offline_conversion_data_set_id}/adaccounts | read | ads_read | pixel:ANALYZE | held | List adaccounts of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.agencies.list | GET | /{offline_conversion_data_set_id}/agencies | read | ads_read | pixel:ANALYZE |  | List agencies of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.audiences.list | GET | /{offline_conversion_data_set_id}/audiences | read | ads_read | pixel:ANALYZE | held | List audiences of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.customconversions.list | GET | /{offline_conversion_data_set_id}/customconversions | read | ads_read | pixel:ANALYZE | held | List customconversions of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.server_events_permitted_business.list | GET | /{offline_conversion_data_set_id}/server_events_permitted_business | read | ads_read | pixel:ANALYZE |  | List server events permitted business of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.shared_accounts.list | GET | /{offline_conversion_data_set_id}/shared_accounts | read | ads_read | pixel:ANALYZE | held | List shared accounts of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.shared_agencies.list | GET | /{offline_conversion_data_set_id}/shared_agencies | read | ads_read | pixel:ANALYZE |  | List shared agencies of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.stats.list | GET | /{offline_conversion_data_set_id}/stats | read | ads_read | pixel:ANALYZE |  | Read stats for the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set.uploads.list | GET | /{offline_conversion_data_set_id}/uploads | read | ads_read | pixel:ANALYZE |  | List uploads of the offline conversion data set (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set_upload.get | GET | /{offline_conversion_data_set_upload_id} | read | ads_read | pixel:ANALYZE |  | Read offline conversion data set upload fields (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set_upload.progress.list | GET | /{offline_conversion_data_set_upload_id}/progress | read | ads_read | pixel:ANALYZE |  | List progress of the offline conversion data set upload (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offline_conversion_data_set_upload.pull_sessions.list | GET | /{offline_conversion_data_set_upload_id}/pull_sessions | read | ads_read | pixel:ANALYZE |  | List pull sessions of the offline conversion data set upload (legacy offline event set; Meta now routes offline events through the Conversions API to datasets) |
+offsite_pixel.get | GET | /{offsite_pixel_id} | read | ads_read | pixel:ANALYZE |  | Read offsite pixel fields (reachable by ID only) |
+offsite_signal_container_business_object.get | GET | /{offsite_signal_container_business_object_id} | read | ads_read | pixel:ANALYZE |  | Read offsite signal container business object fields |
+offsite_signal_container_business_object.linked_application.list | GET | /{offsite_signal_container_business_object_id}/linked_application | read | ads_read | pixel:ANALYZE |  | List linked application of the offsite signal container business object |
+offsite_signal_container_business_object.linked_page.list | GET | /{offsite_signal_container_business_object_id}/linked_page | read | ads_read | pixel:ANALYZE |  | List linked page of the offsite signal container business object |
+open_bridge_configuration.delete | DELETE | /{open_bridge_configuration_id} | admin | ads_management business_management | pixel:EDIT | final | Delete a Conversions API Gateway configuration |
+open_bridge_configuration.get | GET | /{open_bridge_configuration_id} | read | ads_read | pixel:ANALYZE |  | Read open bridge configuration fields |
+open_bridge_configuration.update | POST | /{open_bridge_configuration_id} | admin | ads_management business_management | pixel:EDIT |  | Update a Conversions API Gateway configuration |
+partner_account_linking.get | GET | /{partner_account_linking_id} | read | ads_read | pixel:ANALYZE |  | Read partner account linking fields |
+partner_integration_linked.get | GET | /{partner_integration_linked_id} | read | ads_read | pixel:ANALYZE |  | Read partner integration linked fields (reachable by ID only) |
+signals_iwl_extractor.get | GET | /{signals_iwl_extractor_id} | read | ads_read | pixel:ANALYZE |  | Read signals iwl extractor fields (reachable by ID only) |
+sliced_event_source_group.get | GET | /{sliced_event_source_group_id} | read | ads_read | pixel:ANALYZE |  | Read sliced event source group fields (reachable by ID only) |
+third_party_measurement_report_dataset.get | GET | /{third_party_measurement_report_dataset_id} | read | ads_read | pixel:ANALYZE |  | Read third party measurement report dataset fields |
+articles_and_publications_item.delete | DELETE | /{articles_and_publications_item_id} | admin | catalog_management | catalog:MANAGE | final | Delete a catalog item |
+automotive_model.get | GET | /{automotive_model_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read automotive model fields |
+automotive_model.channels_to_integrity_status.list | GET | /{automotive_model_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the automotive model |
+automotive_model.override_details.list | GET | /{automotive_model_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the automotive model |
+automotive_model.videos_metadata.list | GET | /{automotive_model_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the automotive model |
+cpas_lsb_image_bank.get | GET | /{cpas_lsb_image_bank_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read cpas lsb image bank fields |
+cpas_lsb_image_bank.backup_images.list | GET | /{cpas_lsb_image_bank_id}/backup_images | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List backup images of the cpas lsb image bank |
+cpas_parent_catalog_settings.get | GET | /{cpas_parent_catalog_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read cpas parent catalog settings fields (reachable by ID only) |
+catalog_content_version_config.get | GET | /{catalog_content_version_config_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read catalog content version config fields |
+catalog_generic_feeds.uploads.list | GET | /{id}/uploads | never | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List uploads of a catalog generic feed (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+catalog_generic_ingestion_session_errors.errors.list | GET | /{id}/errors | never | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List errors of a catalog ingestion session (parent node not stated in the spec) | Held until a call confirms it: Meta's spec names no node it hangs off.
+catalog_item_override.get | GET | /{catalog_item_override_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read catalog item override fields (reachable by ID only) |
+catalog_smart_pixel_settings.get | GET | /{catalog_smart_pixel_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read catalog smart pixel settings fields (reachable by ID only) |
+catalog_website_onboarding_settings.get | GET | /{catalog_website_onboarding_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read catalog website onboarding settings fields (reachable by ID only) |
+catalog_website_settings.get | GET | /{catalog_website_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read catalog website settings fields (reachable by ID only) |
+collaborative_ads_share_settings.get | GET | /{collaborative_ads_share_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read collaborative ads share settings fields |
+creator_asset_creative.get | GET | /{creator_asset_creative_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read creator asset creative fields |
+destination.get | GET | /{destination_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read destination fields |
+destination.channels_to_integrity_status.list | GET | /{destination_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the destination |
+destination.override_details.list | GET | /{destination_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the destination |
+destination.videos_metadata.list | GET | /{destination_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the destination |
+dynamic_ar_metadata.get | GET | /{dynamic_ar_metadata_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read dynamic ar metadata fields (reachable by ID only) |
+dynamic_item_display_bundle.get | GET | /{dynamic_item_display_bundle_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read dynamic item display bundle fields (reachable by ID only) |
+dynamic_item_display_bundle_folder.get | GET | /{dynamic_item_display_bundle_folder_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read dynamic item display bundle folder fields (reachable by ID only) |
+dynamic_price_config_by_date.get | GET | /{dynamic_price_config_by_date_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read dynamic price config by date fields |
+dynamic_video_metadata.get | GET | /{dynamic_video_metadata_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read dynamic video metadata fields |
+flight.get | GET | /{flight_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read flight fields |
+flight.update | POST | /{flight_id} | admin | catalog_management | catalog:MANAGE |  | Update a flight item |
+flight.channels_to_integrity_status.list | GET | /{flight_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the flight |
+flight.override_details.list | GET | /{flight_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the flight |
+flight.videos_metadata.list | GET | /{flight_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the flight |
+home_listing.delete | DELETE | /{home_listing_id} | admin | catalog_management | catalog:MANAGE | final | Delete a home listing item |
+home_listing.get | GET | /{home_listing_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read home listing fields |
+home_listing.update | POST | /{home_listing_id} | admin | catalog_management | catalog:MANAGE |  | Update a home listing item |
+home_listing.channels_to_integrity_status.list | GET | /{home_listing_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the home listing |
+home_listing.override_details.list | GET | /{home_listing_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the home listing |
+home_listing.videos_metadata.list | GET | /{home_listing_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the home listing |
+hotel.delete | DELETE | /{hotel_id} | admin | catalog_management | catalog:MANAGE | final | Delete a hotel item |
+hotel.get | GET | /{hotel_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read hotel fields |
+hotel.update | POST | /{hotel_id} | admin | catalog_management | catalog:MANAGE |  | Update a hotel item |
+hotel.channels_to_integrity_status.list | GET | /{hotel_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the hotel |
+hotel.hotel_rooms.list | GET | /{hotel_id}/hotel_rooms | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List hotel rooms of the hotel |
+hotel.override_details.list | GET | /{hotel_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the hotel |
+hotel.videos_metadata.list | GET | /{hotel_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the hotel |
+hotel_room.get | GET | /{hotel_room_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read hotel room fields |
+hotel_room.pricing_variables.list | GET | /{hotel_room_id}/pricing_variables | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List pricing variables of the hotel room |
+local_service_business.get | GET | /{local_service_business_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read local service business fields (reachable by ID only) |
+local_service_business.channels_to_integrity_status.list | GET | /{local_service_business_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the local service business (reachable by ID only) |
+local_service_business.override_details.list | GET | /{local_service_business_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the local service business (reachable by ID only) |
+offline_product_item.get | GET | /{offline_product_item_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read offline product item fields (reachable by ID only) |
+offline_product_item.channels_to_integrity_status.list | GET | /{offline_product_item_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the offline product item (reachable by ID only) |
+offline_product_item.override_details.list | GET | /{offline_product_item_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the offline product item (reachable by ID only) |
+product_catalog.delete | DELETE | /{product_catalog_id} | admin | catalog_management | catalog:MANAGE | final | Delete a catalog |
+product_catalog.get | GET | /{product_catalog_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product catalog fields |
+product_catalog.update | POST | /{product_catalog_id} | admin | catalog_management | catalog:MANAGE |  | Update catalog settings (name, fallback image, checkout, display settings) |
+product_catalog.activities.create | POST | /{product_catalog_id}/activities | never | catalog_management | catalog:MANAGE |  | Create a catalog item of type activities (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+product_catalog.agencies.delete | DELETE | /{product_catalog_id}/agencies | admin | catalog_management business_management | business:ADMIN |  | Stop sharing the catalog with an agency |
+product_catalog.agencies.list | GET | /{product_catalog_id}/agencies | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List agencies of the product catalog |
+product_catalog.agencies.update | POST | /{product_catalog_id}/agencies | admin | catalog_management business_management | business:ADMIN |  | Share the catalog with an agency business |
+product_catalog.apps_and_software.create | POST | /{product_catalog_id}/apps_and_software | never | catalog_management | catalog:MANAGE |  | Create a catalog item of type apps and software (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+product_catalog.articles_and_publications.create | POST | /{product_catalog_id}/articles_and_publications | never | catalog_management | catalog:MANAGE |  | Create a catalog item of type articles and publications (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+product_catalog.assigned_users.delete | DELETE | /{product_catalog_id}/assigned_users | admin | catalog_management business_management | business:ADMIN |  | Remove a user from the catalog |
+product_catalog.assigned_users.list | GET | /{product_catalog_id}/assigned_users | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List assigned users of the product catalog |
+product_catalog.assigned_users.update | POST | /{product_catalog_id}/assigned_users | admin | catalog_management business_management | business:ADMIN |  | Assign a user to the catalog with tasks |
+product_catalog.automotive_models.list | GET | /{product_catalog_id}/automotive_models | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List automotive models of the product catalog |
+product_catalog.batch.create | POST | /{product_catalog_id}/batch | admin | catalog_management | catalog:MANAGE | final | Batch create, update or delete products (legacy batch) |
+product_catalog.catalog_store.create | POST | /{product_catalog_id}/catalog_store | admin | catalog_management | catalog:MANAGE |  | Link a Page store to the catalog |
+product_catalog.categories.list | GET | /{product_catalog_id}/categories | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List categories of the product catalog |
+product_catalog.categories.create | POST | /{product_catalog_id}/categories | admin | catalog_management | catalog:MANAGE |  | Create or update catalog categories (category images and names used in ads) |
+product_catalog.check_batch_request_status.list | GET | /{product_catalog_id}/check_batch_request_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read check batch request status for the product catalog |
+product_catalog.check_marketplace_partner_deals_status.list | GET | /{product_catalog_id}/check_marketplace_partner_deals_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read check marketplace partner deals status for the product catalog |
+product_catalog.check_marketplace_partner_sellers_status.list | GET | /{product_catalog_id}/check_marketplace_partner_sellers_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read check marketplace partner sellers status for the product catalog |
+product_catalog.collaborative_ads_lsb_image_bank.list | GET | /{product_catalog_id}/collaborative_ads_lsb_image_bank | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List collaborative ads lsb image bank of the product catalog |
+product_catalog.collaborative_ads_share_settings.list | GET | /{product_catalog_id}/collaborative_ads_share_settings | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read collaborative ads share settings for the product catalog |
+product_catalog.creator_asset_creatives.list | GET | /{product_catalog_id}/creator_asset_creatives | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List creator asset creatives of the product catalog |
+product_catalog.data_source_priorities.list | GET | /{product_catalog_id}/data_source_priorities | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List data source priorities of the product catalog |
+product_catalog.data_sources.list | GET | /{product_catalog_id}/data_sources | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List data sources of the product catalog |
+product_catalog.destinations.list | GET | /{product_catalog_id}/destinations | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List destinations of the product catalog |
+product_catalog.diagnostics.list | GET | /{product_catalog_id}/diagnostics | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List diagnostics of the product catalog |
+product_catalog.event_stats.list | GET | /{product_catalog_id}/event_stats | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read event stats for the product catalog |
+product_catalog.external_event_sources.delete | DELETE | /{product_catalog_id}/external_event_sources | admin | catalog_management | catalog:MANAGE |  | Disconnect pixels or apps from the catalog |
+product_catalog.external_event_sources.list | GET | /{product_catalog_id}/external_event_sources | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List external event sources of the product catalog |
+product_catalog.external_event_sources.update | POST | /{product_catalog_id}/external_event_sources | admin | catalog_management | catalog:MANAGE |  | Connect pixels or apps to the catalog |
+product_catalog.flights.list | GET | /{product_catalog_id}/flights | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List flights of the product catalog |
+product_catalog.geolocated_items_batch.create | POST | /{product_catalog_id}/geolocated_items_batch | admin | catalog_management | catalog:MANAGE | final | Batch create, update or delete geolocated items |
+product_catalog.home_listings.list | GET | /{product_catalog_id}/home_listings | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List home listings of the product catalog |
+product_catalog.home_listings.create | POST | /{product_catalog_id}/home_listings | admin | catalog_management | catalog:MANAGE |  | Create a home listing item |
+product_catalog.hotel_rooms_batch.list | GET | /{product_catalog_id}/hotel_rooms_batch | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List hotel rooms batch of the product catalog |
+product_catalog.hotel_rooms_batch.create | POST | /{product_catalog_id}/hotel_rooms_batch | admin | catalog_management | catalog:MANAGE |  | Batch upload hotel rooms |
+product_catalog.hotels.list | GET | /{product_catalog_id}/hotels | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List hotels of the product catalog |
+product_catalog.hotels.create | POST | /{product_catalog_id}/hotels | admin | catalog_management | catalog:MANAGE |  | Create a hotel item |
+product_catalog.items_batch.update | POST | /{product_catalog_id}/items_batch | admin | catalog_management | catalog:MANAGE | final | Batch create, update or delete catalog items |
+product_catalog.localized_items_batch.update | POST | /{product_catalog_id}/localized_items_batch | admin | catalog_management | catalog:MANAGE | final | Batch create, update or delete localized item data |
+product_catalog.marketplace_partner_deals_details.update | POST | /{product_catalog_id}/marketplace_partner_deals_details | never | catalog_management | catalog:MANAGE |  | Send marketplace partner deal details (Facebook Marketplace partnership program; eligibility not stated in Meta docs) | Facebook Marketplace partner catalog calls are for Meta's partnership program; not offered in this release.
+product_catalog.marketplace_partner_sellers_details.update | POST | /{product_catalog_id}/marketplace_partner_sellers_details | never | catalog_management | catalog:MANAGE |  | Send marketplace partner seller details (Facebook Marketplace partnership program; eligibility not stated in Meta docs) | Facebook Marketplace partner catalog calls are for Meta's partnership program; not offered in this release.
+product_catalog.marketplace_partner_signals.update | POST | /{product_catalog_id}/marketplace_partner_signals | never | catalog_management | catalog:MANAGE | final | Send marketplace partner conversion signals; events cannot be recalled (Facebook Marketplace partnership program; eligibility not stated in Meta docs) | Facebook Marketplace partner catalog calls are for Meta's partnership program; not offered in this release.
+product_catalog.media_titles.create | POST | /{product_catalog_id}/media_titles | never | catalog_management | catalog:MANAGE |  | Create a catalog item of type media titles (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+product_catalog.pricing_variables_batch.list | GET | /{product_catalog_id}/pricing_variables_batch | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List pricing variables batch of the product catalog |
+product_catalog.pricing_variables_batch.update | POST | /{product_catalog_id}/pricing_variables_batch | admin | catalog_management | catalog:MANAGE |  | Batch upload pricing variables (dynamic prices) |
+product_catalog.product_feeds.list | GET | /{product_catalog_id}/product_feeds | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List product feeds of the product catalog |
+product_catalog.product_feeds.create | POST | /{product_catalog_id}/product_feeds | admin | catalog_management | catalog:MANAGE |  | Create a product feed (scheduled feeds ingest items into the catalog) |
+product_catalog.product_groups.list | GET | /{product_catalog_id}/product_groups | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List product groups of the product catalog |
+product_catalog.product_groups.create | POST | /{product_catalog_id}/product_groups | admin | catalog_management | catalog:MANAGE |  | Create a product group (variants) |
+product_catalog.product_sets.list | GET | /{product_catalog_id}/product_sets | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List product sets of the product catalog |
+product_catalog.product_sets.create | POST | /{product_catalog_id}/product_sets | operate | catalog_management | catalog:ADVERTISE |  | Create a product set (reaches nobody until an ad set uses it) |
+product_catalog.product_sets_batch.list | GET | /{product_catalog_id}/product_sets_batch | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List product sets batch of the product catalog |
+product_catalog.products.list | GET | /{product_catalog_id}/products | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List products of the product catalog |
+product_catalog.products.create | POST | /{product_catalog_id}/products | admin | catalog_management | catalog:MANAGE |  | Create a product item |
+product_catalog.professional_services.create | POST | /{product_catalog_id}/professional_services | never | catalog_management | catalog:MANAGE |  | Create a catalog item of type professional services (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+product_catalog.subscribed_apps.delete | DELETE | /{product_catalog_id}/subscribed_apps | admin | catalog_management business_management | business:ADMIN |  | Unsubscribe an app from catalog webhooks |
+product_catalog.update_generated_image_config.update | POST | /{product_catalog_id}/update_generated_image_config | admin | catalog_management | catalog:MANAGE |  | Configure AI generated images for catalog items |
+product_catalog.vehicle_offers.list | GET | /{product_catalog_id}/vehicle_offers | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List vehicle offers of the product catalog |
+product_catalog.vehicles.list | GET | /{product_catalog_id}/vehicles | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List vehicles of the product catalog |
+product_catalog.vehicles.create | POST | /{product_catalog_id}/vehicles | admin | catalog_management | catalog:MANAGE |  | Create a vehicle item |
+product_catalog.version_configs.list | GET | /{product_catalog_id}/version_configs | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read version configs for the product catalog |
+product_catalog.version_items_batch.create | POST | /{product_catalog_id}/version_items_batch | admin | catalog_management | catalog:MANAGE | final | Batch create, update or delete versioned items |
+product_catalog_activities_item.delete | DELETE | /{product_catalog_activities_item_id} | admin | catalog_management | catalog:MANAGE | final | Delete a catalog item |
+product_catalog_apps_and_software_item.delete | DELETE | /{product_catalog_apps_and_software_item_id} | admin | catalog_management | catalog:MANAGE | final | Delete a catalog item |
+product_catalog_automotive_item.get | GET | /{product_catalog_automotive_item_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product catalog automotive item fields |
+product_catalog_hotels_item.get | GET | /{product_catalog_hotels_item_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product catalog hotels item fields |
+product_catalog_localization_settings.get | GET | /{product_catalog_localization_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product catalog localization settings fields (reachable by ID only) |
+product_catalog_media_title.delete | DELETE | /{product_catalog_media_title_id} | admin | catalog_management | catalog:MANAGE | final | Delete a catalog item |
+product_catalog_professional_services_item.update | PUT | /{product_catalog_professional_services_item_id} | admin | catalog_management | catalog:MANAGE |  | Update a professional services item |
+product_delivery_preference.get | GET | /{product_delivery_preference_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product delivery preference fields (reachable by ID only) |
+product_feed.delete | DELETE | /{product_feed_id} | admin | catalog_management | catalog:MANAGE | final | Delete a feed |
+product_feed.get | GET | /{product_feed_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product feed fields |
+product_feed.update | POST | /{product_feed_id} | admin | catalog_management | catalog:MANAGE |  | Update a feed (name, schedule, parsing, deletion setting) |
+product_feed.activities.list | GET | /{product_feed_id}/activities | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List activities of the product feed |
+product_feed.apps_and_software.list | GET | /{product_feed_id}/apps_and_software | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List apps and software of the product feed |
+product_feed.articles_and_publications.list | GET | /{product_feed_id}/articles_and_publications | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List articles and publications of the product feed |
+product_feed.automotive_models.list | GET | /{product_feed_id}/automotive_models | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List automotive models of the product feed |
+product_feed.destinations.list | GET | /{product_feed_id}/destinations | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List destinations of the product feed |
+product_feed.flights.list | GET | /{product_feed_id}/flights | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List flights of the product feed |
+product_feed.home_listings.list | GET | /{product_feed_id}/home_listings | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List home listings of the product feed |
+product_feed.hotels.list | GET | /{product_feed_id}/hotels | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List hotels of the product feed |
+product_feed.media_titles.list | GET | /{product_feed_id}/media_titles | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List media titles of the product feed |
+product_feed.products.list | GET | /{product_feed_id}/products | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List products of the product feed |
+product_feed.professional_services.list | GET | /{product_feed_id}/professional_services | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List professional services of the product feed |
+product_feed.rule_preview_samples.list | GET | /{product_feed_id}/rule_preview_samples | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read rule preview samples for the product feed |
+product_feed.rules.list | GET | /{product_feed_id}/rules | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List rules of the product feed |
+product_feed.rules.create | POST | /{product_feed_id}/rules | admin | catalog_management | catalog:MANAGE |  | Create a feed rule (attribute mapping) |
+product_feed.supplementary_feed_assocs.update | POST | /{product_feed_id}/supplementary_feed_assocs | admin | catalog_management | catalog:MANAGE |  | Associate supplementary feeds |
+product_feed.upload_schedules.list | GET | /{product_feed_id}/upload_schedules | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List upload schedules of the product feed |
+product_feed.upload_schedules.update | POST | /{product_feed_id}/upload_schedules | admin | catalog_management | catalog:MANAGE |  | Create a feed upload schedule |
+product_feed.uploads.list | GET | /{product_feed_id}/uploads | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List uploads of the product feed |
+product_feed.uploads.create | POST | /{product_feed_id}/uploads | admin | catalog_management | catalog:MANAGE |  | Upload a feed file or URL now |
+product_feed.vehicle_offers.list | GET | /{product_feed_id}/vehicle_offers | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List vehicle offers of the product feed |
+product_feed.vehicles.list | GET | /{product_feed_id}/vehicles | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List vehicles of the product feed |
+product_feed_rule.delete | DELETE | /{product_feed_rule_id} | admin | catalog_management | catalog:MANAGE | final | Delete a feed rule |
+product_feed_rule.get | GET | /{product_feed_rule_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product feed rule fields |
+product_feed_rule.update | POST | /{product_feed_rule_id} | admin | catalog_management | catalog:MANAGE |  | Update a feed rule |
+product_feed_schedule.get | GET | /{product_feed_schedule_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product feed schedule fields |
+product_feed_upload.get | GET | /{product_feed_upload_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product feed upload fields |
+product_feed_upload.error_report.create | POST | /{product_feed_upload_id}/error_report | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Request an error report for a feed upload |
+product_feed_upload.errors.list | GET | /{product_feed_upload_id}/errors | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List errors of the product feed upload |
+product_feed_upload_error.get | GET | /{product_feed_upload_error_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product feed upload error fields |
+product_feed_upload_error.samples.list | GET | /{product_feed_upload_error_id}/samples | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List samples of the product feed upload error |
+product_feed_upload_error.suggested_rules.list | GET | /{product_feed_upload_error_id}/suggested_rules | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List suggested rules of the product feed upload error |
+product_feed_upload_error_sample.get | GET | /{product_feed_upload_error_sample_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product feed upload error sample fields |
+product_group.delete | DELETE | /{product_group_id} | admin | catalog_management | catalog:MANAGE | final | Delete a product group |
+product_group.get | GET | /{product_group_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product group fields |
+product_group.update | POST | /{product_group_id} | admin | catalog_management | catalog:MANAGE |  | Update a product group (default product, variants) |
+product_group.products.list | GET | /{product_group_id}/products | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List products of the product group |
+product_group.products.create | POST | /{product_group_id}/products | admin | catalog_management | catalog:MANAGE |  | Create a product in a product group |
+product_image.get | GET | /{product_image_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product image fields |
+product_item.delete | DELETE | /{product_item_id} | admin | catalog_management | catalog:MANAGE | final | Delete a product |
+product_item.get | GET | /{product_item_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product item fields |
+product_item.update | POST | /{product_item_id} | admin | catalog_management | catalog:MANAGE |  | Update a product (price, availability, images, text) |
+product_item.channels_to_integrity_status.list | GET | /{product_item_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the product item |
+product_item.override_details.list | GET | /{product_item_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the product item |
+product_item.product_sets.list | GET | /{product_item_id}/product_sets | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List product sets of the product item |
+product_item.videos_metadata.list | GET | /{product_item_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the product item |
+product_item_local_info.get | GET | /{product_item_local_info_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product item local info fields (reachable by ID only) |
+product_item_offer.get | GET | /{product_item_offer_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product item offer fields (reachable by ID only) |
+product_set.delete | DELETE | /{product_set_id} | admin | catalog_management | catalog:ADVERTISE | final | Delete a product set |
+product_set.get | GET | /{product_set_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read product set fields |
+product_set.update | POST | /{product_set_id} | public | catalog_management | catalog:ADVERTISE |  | Update a product set (filter, name) |
+product_set.activities.list | GET | /{product_set_id}/activities | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List activities of the product set |
+product_set.apps_and_software.list | GET | /{product_set_id}/apps_and_software | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List apps and software of the product set |
+product_set.articles_and_publications.list | GET | /{product_set_id}/articles_and_publications | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List articles and publications of the product set |
+product_set.automotive_models.list | GET | /{product_set_id}/automotive_models | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List automotive models of the product set |
+product_set.da_checks.list | GET | /{product_set_id}/da_checks | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List da checks of the product set |
+product_set.destinations.list | GET | /{product_set_id}/destinations | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List destinations of the product set |
+product_set.flights.list | GET | /{product_set_id}/flights | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List flights of the product set |
+product_set.home_listings.list | GET | /{product_set_id}/home_listings | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List home listings of the product set |
+product_set.hotels.list | GET | /{product_set_id}/hotels | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List hotels of the product set |
+product_set.media_titles.list | GET | /{product_set_id}/media_titles | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List media titles of the product set |
+product_set.products.list | GET | /{product_set_id}/products | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List products of the product set |
+product_set.professional_services.list | GET | /{product_set_id}/professional_services | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List professional services of the product set |
+product_set.vehicle_offers.list | GET | /{product_set_id}/vehicle_offers | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List vehicle offers of the product set |
+product_set.vehicles.list | GET | /{product_set_id}/vehicles | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List vehicles of the product set |
+store_catalog_settings.delete | DELETE | /{store_catalog_settings_id} | admin | catalog_management | catalog:MANAGE | final | Remove store catalog settings |
+store_catalog_settings.get | GET | /{store_catalog_settings_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read store catalog settings fields |
+transactable_item.get | GET | /{transactable_item_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read transactable item fields (reachable by ID only) |
+transactable_item.channels_to_integrity_status.list | GET | /{transactable_item_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the transactable item (reachable by ID only) |
+transactable_item.override_details.list | GET | /{transactable_item_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the transactable item (reachable by ID only) |
+vehicle.get | GET | /{vehicle_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read vehicle fields |
+vehicle.update | POST | /{vehicle_id} | admin | catalog_management | catalog:MANAGE |  | Update a vehicle item |
+vehicle.channels_to_integrity_status.list | GET | /{vehicle_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the vehicle |
+vehicle.override_details.list | GET | /{vehicle_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the vehicle |
+vehicle.videos_metadata.list | GET | /{vehicle_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the vehicle |
+vehicle_offer.get | GET | /{vehicle_offer_id} | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read vehicle offer fields |
+vehicle_offer.channels_to_integrity_status.list | GET | /{vehicle_offer_id}/channels_to_integrity_status | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | Read channels to integrity status for the vehicle offer |
+vehicle_offer.override_details.list | GET | /{vehicle_offer_id}/override_details | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List override details of the vehicle offer |
+vehicle_offer.videos_metadata.list | GET | /{vehicle_offer_id}/videos_metadata | read | catalog_management | catalog:ADVERTISE catalog:MANAGE |  | List videos metadata of the vehicle offer |
+lead.delete | DELETE | /{lead_id} | admin | leads_retrieval pages_manage_ads pages_read_engagement pages_show_list ads_management | page:ADVERTISE page:MANAGE_LEADS | final | Delete a lead (personal data) |
+lead.get | GET | /{lead_id} | read | leads_retrieval pages_manage_ads pages_read_engagement pages_show_list ads_management | page:ADVERTISE page:MANAGE_LEADS |  | Read a lead (form answers, ad and form IDs) |
+lead_gen_data_draft.get | GET | /{lead_gen_data_draft_id} | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Read lead gen data draft fields (reachable by ID only) |
+lead_gen_direct_crm_integration_config.get | GET | /{lead_gen_direct_crm_integration_config_id} | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Read lead gen direct crm integration config fields (reachable by ID only) |
+leadgen_form.get | GET | /{leadgen_form_id} | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Read leadgen form fields |
+leadgen_form.update | POST | /{leadgen_form_id} | public | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Archive or reactivate a lead form |
+leadgen_form.leads.list | GET | /{leadgen_form_id}/leads | read | leads_retrieval pages_manage_ads pages_read_engagement pages_show_list ads_management | page:ADVERTISE page:MANAGE_LEADS |  | Read leads submitted through the form |
+leadgen_form.test_leads.list | GET | /{leadgen_form_id}/test_leads | read | leads_retrieval pages_manage_ads pages_read_engagement pages_show_list ads_management | page:ADVERTISE page:MANAGE_LEADS |  | Read test leads |
+leadgen_form.test_leads.create | POST | /{leadgen_form_id}/test_leads | operate | leads_retrieval pages_manage_ads pages_read_engagement pages_show_list ads_management | page:ADVERTISE page:MANAGE_LEADS |  | Create a test lead |
+messenger_ads_partial_automated_step_list.get | GET | /{messenger_ads_partial_automated_step_list_id} | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Read messenger ads partial automated step list fields |
+messenger_ads_partial_automated_step_list.steps.list | GET | /{messenger_ads_partial_automated_step_list_id}/steps | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | List steps of the messenger ads partial automated step list |
+page_leads_access_config.get | GET | /{page_leads_access_config_id} | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Read page leads access config fields (reachable by ID only) |
+ar_ads_data_container.get | GET | /{ar_ads_data_container_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read ar ads data container fields |
+ctx_partner_app_welcome_message_flow.get | GET | /{ctx_partner_app_welcome_message_flow_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read ctx partner app welcome message flow fields |
+canvas.get | GET | /{canvas_id} | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | Read canvas fields |
+canvas.update | POST | /{canvas_id} | public | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Update or publish an Instant Experience |
+canvas.preview.list | GET | /{canvas_id}/preview | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | Read preview for the canvas |
+canvas.previews.list | GET | /{canvas_id}/previews | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | Read previews for the canvas |
+canvas_dynamic_setting.get | GET | /{canvas_dynamic_setting_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read canvas dynamic setting fields (reachable by ID only) |
+canvas_template.get | GET | /{canvas_template_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read canvas template fields (reachable by ID only) |
+comment.delete | DELETE | /{comment_id} | admin | pages_manage_engagement pages_read_user_content | page:MODERATE | final | Delete a comment |
+comment.get | GET | /{comment_id} | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | Read comment fields |
+comment.update | POST | /{comment_id} | public | pages_manage_engagement pages_read_user_content | page:MODERATE |  | Hide, unhide or edit a comment |
+comment.comments.list | GET | /{comment_id}/comments | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | List comments of the comment |
+comment.comments.create | POST | /{comment_id}/comments | public | pages_manage_engagement pages_read_user_content | page:MODERATE |  | Reply to a comment |
+comment.likes.delete | DELETE | /{comment_id}/likes | admin | pages_manage_engagement pages_read_user_content | page:MODERATE |  | Unlike a comment |
+comment.likes.list | GET | /{comment_id}/likes | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | List likes of the comment |
+comment.likes.update | POST | /{comment_id}/likes | public | pages_manage_engagement pages_read_user_content | page:MODERATE |  | Like a comment as the Page |
+comment.reactions.list | GET | /{comment_id}/reactions | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | List reactions of the comment |
+page.get | GET | /{page_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read Page fields needed for ads (name, category, verification, linked Instagram) |
+page.ads_eligibility.list | GET | /{page_id}/ads_eligibility | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | Read ads eligibility for the page |
+page.ads_posts.list | GET | /{page_id}/ads_posts | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | List posts created for ads (unpublished and published) |
+page.agencies.delete | DELETE | /{page_id}/agencies | admin | business_management pages_manage_metadata pages_show_list | page:MANAGE business:ADMIN |  | Remove an agency's access to the Page |
+page.agencies.list | GET | /{page_id}/agencies | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List agencies of the page |
+page.agencies.update | POST | /{page_id}/agencies | admin | business_management pages_manage_metadata pages_show_list | page:MANAGE business:ADMIN |  | Grant an agency business access to the Page with tasks |
+page.ar_experience.list | GET | /{page_id}/ar_experience | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List ar experience of the page |
+page.assigned_users.delete | DELETE | /{page_id}/assigned_users | admin | business_management pages_manage_metadata pages_show_list | page:MANAGE business:ADMIN |  | Remove a user's Page tasks |
+page.assigned_users.list | GET | /{page_id}/assigned_users | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List assigned users of the page |
+page.assigned_users.update | POST | /{page_id}/assigned_users | admin | business_management pages_manage_metadata pages_show_list | page:MANAGE business:ADMIN |  | Assign a user to the Page with tasks |
+page.businessprojects.list | GET | /{page_id}/businessprojects | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List businessprojects of the page |
+page.canvas_elements.list | GET | /{page_id}/canvas_elements | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | List canvas elements of the page |
+page.canvas_elements.create | POST | /{page_id}/canvas_elements | operate | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create an Instant Experience element (draft building block) |
+page.canvases.list | GET | /{page_id}/canvases | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | List canvases of the page |
+page.canvases.create | POST | /{page_id}/canvases | public | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create an Instant Experience |
+page.ctx_optimization_eligibility.list | GET | /{page_id}/ctx_optimization_eligibility | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | Read ctx optimization eligibility for the page |
+page.dataset.list | GET | /{page_id}/dataset | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List dataset of the page |
+page.dataset.create | POST | /{page_id}/dataset | operate | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create a dataset for the Page (business messaging events) |
+page.feed.list | GET | /{page_id}/feed | read | pages_read_engagement pages_show_list | page:ANALYZE page:CREATE_CONTENT |  | List Page feed posts (to promote existing posts) |
+page.feed.create | POST | /{page_id}/feed | public | pages_manage_posts pages_read_engagement pages_show_list | page:CREATE_CONTENT |  | Create a Page post, including unpublished posts used as ad creatives |
+page.instagram_accounts.list | GET | /{page_id}/instagram_accounts | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List Instagram accounts linked to the Page |
+page.leadgen_forms.list | GET | /{page_id}/leadgen_forms | read | pages_manage_ads pages_read_engagement pages_show_list leads_retrieval | page:ADVERTISE |  | List lead forms |
+page.leadgen_forms.create | POST | /{page_id}/leadgen_forms | public | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create a lead form |
+page.locations.list | GET | /{page_id}/locations | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List locations of the page |
+page.messenger_lead_forms.list | GET | /{page_id}/messenger_lead_forms | read | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | List messenger lead forms of the page |
+page.messenger_lead_forms.create | POST | /{page_id}/messenger_lead_forms | public | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create a Messenger lead form (automated question flow) |
+page.owned_product_catalogs.create | POST | /{page_id}/owned_product_catalogs | never | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create a catalog owned by the Page (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+page.page_backed_instagram_accounts.list | GET | /{page_id}/page_backed_instagram_accounts | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | Read the Page-backed Instagram account |
+page.page_backed_instagram_accounts.create | POST | /{page_id}/page_backed_instagram_accounts | admin | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create a Page-backed Instagram account for ads without a real Instagram profile |
+page.posts.list | GET | /{page_id}/posts | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List Page posts |
+page.product_catalogs.list | GET | /{page_id}/product_catalogs | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List product catalogs of the page |
+page.published_posts.list | GET | /{page_id}/published_posts | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List published Page posts |
+page.roles.list | GET | /{page_id}/roles | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List people with roles on the Page |
+page.rtb_dynamic_posts.list | GET | /{page_id}/rtb_dynamic_posts | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | List rtb dynamic posts of the page |
+page.scheduled_posts.list | GET | /{page_id}/scheduled_posts | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List scheduled Page posts |
+page.store_locations.list | GET | /{page_id}/store_locations | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List store locations of the page |
+page.subscribed_apps.delete | DELETE | /{page_id}/subscribed_apps | admin | business_management pages_manage_metadata pages_show_list | page:MODERATE |  | Unsubscribe an app from Page webhooks |
+page.subscribed_apps.list | GET | /{page_id}/subscribed_apps | read | pages_manage_metadata pages_show_list | page:MODERATE |  | List subscribed apps of the page |
+page.subscribed_apps.update | POST | /{page_id}/subscribed_apps | admin | business_management pages_manage_metadata pages_show_list | page:MODERATE |  | Subscribe an app to Page webhooks (for example leadgen) |
+page.video_reels.list | GET | /{page_id}/video_reels | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List the Page's reels (to promote an existing reel by its post) |
+page.videos.list | GET | /{page_id}/videos | read | pages_read_engagement pages_show_list | page:ANALYZE |  | List the Page's videos (a video creative may name a Page video) |
+page.welcome_message_flows.delete | DELETE | /{page_id}/welcome_message_flows | admin | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE | final | Delete a welcome message flow |
+page.welcome_message_flows.list | GET | /{page_id}/welcome_message_flows | read | pages_read_engagement pages_show_list ads_read | page:ADVERTISE |  | List welcome message flows of the page |
+page.welcome_message_flows.create | POST | /{page_id}/welcome_message_flows | public | pages_manage_ads pages_read_engagement pages_show_list | page:ADVERTISE |  | Create or update a welcome message flow for click-to-Messenger ads |
+page_post.delete | DELETE | /{page_post_id} | admin | pages_manage_posts pages_read_engagement pages_show_list | page:CREATE_CONTENT | final | Delete a Page post |
+page_post.get | GET | /{page_post_id} | read | pages_read_engagement pages_show_list | page:ANALYZE page:CREATE_CONTENT |  | Read page post fields |
+page_post.update | POST | /{page_post_id} | public | pages_manage_posts pages_read_engagement pages_show_list | page:CREATE_CONTENT |  | Edit, hide, publish or pin a Page post |
+page_post.attachments.list | GET | /{page_post_id}/attachments | read | pages_read_engagement pages_show_list | page:ANALYZE page:CREATE_CONTENT |  | List attachments of the page post |
+page_post.comments.list | GET | /{page_post_id}/comments | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | Read comments on a post (including ad posts) |
+page_post.comments.create | POST | /{page_post_id}/comments | public | pages_manage_engagement pages_read_user_content | page:MODERATE |  | Comment on a Page post as the Page |
+page_post.dynamic_posts.list | GET | /{page_post_id}/dynamic_posts | read | pages_read_engagement pages_show_list | page:ANALYZE page:CREATE_CONTENT |  | List dynamic posts of the page post |
+page_post.reactions.list | GET | /{page_post_id}/reactions | read | pages_read_engagement pages_show_list | page:ANALYZE page:CREATE_CONTENT |  | List reactions of the page post |
+page_post.sponsor_tags.list | GET | /{page_post_id}/sponsor_tags | read | pages_read_engagement pages_show_list | page:ANALYZE page:CREATE_CONTENT |  | List sponsor tags of the page post |
+rtb_dynamic_post.get | GET | /{rtb_dynamic_post_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read rtb dynamic post fields |
+rtb_dynamic_post.comments.list | GET | /{rtb_dynamic_post_id}/comments | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | List comments of the rtb dynamic post |
+rtb_dynamic_post.comments.create | POST | /{rtb_dynamic_post_id}/comments | never | pages_manage_engagement pages_read_user_content | page:MODERATE |  | Comment on a dynamic post (spec gives no parameters) | Held until a call confirms it: Meta's spec gives it no parameters.
+rtb_dynamic_post.likes.list | GET | /{rtb_dynamic_post_id}/likes | read | pages_read_user_content pages_read_engagement | page:MODERATE page:ANALYZE |  | List likes of the rtb dynamic post |
+store_location.get | GET | /{store_location_id} | read | pages_read_engagement pages_show_list | page:ANALYZE |  | Read store location fields |
+igbc_ads_permission.get | GET | /{igbc_ads_permission_id} | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | Read igbc ads permission fields |
+ig_boost_media_ad.get | GET | /{ig_boost_media_ad_id} | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | Read Instagram boost media ad fields |
+ig_comment.delete | DELETE | /{ig_comment_id} | admin | instagram_basic pages_read_engagement pages_show_list instagram_manage_comments | instagram:COMMUNITY_ACTIVITY | final | Delete an Instagram comment |
+ig_comment.get | GET | /{ig_comment_id} | read | instagram_basic pages_read_engagement pages_show_list | instagram:ANALYZE instagram:COMMUNITY_ACTIVITY |  | Read Instagram comment fields |
+ig_comment.update | POST | /{ig_comment_id} | operate | instagram_basic pages_read_engagement pages_show_list instagram_manage_comments | instagram:COMMUNITY_ACTIVITY |  | Hide or unhide an Instagram comment |
+ig_comment.replies.list | GET | /{ig_comment_id}/replies | read | instagram_basic pages_read_engagement pages_show_list | instagram:ANALYZE instagram:COMMUNITY_ACTIVITY |  | List replies of the Instagram comment |
+ig_comment.replies.create | POST | /{ig_comment_id}/replies | public | instagram_basic pages_read_engagement pages_show_list instagram_manage_comments | instagram:COMMUNITY_ACTIVITY |  | Reply to an Instagram comment |
+ig_media.get | GET | /{ig_media_id} | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | Read Instagram media fields |
+ig_media.update | POST | /{ig_media_id} | public | instagram_basic pages_read_engagement pages_show_list ads_management pages_manage_ads | instagram:ADVERTISE |  | Turn comments on or off for a media item |
+ig_media.boost_ads_list.list | GET | /{ig_media_id}/boost_ads_list | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List ads that boost this media |
+ig_media.branded_content_partner_promote.list | GET | /{ig_media_id}/branded_content_partner_promote | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand instagram_branded_content_creator | instagram:ADVERTISE |  | List branded content partner promote of the Instagram media |
+ig_media.branded_content_partner_promote.create | POST | /{ig_media_id}/branded_content_partner_promote | admin | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand instagram_branded_content_creator | instagram:ADVERTISE |  | Grant a brand permission to promote a creator's media |
+ig_media.children.list | GET | /{ig_media_id}/children | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List children of the Instagram media |
+ig_media.comments.list | GET | /{ig_media_id}/comments | read | instagram_basic pages_read_engagement pages_show_list | instagram:ANALYZE instagram:COMMUNITY_ACTIVITY |  | List comments of the Instagram media |
+ig_media.comments.create | POST | /{ig_media_id}/comments | public | instagram_basic pages_read_engagement pages_show_list instagram_manage_comments | instagram:COMMUNITY_ACTIVITY |  | Comment on Instagram media (including ads) |
+ig_media.partnership_ad_code.delete | DELETE | /{ig_media_id}/partnership_ad_code | admin | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand instagram_branded_content_creator | instagram:ADVERTISE |  | Revoke a partnership ad code |
+ig_media.partnership_ad_code.create | POST | /{ig_media_id}/partnership_ad_code | admin | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand instagram_branded_content_creator | instagram:ADVERTISE |  | Generate a partnership ad code for a media item |
+ig_media_boost_eligibility_info.get | GET | /{ig_media_boost_eligibility_info_id} | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | Read Instagram media boost eligibility info fields (reachable by ID only) |
+ig_user.get | GET | /{ig_user_id} | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | Read Instagram account fields (username, profile, followers) |
+ig_user.agencies.list | GET | /{ig_user_id}/agencies | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List agencies of the Instagram user |
+ig_user.authorized_adaccounts.list | GET | /{ig_user_id}/authorized_adaccounts | read | instagram_basic pages_read_engagement pages_show_list ads_management business_management | instagram:ADVERTISE | held | List ad accounts authorized to use the Instagram account |
+ig_user.authorized_adaccounts.update | POST | /{ig_user_id}/authorized_adaccounts | admin | instagram_basic pages_read_engagement pages_show_list ads_management business_management | business:ADMIN |  | Authorize an ad account to run ads with the Instagram account |
+ig_user.available_catalogs.list | GET | /{ig_user_id}/available_catalogs | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List available catalogs of the Instagram user |
+ig_user.branded_content_ad_permissions.list | GET | /{ig_user_id}/branded_content_ad_permissions | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | List branded content ad permissions of the Instagram user |
+ig_user.branded_content_ad_permissions.create | POST | /{ig_user_id}/branded_content_ad_permissions | admin | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | Grant or revoke a creator's permission for partnership ads |
+ig_user.branded_content_advertisable_medias.list | GET | /{ig_user_id}/branded_content_advertisable_medias | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | List branded content advertisable medias of the Instagram user |
+ig_user.branded_content_tag_approval.delete | DELETE | /{ig_user_id}/branded_content_tag_approval | admin | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | Remove approved creators |
+ig_user.branded_content_tag_approval.list | GET | /{ig_user_id}/branded_content_tag_approval | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | List branded content tag approval of the Instagram user |
+ig_user.branded_content_tag_approval.create | POST | /{ig_user_id}/branded_content_tag_approval | admin | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | Approve creators who may tag the brand in branded content |
+ig_user.connected_threads_user.list | GET | /{ig_user_id}/connected_threads_user | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List connected threads user of the Instagram user |
+ig_user.creator_marketplace_creators.list | GET | /{ig_user_id}/creator_marketplace_creators | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List creator marketplace creators of the Instagram user |
+ig_user.dataset.list | GET | /{ig_user_id}/dataset | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List dataset of the Instagram user |
+ig_user.dataset.create | POST | /{ig_user_id}/dataset | operate | instagram_basic pages_read_engagement pages_show_list ads_management pages_manage_ads | instagram:ADVERTISE |  | Create a dataset for the Instagram account |
+ig_user.instagram_backed_threads_user.list | GET | /{ig_user_id}/instagram_backed_threads_user | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List instagram backed threads user of the Instagram user |
+ig_user.instagram_backed_threads_user.create | POST | /{ig_user_id}/instagram_backed_threads_user | admin | instagram_basic pages_read_engagement pages_show_list ads_management pages_manage_ads | instagram:ADVERTISE |  | Create a Threads profile backed by the Instagram account (for Threads placements) |
+ig_user.media.list | GET | /{ig_user_id}/media | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List Instagram media (to promote existing posts) |
+ig_user.welcome_message_flows.delete | DELETE | /{ig_user_id}/welcome_message_flows | admin | instagram_basic pages_read_engagement pages_show_list ads_management pages_manage_ads | instagram:ADVERTISE | final | Delete a welcome message flow |
+ig_user.welcome_message_flows.list | GET | /{ig_user_id}/welcome_message_flows | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List welcome message flows of the Instagram user |
+ig_user.welcome_message_flows.create | POST | /{ig_user_id}/welcome_message_flows | public | instagram_basic pages_read_engagement pages_show_list ads_management pages_manage_ads | instagram:ADVERTISE |  | Create or update a welcome message flow for click-to-Instagram Direct ads |
+instagram_user.get | GET | /{instagram_user_id} | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | Read Instagram user fields (reachable by ID only) |
+instagram_user.upcoming_events.list | GET | /{instagram_user_id}/upcoming_events | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List upcoming events of the Instagram user (reachable by ID only) |
+user_export_for_cam.branded_content_media.list | GET | /{user_export_for_cam_id}/branded_content_media | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | List branded content media of the user export for cam |
+user_export_for_cam.insights.list | GET | /{user_export_for_cam_id}/insights | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | Read insights for the user export for cam |
+user_export_for_cam.past_partnership_ads_media.list | GET | /{user_export_for_cam_id}/past_partnership_ads_media | read | instagram_basic pages_read_engagement pages_show_list instagram_branded_content_brand instagram_branded_content_ads_brand | instagram:ADVERTISE |  | List past partnership ads media of the user export for cam |
+user_export_for_cam.recent_media.list | GET | /{user_export_for_cam_id}/recent_media | read | instagram_basic pages_read_engagement pages_show_list ads_read | instagram:ADVERTISE instagram:ANALYZE |  | List recent media of the user export for cam |
+app_event_config.get | GET | /{app_event_config_id} | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | Read app event config fields (reachable by ID only) |
+application.get | GET | /{application_id} | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | Read application fields |
+application.activities.create | POST | /{application_id}/activities | admin |  |  | final | Send app events (installs, purchases) from a server; events cannot be recalled |
+application.aem_attribution.list | GET | /{application_id}/aem_attribution | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | Read aem attribution for the application |
+application.aem_conversion_configs.list | GET | /{application_id}/aem_conversion_configs | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | Read aem conversion configs for the application |
+application.aem_conversion_filter.list | GET | /{application_id}/aem_conversion_filter | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | Read aem conversion filter for the application |
+application.aem_conversions.update | POST | /{application_id}/aem_conversions | operate | ads_management | app:ADMIN app:ADVERTISER |  | Configure Aggregated Event Measurement conversion events |
+application.aem_skan_readiness.update | POST | /{application_id}/aem_skan_readiness | operate | ads_management | app:ADMIN app:ADVERTISER |  | Report AEM and SKAdNetwork readiness |
+application.agencies.list | GET | /{application_id}/agencies | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | List agencies of the application |
+application.app_capi_settings.list | GET | /{application_id}/app_capi_settings | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | Read app capi settings for the application |
+application.app_event_types.list | GET | /{application_id}/app_event_types | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | List app event types of the application |
+application.authorized_adaccounts.list | GET | /{application_id}/authorized_adaccounts | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER | held | List authorized adaccounts of the application |
+application.connected_client_businesses.list | GET | /{application_id}/connected_client_businesses | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | List connected client businesses of the application |
+application.da_checks.list | GET | /{application_id}/da_checks | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | List da checks of the application |
+application.linked_dataset.list | GET | /{application_id}/linked_dataset | read | ads_read | app:ADMIN app:DEVELOPER app:ADVERTISER |  | List linked dataset of the application |
+alm_ad_account_info.get | GET | /{alm_ad_account_info_id} | read | business_management | business:EMPLOYEE |  | Read alm ad account info fields |
+alm_end_advertiser_info.get | GET | /{alm_end_advertiser_info_id} | read | business_management | business:EMPLOYEE |  | Read alm end advertiser info fields (reachable by ID only) |
+alm_event.get | GET | /{alm_event_id} | read | business_management | business:EMPLOYEE |  | Read alm event fields (reachable by ID only) |
+ad_placement.get | GET | /{ad_placement_id} | read | read_audience_network_insights business_management | business:ADMIN business:EMPLOYEE |  | Read ad placement fields |
+business.get | GET | /{business_id} | read | business_management | business:EMPLOYEE |  | Read business fields (name, verification status, primary Page, timezone) |
+business.update | POST | /{business_id} | admin | business_management | business:ADMIN |  | Update business settings (name, primary Page, timezone, two-factor rule, vertical) |
+business.access_token.create | POST | /{business_id}/access_token | admin | business_management | business:ADMIN |  | Generate a client business system user access token for an app |
+business.ad_account_infos.list | GET | /{business_id}/ad_account_infos | read | business_management | business:EMPLOYEE |  | List ad account info for agency lead management |
+business.ad_accounts.delete | DELETE | /{business_id}/ad_accounts | admin | ads_management business_management | business:ADMIN |  | Remove an ad account from the business |
+business.ad_custom_derived_metrics.list | GET | /{business_id}/ad_custom_derived_metrics | read | ads_read business_management | business:EMPLOYEE |  | List custom derived metrics |
+business.ad_review_requests.create | POST | /{business_id}/ad_review_requests | admin | business_management | business:ADMIN |  | Request a review of restricted ad accounts |
+business.ad_studies.list | GET | /{business_id}/ad_studies | read | ads_read business_management | business:EMPLOYEE |  | List lift and split-test studies |
+business.ad_studies.create | POST | /{business_id}/ad_studies | operate | ads_management business_management | business:ADMIN business:EMPLOYEE |  | Create a lift or split-test study |
+business.adaccount.create | POST | /{business_id}/adaccount | admin | ads_management business_management | business:ADMIN |  | Create a new ad account in the business |
+business.add_phone_numbers.update | POST | /{business_id}/add_phone_numbers | admin | business_management | business:ADMIN |  | Add a business phone number |
+business.adnetwork_applications.create | POST | /{business_id}/adnetwork_applications | admin | read_audience_network_insights business_management | business:ADMIN |  | Create an Audience Network publisher app |
+business.adnetworkanalytics.list | GET | /{business_id}/adnetworkanalytics | read | read_audience_network_insights business_management | business:ADMIN business:EMPLOYEE |  | Read Audience Network publisher analytics (sync) |
+business.adnetworkanalytics.create | POST | /{business_id}/adnetworkanalytics | read | read_audience_network_insights business_management | business:ADMIN business:EMPLOYEE |  | Start an async Audience Network analytics query |
+business.adnetworkanalytics_results.list | GET | /{business_id}/adnetworkanalytics_results | read | read_audience_network_insights business_management | business:ADMIN business:EMPLOYEE |  | Read Audience Network async query results |
+business.ads_dataset.list | GET | /{business_id}/ads_dataset | read | ads_read business_management | business:EMPLOYEE |  | List datasets |
+business.ads_dataset.create | POST | /{business_id}/ads_dataset | operate | ads_management business_management | business:EMPLOYEE |  | Create a dataset |
+business.ads_reporting_mmm_reports.list | GET | /{business_id}/ads_reporting_mmm_reports | read | ads_read business_management | business:EMPLOYEE |  | List marketing mix model reports |
+business.ads_reporting_mmm_schedulers.list | GET | /{business_id}/ads_reporting_mmm_schedulers | read | ads_read business_management | business:EMPLOYEE |  | List marketing mix model report schedules |
+business.adspixels.list | GET | /{business_id}/adspixels | read | ads_read business_management | business:EMPLOYEE |  | List pixels owned by the business |
+business.adspixels.create | POST | /{business_id}/adspixels | operate | ads_management business_management | business:EMPLOYEE |  | Create a pixel owned by the business |
+business.agencies.delete | DELETE | /{business_id}/agencies | admin | business_management | business:ADMIN |  | Remove an agency relationship |
+business.agencies.list | GET | /{business_id}/agencies | read | business_management | business:EMPLOYEE |  | List agencies with access to business assets |
+business.an_placements.list | GET | /{business_id}/an_placements | read | read_audience_network_insights business_management | business:ADMIN business:EMPLOYEE |  | List Audience Network placements |
+business.block_list_drafts.create | POST | /{business_id}/block_list_drafts | operate | business_management | business:EMPLOYEE |  | Upload a publisher block list draft (exclusions) |
+business.bm_review_requests.create | POST | /{business_id}/bm_review_requests | admin | business_management | business:ADMIN |  | Request a review of a restricted business |
+business.business_asset_groups.list | GET | /{business_id}/business_asset_groups | read | business_management | business:EMPLOYEE |  | List business asset groups |
+business.business_invoices.list | GET | /{business_id}/business_invoices | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | List invoices (monthly invoicing) |
+business.business_users.list | GET | /{business_id}/business_users | read | business_management | business:EMPLOYEE |  | List business users and roles |
+business.business_users.create | POST | /{business_id}/business_users | admin | business_management | business:ADMIN |  | Invite a person to the business with a role |
+business.businessprojects.list | GET | /{business_id}/businessprojects | read | business_management | business:EMPLOYEE |  | List business projects |
+business.catalog_advertiser_insights.list | GET | /{business_id}/catalog_advertiser_insights | read | catalog_management business_management | business:EMPLOYEE |  | Read catalog advertiser insights |
+business.claim_custom_conversions.create | POST | /{business_id}/claim_custom_conversions | admin | business_management | business:ADMIN |  | Claim ownership of a custom conversion |
+business.client_ad_accounts.list | GET | /{business_id}/client_ad_accounts | read | ads_read business_management | business:EMPLOYEE | held | List client ad accounts the business has access to |
+business.client_apps.list | GET | /{business_id}/client_apps | read | business_management | business:EMPLOYEE |  | List client apps |
+business.client_apps.update | POST | /{business_id}/client_apps | admin | business_management | business:ADMIN |  | Request access to a client app |
+business.client_instagram_assets.list | GET | /{business_id}/client_instagram_assets | read | instagram_basic business_management | business:EMPLOYEE |  | List client Instagram assets |
+business.client_offsite_signal_container_business_objects.list | GET | /{business_id}/client_offsite_signal_container_business_objects | read | business_management | business:EMPLOYEE |  | List client signal containers |
+business.client_pages.list | GET | /{business_id}/client_pages | read | pages_show_list business_management | business:EMPLOYEE |  | List client Pages |
+business.client_pages.update | POST | /{business_id}/client_pages | admin | pages_show_list business_management | business:ADMIN |  | Request access to a client Page with tasks |
+business.client_pixels.list | GET | /{business_id}/client_pixels | read | ads_read business_management | business:EMPLOYEE |  | List client pixels |
+business.client_product_catalogs.list | GET | /{business_id}/client_product_catalogs | read | catalog_management business_management | business:EMPLOYEE |  | List client product catalogs |
+business.client_whatsapp_business_accounts.list | GET | /{business_id}/client_whatsapp_business_accounts | read | whatsapp_business_management business_management | business:EMPLOYEE |  | List client WhatsApp Business accounts |
+business.clients.delete | DELETE | /{business_id}/clients | admin | business_management | business:ADMIN |  | Remove a client business |
+business.clients.list | GET | /{business_id}/clients | read | business_management | business:EMPLOYEE |  | List client businesses |
+business.collaborative_ads_collaboration_requests.list | GET | /{business_id}/collaborative_ads_collaboration_requests | read | business_management | business:EMPLOYEE |  | List collaborative ads requests |
+business.collaborative_ads_suggested_partners.list | GET | /{business_id}/collaborative_ads_suggested_partners | read | business_management | business:EMPLOYEE |  | List suggested collaborative ads partners |
+business.commerce_merchant_settings.list | GET | /{business_id}/commerce_merchant_settings | read | business_management | business:EMPLOYEE |  | List commerce merchant settings |
+business.cpas_business_setup_config.list | GET | /{business_id}/cpas_business_setup_config | read | business_management | business:EMPLOYEE |  | Read collaborative ads setup |
+business.cpas_business_setup_config.create | POST | /{business_id}/cpas_business_setup_config | admin | business_management | business:ADMIN |  | Set up collaborative ads (accepts terms, links ad accounts) |
+business.cpas_merchant_config.list | GET | /{business_id}/cpas_merchant_config | read | business_management | business:EMPLOYEE |  | Read collaborative ads merchant config |
+business.creative_folders.create | POST | /{business_id}/creative_folders | operate | business_management | business:EMPLOYEE |  | Create a creative library folder |
+business.creditcards.list | GET | /{business_id}/creditcards | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | List credit cards on file |
+business.customconversions.create | POST | /{business_id}/customconversions | operate | ads_management business_management | business:EMPLOYEE |  | Create a custom conversion owned by the business |
+business.event_source_groups.list | GET | /{business_id}/event_source_groups | read | ads_read business_management | business:EMPLOYEE |  | List event source groups |
+business.event_source_groups.create | POST | /{business_id}/event_source_groups | operate | ads_management business_management | business:EMPLOYEE |  | Create an event source group |
+business.extendedcreditapplications.list | GET | /{business_id}/extendedcreditapplications | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | List credit line applications |
+business.extendedcredits.list | GET | /{business_id}/extendedcredits | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | List credit lines |
+business.images.create | POST | /{business_id}/images | operate | business_management | business:EMPLOYEE |  | Upload an image to the business creative library |
+business.initiated_audience_sharing_requests.list | GET | /{business_id}/initiated_audience_sharing_requests | read | business_management | business:EMPLOYEE |  | List audience sharing requests sent |
+business.instagram_accounts.delete | DELETE | /{business_id}/instagram_accounts | admin | instagram_basic business_management | business:ADMIN |  | Remove an Instagram account from the business |
+business.instagram_accounts.list | GET | /{business_id}/instagram_accounts | read | instagram_basic business_management | business:EMPLOYEE |  | List Instagram accounts |
+business.instagram_business_accounts.list | GET | /{business_id}/instagram_business_accounts | read | instagram_basic business_management | business:EMPLOYEE |  | List Instagram business accounts |
+business.managed_businesses.delete | DELETE | /{business_id}/managed_businesses | admin | business_management | business:ADMIN |  | Remove a managed client business link |
+business.managed_businesses.create | POST | /{business_id}/managed_businesses | admin | business_management | business:ADMIN |  | Create or link a managed client business |
+business.managed_partner_ads_funding_source_details.list | GET | /{business_id}/managed_partner_ads_funding_source_details | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read Managed Partner Ads funding source details |
+business.managed_partner_business_setup.create | POST | /{business_id}/managed_partner_business_setup | never | business_management | business:ADMIN |  | Set up a Managed Partner Ads seller business | Managed Partner Ads is for marketplaces Meta admits to the program; not offered in this release.
+business.managed_partner_businesses.delete | DELETE | /{business_id}/managed_partner_businesses | never | business_management | business:ADMIN |  | Remove a Managed Partner Ads seller business | Managed Partner Ads is for marketplaces Meta admits to the program; not offered in this release.
+business.managed_partner_businesses.create | POST | /{business_id}/managed_partner_businesses | never | business_management | business:ADMIN |  | Create a Managed Partner Ads seller business with catalog and credit | Managed Partner Ads is for marketplaces Meta admits to the program; not offered in this release.
+business.onboard_partners_to_mm_lite.create | POST | /{business_id}/onboard_partners_to_mm_lite | never | business_management | business:ADMIN |  | Onboard partners to WhatsApp marketing messages lite | Meta documents this as the WhatsApp Business Solution Partner call that onboards client businesses to Marketing Messages Lite, using the partner app's system user token with advanced permissions. It is not available to an advertiser-side ads integration.
+business.openbridge_configurations.list | GET | /{business_id}/openbridge_configurations | read | ads_read business_management | business:EMPLOYEE |  | List Conversions API Gateway configurations |
+business.openbridge_configurations.create | POST | /{business_id}/openbridge_configurations | admin | ads_management business_management | business:ADMIN |  | Create a Conversions API Gateway configuration |
+business.owned_ad_accounts.list | GET | /{business_id}/owned_ad_accounts | read | ads_read business_management | business:EMPLOYEE | held | List ad accounts the business owns |
+business.owned_ad_accounts.update | POST | /{business_id}/owned_ad_accounts | admin | ads_management business_management | business:ADMIN |  | Claim an ad account into the business |
+business.owned_apps.list | GET | /{business_id}/owned_apps | read | business_management | business:EMPLOYEE |  | List apps the business owns |
+business.owned_apps.update | POST | /{business_id}/owned_apps | admin | business_management | business:ADMIN |  | Claim an app into the business |
+business.owned_businesses.delete | DELETE | /{business_id}/owned_businesses | never | business_management | business:ADMIN | final | Delete a child business | Child businesses need business_management granted in App Review; not offered in this release.
+business.owned_businesses.list | GET | /{business_id}/owned_businesses | read | business_management | business:EMPLOYEE |  | List child businesses |
+business.owned_businesses.create | POST | /{business_id}/owned_businesses | never | business_management | business:ADMIN |  | Create a child business | Child businesses need business_management granted in App Review; not offered in this release.
+business.owned_instagram_accounts.list | GET | /{business_id}/owned_instagram_accounts | read | instagram_basic business_management | business:EMPLOYEE |  | List owned Instagram accounts |
+business.owned_instagram_assets.list | GET | /{business_id}/owned_instagram_assets | read | instagram_basic business_management | business:EMPLOYEE |  | List owned Instagram assets |
+business.owned_offsite_signal_container_business_objects.list | GET | /{business_id}/owned_offsite_signal_container_business_objects | read | business_management | business:EMPLOYEE |  | List owned signal containers |
+business.owned_pages.list | GET | /{business_id}/owned_pages | read | pages_show_list business_management | business:EMPLOYEE |  | List owned Pages |
+business.owned_pages.update | POST | /{business_id}/owned_pages | admin | pages_show_list business_management | business:ADMIN |  | Claim a Page into the business |
+business.owned_pixels.list | GET | /{business_id}/owned_pixels | read | ads_read business_management | business:EMPLOYEE |  | List owned pixels |
+business.owned_product_catalogs.list | GET | /{business_id}/owned_product_catalogs | read | catalog_management business_management | business:EMPLOYEE |  | List owned product catalogs |
+business.owned_product_catalogs.create | POST | /{business_id}/owned_product_catalogs | admin | catalog_management business_management | business:ADMIN |  | Create a product catalog owned by the business |
+business.owned_whatsapp_business_accounts.list | GET | /{business_id}/owned_whatsapp_business_accounts | read | whatsapp_business_management business_management | business:EMPLOYEE |  | List owned WhatsApp Business accounts |
+business.pages.delete | DELETE | /{business_id}/pages | admin | pages_show_list business_management | business:ADMIN |  | Remove a Page from the business |
+business.partner_account_linking.list | GET | /{business_id}/partner_account_linking | read | business_management | business:EMPLOYEE |  | Read partner account linking |
+business.partner_premium_options.create | POST | /{business_id}/partner_premium_options | admin | business_management | business:ADMIN |  | Set collaborative ads premium data sharing options |
+business.pending_client_ad_accounts.list | GET | /{business_id}/pending_client_ad_accounts | read | ads_read business_management | business:EMPLOYEE |  | List pending client ad account access requests |
+business.pending_client_apps.list | GET | /{business_id}/pending_client_apps | read | business_management | business:EMPLOYEE |  | List pending client app requests |
+business.pending_client_pages.list | GET | /{business_id}/pending_client_pages | read | pages_show_list business_management | business:EMPLOYEE |  | List pending client Page requests |
+business.pending_owned_ad_accounts.list | GET | /{business_id}/pending_owned_ad_accounts | read | ads_read business_management | business:EMPLOYEE |  | List pending owned ad account claims |
+business.pending_owned_pages.list | GET | /{business_id}/pending_owned_pages | read | pages_show_list business_management | business:EMPLOYEE |  | List pending owned Page claims |
+business.pending_shared_offsite_signal_container_business_objects.list | GET | /{business_id}/pending_shared_offsite_signal_container_business_objects | read | business_management | business:EMPLOYEE |  | List pending shared signal containers |
+business.pending_users.list | GET | /{business_id}/pending_users | read | business_management | business:EMPLOYEE |  | List pending user invitations |
+business.picture.list | GET | /{business_id}/picture | read | business_management | business:EMPLOYEE |  | Read the business profile picture |
+business.pixel_tos.create | POST | /{business_id}/pixel_tos | admin | business_management | business:ADMIN |  | Accept the pixel terms of service |
+business.preverified_numbers.list | GET | /{business_id}/preverified_numbers | read | whatsapp_business_management business_management | business:EMPLOYEE |  | List preverified WhatsApp phone numbers |
+business.received_audience_sharing_requests.list | GET | /{business_id}/received_audience_sharing_requests | read | business_management | business:EMPLOYEE |  | List audience sharing requests received |
+business.recommendations.list | GET | /{business_id}/recommendations | read | business_management | business:EMPLOYEE |  | Read business recommendations |
+business.reseller_guidances.list | GET | /{business_id}/reseller_guidances | read | business_management | business:EMPLOYEE |  | Read reseller guidance |
+business.self_certified_whatsapp_business_submissions.list | GET | /{business_id}/self_certified_whatsapp_business_submissions | read | whatsapp_business_management business_management | business:EMPLOYEE |  | List WhatsApp self-certification submissions |
+business.self_certify_whatsapp_business.update | POST | /{business_id}/self_certify_whatsapp_business | never | whatsapp_business_management business_management | business:ADMIN |  | Submit WhatsApp business self-certification | Meta restricts this endpoint to WhatsApp Select Solution and Premier Solution Partners (partner-led business verification of their onboarded clients). An ads integration that is not such a partner cannot call it.
+business.share_preverified_numbers.delete | DELETE | /{business_id}/share_preverified_numbers | admin | whatsapp_business_management business_management | business:ADMIN |  | Stop sharing a preverified phone number |
+business.share_preverified_numbers.update | POST | /{business_id}/share_preverified_numbers | admin | whatsapp_business_management business_management | business:ADMIN |  | Share a preverified phone number with a partner |
+business.system_user_access_tokens.create | POST | /{business_id}/system_user_access_tokens | admin | business_management | business:ADMIN |  | Generate a system user access token |
+business.system_users.list | GET | /{business_id}/system_users | read | business_management | business:EMPLOYEE |  | List system users |
+business.system_users.create | POST | /{business_id}/system_users | admin | business_management | business:ADMIN |  | Create a system user |
+business.third_party_measurement_report_dataset.list | GET | /{business_id}/third_party_measurement_report_dataset | read | business_management | business:EMPLOYEE |  | Read third-party measurement report dataset |
+business.videos.create | POST | /{business_id}/videos | operate | business_management | business:EMPLOYEE |  | Upload a video to the business creative library |
+business_agreement.get | GET | /{business_agreement_id} | read | business_management | business:EMPLOYEE |  | Read business agreement fields (reachable by ID only) |
+business_agreement.update | POST | /{business_agreement_id} | admin | business_management | business:ADMIN |  | Accept or decline a business agreement (reachable by ID only) |
+business_asset_group.get | GET | /{business_asset_group_id} | read | business_management | business:EMPLOYEE |  | Read business asset group fields |
+business_asset_group.update | POST | /{business_asset_group_id} | admin | business_management | business:ADMIN |  | Rename an asset group |
+business_asset_group.assigned_users.delete | DELETE | /{business_asset_group_id}/assigned_users | admin | business_management | business:ADMIN |  | Remove a user from an asset group |
+business_asset_group.assigned_users.list | GET | /{business_asset_group_id}/assigned_users | read | business_management | business:EMPLOYEE |  | List assigned users of the business asset group |
+business_asset_group.assigned_users.update | POST | /{business_asset_group_id}/assigned_users | admin | business_management | business:ADMIN |  | Assign a user to an asset group with per-asset tasks |
+business_asset_group.contained_adaccounts.delete | DELETE | /{business_asset_group_id}/contained_adaccounts | admin | business_management | business:ADMIN |  | Remove adaccounts from an asset group |
+business_asset_group.contained_adaccounts.list | GET | /{business_asset_group_id}/contained_adaccounts | read | business_management | business:EMPLOYEE | held | List contained adaccounts of the business asset group |
+business_asset_group.contained_adaccounts.update | POST | /{business_asset_group_id}/contained_adaccounts | admin | business_management | business:ADMIN |  | Add adaccounts to an asset group |
+business_asset_group.contained_applications.delete | DELETE | /{business_asset_group_id}/contained_applications | admin | business_management | business:ADMIN |  | Remove applications from an asset group |
+business_asset_group.contained_applications.list | GET | /{business_asset_group_id}/contained_applications | read | business_management | business:EMPLOYEE |  | List contained applications of the business asset group |
+business_asset_group.contained_applications.update | POST | /{business_asset_group_id}/contained_applications | admin | business_management | business:ADMIN |  | Add applications to an asset group |
+business_asset_group.contained_custom_conversions.delete | DELETE | /{business_asset_group_id}/contained_custom_conversions | admin | business_management | business:ADMIN |  | Remove custom conversions from an asset group |
+business_asset_group.contained_custom_conversions.list | GET | /{business_asset_group_id}/contained_custom_conversions | read | business_management | business:EMPLOYEE | held | List contained custom conversions of the business asset group |
+business_asset_group.contained_custom_conversions.update | POST | /{business_asset_group_id}/contained_custom_conversions | admin | business_management | business:ADMIN |  | Add custom conversions to an asset group |
+business_asset_group.contained_instagram_accounts.delete | DELETE | /{business_asset_group_id}/contained_instagram_accounts | admin | business_management | business:ADMIN |  | Remove instagram accounts from an asset group |
+business_asset_group.contained_instagram_accounts.list | GET | /{business_asset_group_id}/contained_instagram_accounts | read | business_management | business:EMPLOYEE |  | List contained instagram accounts of the business asset group |
+business_asset_group.contained_instagram_accounts.update | POST | /{business_asset_group_id}/contained_instagram_accounts | admin | business_management | business:ADMIN |  | Add instagram accounts to an asset group |
+business_asset_group.contained_pages.delete | DELETE | /{business_asset_group_id}/contained_pages | admin | business_management | business:ADMIN |  | Remove pages from an asset group |
+business_asset_group.contained_pages.list | GET | /{business_asset_group_id}/contained_pages | read | business_management | business:EMPLOYEE |  | List contained pages of the business asset group |
+business_asset_group.contained_pages.update | POST | /{business_asset_group_id}/contained_pages | admin | business_management | business:ADMIN |  | Add pages to an asset group |
+business_asset_group.contained_pixels.delete | DELETE | /{business_asset_group_id}/contained_pixels | admin | business_management | business:ADMIN |  | Remove pixels from an asset group |
+business_asset_group.contained_pixels.list | GET | /{business_asset_group_id}/contained_pixels | read | business_management | business:EMPLOYEE |  | List contained pixels of the business asset group |
+business_asset_group.contained_pixels.update | POST | /{business_asset_group_id}/contained_pixels | admin | business_management | business:ADMIN |  | Add pixels to an asset group |
+business_asset_group.contained_product_catalogs.delete | DELETE | /{business_asset_group_id}/contained_product_catalogs | admin | business_management | business:ADMIN |  | Remove product catalogs from an asset group |
+business_asset_group.contained_product_catalogs.list | GET | /{business_asset_group_id}/contained_product_catalogs | read | business_management | business:EMPLOYEE |  | List contained product catalogs of the business asset group |
+business_asset_group.contained_product_catalogs.update | POST | /{business_asset_group_id}/contained_product_catalogs | admin | business_management | business:ADMIN |  | Add product catalogs to an asset group |
+business_asset_sharing_agreement.get | GET | /{business_asset_sharing_agreement_id} | read | business_management | business:EMPLOYEE |  | Read business asset sharing agreement fields |
+business_asset_sharing_agreement.update | POST | /{business_asset_sharing_agreement_id} | admin | business_management | business:ADMIN |  | Accept or decline an asset sharing request |
+business_creative_folder.get | GET | /{business_creative_folder_id} | read | business_management | business:EMPLOYEE |  | Read business creative folder fields |
+business_franchise_config.get | GET | /{business_franchise_config_id} | read | business_management | business:EMPLOYEE |  | Read business franchise config fields (reachable by ID only) |
+business_image.get | GET | /{business_image_id} | read | business_management | business:EMPLOYEE |  | Read business image fields |
+business_object_transfer_ownership_agreement.get | GET | /{business_object_transfer_ownership_agreement_id} | read | business_management | business:EMPLOYEE |  | Read business object transfer ownership agreement fields (reachable by ID only) |
+business_owned_object_on_behalf_of_request.get | GET | /{business_owned_object_on_behalf_of_request_id} | read | business_management | business:EMPLOYEE |  | Read business owned object on behalf of request fields |
+business_project.get | GET | /{business_project_id} | read | business_management | business:EMPLOYEE |  | Read business project fields |
+business_request.get | GET | /{business_request_id} | read | business_management | business:EMPLOYEE |  | Read business request fields (reachable by ID only) |
+business_role_request.delete | DELETE | /{business_role_request_id} | admin | business_management | business:ADMIN | final | Remove a pending invitation |
+business_role_request.get | GET | /{business_role_request_id} | read | business_management | business:EMPLOYEE |  | Read business role request fields |
+business_role_request.update | POST | /{business_role_request_id} | admin | business_management | business:ADMIN |  | Change a pending invitation role or tasks |
+business_tag.get | GET | /{business_tag_id} | read | business_management | business:EMPLOYEE |  | Read business tag fields (reachable by ID only) |
+business_user.delete | DELETE | /{business_user_id} | admin | business_management | business:ADMIN | final | Remove a business user |
+business_user.get | GET | /{business_user_id} | read | business_management | business:EMPLOYEE |  | Read business user fields |
+business_user.update | POST | /{business_user_id} | admin | business_management | business:ADMIN |  | Change a business user role or tasks |
+business_user.assigned_ad_accounts.list | GET | /{business_user_id}/assigned_ad_accounts | read | business_management | business:EMPLOYEE | held | List assigned ad accounts of the business user |
+business_user.assigned_business_asset_groups.list | GET | /{business_user_id}/assigned_business_asset_groups | read | business_management | business:EMPLOYEE |  | List assigned business asset groups of the business user |
+business_user.assigned_pages.list | GET | /{business_user_id}/assigned_pages | read | business_management | business:EMPLOYEE |  | List assigned pages of the business user |
+business_user.assigned_product_catalogs.list | GET | /{business_user_id}/assigned_product_catalogs | read | business_management | business:EMPLOYEE |  | List assigned product catalogs of the business user |
+business_user.assigned_whatsapp_business_accounts.list | GET | /{business_user_id}/assigned_whatsapp_business_accounts | read | business_management | business:EMPLOYEE |  | List assigned whatsapp business accounts of the business user |
+business_video.get | GET | /{business_video_id} | read | business_management | business:EMPLOYEE |  | Read business video fields (reachable by ID only) |
+cpas_ad_creation_template.get | GET | /{cpas_ad_creation_template_id} | read | business_management | business:EMPLOYEE |  | Read cpas ad creation template fields (reachable by ID only) |
+cpas_advertiser_partnership_recommendation.get | GET | /{cpas_advertiser_partnership_recommendation_id} | read | business_management | business:EMPLOYEE |  | Read cpas advertiser partnership recommendation fields |
+cpas_business_setup_config.get | GET | /{cpas_business_setup_config_id} | read | business_management | business:EMPLOYEE |  | Read cpas business setup config fields |
+cpas_business_setup_config.ad_accounts.list | GET | /{cpas_business_setup_config_id}/ad_accounts | read | business_management | business:EMPLOYEE | held | List ad accounts of the cpas business setup config |
+cpas_collaboration_request.get | GET | /{cpas_collaboration_request_id} | read | business_management | business:EMPLOYEE |  | Read cpas collaboration request fields |
+cpas_merchant_config.get | GET | /{cpas_merchant_config_id} | read | business_management | business:EMPLOYEE |  | Read cpas merchant config fields |
+china_business_onboarding_vetting_request.get | GET | /{china_business_onboarding_vetting_request_id} | read | business_management | business:EMPLOYEE |  | Read china business onboarding vetting request fields (reachable by ID only) |
+franchise_program.get | GET | /{franchise_program_id} | read | business_management | business:EMPLOYEE |  | Read franchise program fields (reachable by ID only) |
+franchise_program_member.get | GET | /{franchise_program_member_id} | read | business_management | business:EMPLOYEE |  | Read franchise program member fields (reachable by ID only) |
+instagram_business_asset.get | GET | /{instagram_business_asset_id} | read | business_management | business:EMPLOYEE |  | Read Instagram business asset fields |
+instagram_business_asset.agencies.delete | DELETE | /{instagram_business_asset_id}/agencies | admin | business_management | business:ADMIN |  | Stop sharing an Instagram account with an agency |
+instagram_business_asset.agencies.list | GET | /{instagram_business_asset_id}/agencies | read | business_management | business:EMPLOYEE |  | List agencies of the Instagram business asset |
+instagram_business_asset.agencies.update | POST | /{instagram_business_asset_id}/agencies | admin | business_management | business:ADMIN |  | Share an Instagram account with an agency business |
+instagram_business_asset.assigned_users.delete | DELETE | /{instagram_business_asset_id}/assigned_users | admin | business_management | business:ADMIN |  | Remove a user from an Instagram account |
+instagram_business_asset.assigned_users.list | GET | /{instagram_business_asset_id}/assigned_users | read | business_management | business:EMPLOYEE |  | List assigned users of the Instagram business asset |
+instagram_business_asset.assigned_users.update | POST | /{instagram_business_asset_id}/assigned_users | admin | business_management | business:ADMIN |  | Assign a user to an Instagram account with tasks |
+owned_domain.get | GET | /{owned_domain_id} | read | business_management | business:EMPLOYEE |  | Read owned domain fields (reachable by ID only) |
+system_user.get | GET | /{system_user_id} | read | business_management | business:EMPLOYEE |  | Read system user fields |
+system_user.assigned_ad_accounts.list | GET | /{system_user_id}/assigned_ad_accounts | read | business_management | business:EMPLOYEE | held | List assigned ad accounts of the system user |
+system_user.assigned_business_asset_groups.list | GET | /{system_user_id}/assigned_business_asset_groups | read | business_management | business:EMPLOYEE |  | List assigned business asset groups of the system user |
+system_user.assigned_instagram_accounts.list | GET | /{system_user_id}/assigned_instagram_accounts | read | business_management | business:EMPLOYEE |  | List assigned instagram accounts of the system user |
+system_user.assigned_pages.list | GET | /{system_user_id}/assigned_pages | read | business_management | business:EMPLOYEE |  | List assigned pages of the system user |
+system_user.assigned_product_catalogs.list | GET | /{system_user_id}/assigned_product_catalogs | read | business_management | business:EMPLOYEE |  | List assigned product catalogs of the system user |
+system_user.assigned_whatsapp_business_accounts.list | GET | /{system_user_id}/assigned_whatsapp_business_accounts | read | business_management | business:EMPLOYEE |  | List assigned whatsapp business accounts of the system user |
+user.get | GET | /{user_id} | read | public_profile |  |  | Read the calling user or system user (id, name) |
+user.accounts.list | GET | /{user_id}/accounts | read | pages_show_list business_management |  |  | List accounts of the user |
+user.ad_studies.list | GET | /{user_id}/ad_studies | read | ads_read | ad_account:ANALYZE |  | List ad studies of the user |
+user.ad_studies.create | POST | /{user_id}/ad_studies | operate | ads_management | ad_account:ADVERTISE |  | Create a lift or split-test study as the user |
+user.adaccounts.list | GET | /{user_id}/adaccounts | read | business_management ads_read |  | held | List adaccounts of the user |
+user.assigned_ad_accounts.list | GET | /{user_id}/assigned_ad_accounts | read | business_management ads_read |  | held | List assigned ad accounts of the user |
+user.assigned_applications.list | GET | /{user_id}/assigned_applications | read | business_management |  |  | List assigned applications of the user |
+user.assigned_business_asset_groups.list | GET | /{user_id}/assigned_business_asset_groups | read | business_management |  |  | List assigned business asset groups of the user |
+user.assigned_instagram_accounts.list | GET | /{user_id}/assigned_instagram_accounts | read | business_management |  |  | List assigned instagram accounts of the user |
+user.assigned_pages.list | GET | /{user_id}/assigned_pages | read | pages_show_list business_management |  |  | List assigned pages of the user |
+user.assigned_product_catalogs.list | GET | /{user_id}/assigned_product_catalogs | read | business_management |  |  | List assigned product catalogs of the user |
+user.assigned_whatsapp_business_accounts.list | GET | /{user_id}/assigned_whatsapp_business_accounts | read | business_management |  |  | List assigned whatsapp business accounts of the user |
+user.business_users.list | GET | /{user_id}/business_users | read | business_management |  |  | List business users of the user |
+user.businesses.delete | DELETE | /{user_id}/businesses | admin | business_management | business:ADMIN |  | Leave or remove a business |
+user.businesses.list | GET | /{user_id}/businesses | read | business_management |  |  | List businesses of the user |
+user.businesses.create | POST | /{user_id}/businesses | admin | business_management | business:ADMIN |  | Create a business |
+user.permissions.delete | DELETE | /{user_id}/permissions | admin | public_profile |  |  | Revoke a permission the user granted the app |
+user.permissions.list | GET | /{user_id}/permissions | read | public_profile |  |  | List permissions the user granted the app |
+user.personal_ad_accounts.list | GET | /{user_id}/personal_ad_accounts | read | business_management ads_read |  | held | List personal ad accounts of the user |
+user.product_catalogs.list | GET | /{user_id}/product_catalogs | read | business_management |  |  | List product catalogs of the user |
+credit_card.get | GET | /{credit_card_id} | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read credit card fields |
+extended_credit.get | GET | /{extended_credit_id} | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read extended credit fields |
+extended_credit.extended_credit_invoice_groups.list | GET | /{extended_credit_id}/extended_credit_invoice_groups | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | List extended credit invoice groups of the extended credit |
+extended_credit.extended_credit_invoice_groups.create | POST | /{extended_credit_id}/extended_credit_invoice_groups | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Create an invoice group on a credit line |
+extended_credit.owning_credit_allocation_configs.list | GET | /{extended_credit_id}/owning_credit_allocation_configs | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read owning credit allocation configs for the extended credit |
+extended_credit.owning_credit_allocation_configs.create | POST | /{extended_credit_id}/owning_credit_allocation_configs | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Share part of a credit line with another business |
+extended_credit.whatsapp_credit_attach.update | POST | /{extended_credit_id}/whatsapp_credit_attach | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Attach a credit line to a WhatsApp Business account |
+extended_credit.whatsapp_credit_sharing.update | POST | /{extended_credit_id}/whatsapp_credit_sharing | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Share a credit line for WhatsApp with a business |
+extended_credit.whatsapp_credit_sharing_and_attach.create | POST | /{extended_credit_id}/whatsapp_credit_sharing_and_attach | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Share and attach a credit line for WhatsApp |
+extended_credit_allocation_config.delete | DELETE | /{extended_credit_allocation_config_id} | admin | business_management | business:FINANCE_EDITOR business:ADMIN | final | Delete a credit allocation |
+extended_credit_allocation_config.get | GET | /{extended_credit_allocation_config_id} | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read extended credit allocation config fields |
+extended_credit_allocation_config.update | POST | /{extended_credit_allocation_config_id} | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Change a credit allocation amount |
+extended_credit_application.get | GET | /{extended_credit_application_id} | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read extended credit application fields |
+extended_credit_invoice_group.delete | DELETE | /{extended_credit_invoice_group_id} | admin | business_management | business:FINANCE_EDITOR business:ADMIN | final | Delete an invoice group |
+extended_credit_invoice_group.get | GET | /{extended_credit_invoice_group_id} | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read extended credit invoice group fields |
+extended_credit_invoice_group.update | POST | /{extended_credit_invoice_group_id} | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Update an invoice group (name, emails) |
+extended_credit_invoice_group.ad_accounts.delete | DELETE | /{extended_credit_invoice_group_id}/ad_accounts | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Remove an ad account from an invoice group |
+extended_credit_invoice_group.ad_accounts.list | GET | /{extended_credit_invoice_group_id}/ad_accounts | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN | held | List ad accounts of the extended credit invoice group |
+extended_credit_invoice_group.ad_accounts.update | POST | /{extended_credit_invoice_group_id}/ad_accounts | admin | business_management | business:FINANCE_EDITOR business:ADMIN |  | Add an ad account to an invoice group |
+omega_customer_trx.get | GET | /{omega_customer_trx_id} | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | Read omega customer trx fields |
+omega_customer_trx.campaigns.list | GET | /{omega_customer_trx_id}/campaigns | read | business_management | business:FINANCE_ANALYST business:FINANCE_EDITOR business:ADMIN |  | List campaigns of the omega customer trx |

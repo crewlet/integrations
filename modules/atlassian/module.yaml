@@ -2,7 +2,7 @@
 # with agents, tools and events of its own. An agent works in both as one service account.
 format: 1
 name: atlassian
-version: 0.1.0
+version: 0.2.0
 title: Atlassian
 summary: The company's Atlassian site, on which Jira and Confluence rest.
 category: work

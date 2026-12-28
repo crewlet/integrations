@@ -1,0 +1,295 @@
+# Slack, the chat that a company's people and its agents talk in. Each agent is a Slack app of
+# its own, which the program makes and looks after, and a person lets into the workspace.
+format: 1
+name: slack
+version: 0.1.0
+title: Slack
+summary: Each agent talks in Slack as an app of its own, in channels, threads and direct messages.
+category: chat
+hosts: [slack.com, files.slack.com]
+
+program:
+  protocol: 1
+  # The company's own token makes apps, and may do nothing in the workspace.
+  looks_as: agents
+  # Slack takes these as a POST alone, and none of them changes anything.
+  reads:
+    - {post: https://slack.com/api/auth.test}
+    - {post: https://slack.com/api/apps.manifest.export}
+    - {post: https://slack.com/api/apps.manifest.validate}
+
+company:
+  steps:
+    - "Open [your apps](https://api.slack.com/apps) at Slack, signed in to the workspace that your agents are to work in."
+    - "Under **Your App Configuration Tokens**, press **Generate Token** and choose that workspace."
+    - "Copy the **refresh token** and paste it here. The access token beside it isn't needed."
+  settings:
+    refresh_token:
+      kind: secret
+      label: Refresh token
+      hint: "Of an **app configuration token**. It begins with **xoxe-**."
+      more: "Crewlet makes each agent's app with it and keeps it as it should be. Such a token works once and brings the next one, so use it nowhere else. It never reaches an agent."
+      shape: {pattern: "xoxe-[A-Za-z0-9-]+", says: "a refresh token, which begins with xoxe-"}
+  keeps:
+    config_token:
+      secret: true
+      issued:
+        post: https://slack.com/api/tooling.tokens.rotate
+        as: nobody
+        form: {refresh_token: "{company.refresh_token}"}
+        value: token
+        expires: exp
+        next: {refresh_token: refresh_token}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    trips:
+      install: {by: program, label: Approve in Slack}
+    changes:
+      create:
+        - {say: Create its Slack app, note: "Slack lets Crewlet make about one app a minute."}
+        - {say: Approve the app in the workspace, verb: enable, note: Slack lets only a person do this.}
+      enable:
+        - {say: Approve the app in the workspace, note: Slack lets only a person do this.}
+      # Its token can do less than the app: somebody changed the app, or this module asks for more
+      # than it did.
+      mint:
+        - {say: Approve the app in the workspace, note: Slack lets only a person do this.}
+      disable:
+        - say: Revoke its token
+          note: "Its app stays. Slack takes it out of its channels, so it has to be invited again once it is back on."
+      remove:
+        - {say: Delete its Slack app, note: What it wrote stays in Slack.}
+  keeps:
+    bot_token: {label: Bot token, secret: true, by: program}
+    # Slack gives these two out once, as the app is made. An agent that is off keeps them, or
+    # turning it on again would take another app.
+    signing_secret: {label: Signing secret, secret: true, by: program, once: true}
+    client_secret: {label: Client secret, secret: true, by: program, once: true}
+    client_id: {label: Client ID, by: program}
+    # Kept with the secrets, so that an app is found again whose making broke off after that.
+    app_id: {label: App ID, by: program}
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.config_token}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.bot_token}"}
+  app:
+    basic: {user: "{agent.client_id}", password: "{agent.client_secret}"}
+
+# Slack answers nearly everything with 200, and says in the body whether it did it.
+answers:
+  ok: {ok: true}
+  refused:
+    - when:
+        error: [invalid_auth, not_authed, token_revoked, token_expired, account_inactive, invalid_token, invalid_refresh_token]
+  forbidden:
+    - when:
+        error: [missing_scope, not_allowed_token_type, no_permission, access_denied, restricted_action, ekm_access_denied, org_login_required, team_access_not_granted]
+  gone:
+    - when:
+        error: [app_not_found, invalid_app_id, invalid_app, channel_not_found, thread_not_found, message_not_found]
+  busy:
+    - when: {error: [ratelimited, rate_limited]}
+  down:
+    - when: {error: [internal_error, fatal_error, service_unavailable, request_timeout]}
+  says: error
+
+people:
+  label: Slack member ID
+  hint: "Open the person's profile in Slack, press the three dots and choose **Copy member ID**."
+  shape: {pattern: "[UW][A-Z0-9]+", says: "a member ID, such as U024BE7LH"}
+  mention: "<@{id}>"
+
+pages:
+  apps: {label: [Your Apps], url: https://api.slack.com/apps}
+
+webhook:
+  address: agent
+  # The app is made with its address already. This finds what somebody changed at Slack.
+  register: {by: program}
+  gives_up:
+    after: 1h
+    remedy: Open the agent's app at api.slack.com/apps and look under Event Subscriptions. If Enable Events is off, switch it on again
+  proof:
+    kind: hmac
+    header: X-Slack-Signature
+    hash: sha256
+    value: "v0={hex}"
+    signs: "v0:{time}:{body}"
+    time: {header: X-Slack-Request-Timestamp, within: 5m}
+    secret: "{agent.signing_secret}"
+  # It comes while the app is being made, before anybody was told its signing secret.
+  handshakes: {when: {type: url_verification}, echo: challenge, unsigned: true}
+  # A message that names the agent comes as two events, each with an id of its own. They count as
+  # one here and the first to come is the one that is read, so each kind has to find the name by
+  # itself: as <@U024BE7LH>, or as <@U024BE7LH|ada>. One that names the agent after an edit
+  # comes under the time it was first written.
+  id: ["{event.channel}:{event.ts}:{event.edited.ts}", "{event.channel}:{event.ts}"]
+  at: [event.edited.ts, event.ts]
+  # Who wrote it may be told by the app alone, which is how an agent then knows its own words.
+  # A message has a subtype where it is something else besides, and most of those tell of the
+  # channel: who came, a new topic, an edit. These three are said by somebody.
+  events:
+    - when:
+        event.type: message
+        event.channel_type: [im, mpim]
+        event.subtype: ["", file_share, thread_broadcast, bot_message]
+        event.hidden: {not: true}
+      did: Somebody wrote to you in Slack
+      do: Answer there.
+      for: {addressee: true, waits: true, because: It is a direct message to you}
+      by: [event.user, event.bot_id, event.app_id]
+      text: ["{event.text}\n\n(shared file: {event.files[].name}, {event.files[].id})", event.text, "(shared file: {event.files[].name}, {event.files[].id})", "event.attachments[].fallback"]
+      chat: {channel: event.channel, message: event.ts, thread: event.thread_ts, direct: true}
+      answer: {with: send_message, args: {channel: event.channel, thread: [event.thread_ts, event.ts]}}
+    - when:
+        event.type: message
+        event.subtype: ["", file_share, thread_broadcast, bot_message]
+        event.hidden: {not: true}
+        event.text: {has: ["<!channel", "<!here", "<!everyone"]}
+      did: Somebody wrote to everybody in a Slack channel
+      do: Answer in the thread if it asks you by name, or if you have something of your own to add.
+      for:
+        - {mention: event.text, as: "<@{id}>", waits: true, because: The message names you}
+        - {mention: event.text, as: "<@{id}|", waits: true, because: The message names you}
+        - {addressee: true, because: The message is to everybody in the channel}
+      by: [event.user, event.bot_id, event.app_id]
+      text: ["{event.text}\n\n(shared file: {event.files[].name}, {event.files[].id})", event.text]
+      chat: {channel: event.channel, message: event.ts, thread: event.thread_ts}
+      answer: {with: send_message, args: {channel: event.channel, thread: [event.thread_ts, event.ts]}}
+    - when:
+        event.type: message
+        event.subtype: ["", file_share, bot_message]
+        event.hidden: {not: true}
+        event.thread_ts: {present: false}
+      did: Somebody wrote in a Slack channel you are in
+      do: >-
+        Decide first whom it asks to act. If that is you, by your name or your role, answer in the thread. If it is a
+        group you belong to, answer only with something of your own to add. Otherwise stay silent, unless you know
+        something that changes the outcome.
+      for:
+        - {mention: event.text, as: "<@{id}>", waits: true, because: The message names you}
+        - {mention: event.text, as: "<@{id}|", waits: true, because: The message names you}
+        - {addressee: true, because: You are in the channel}
+      by: [event.user, event.bot_id, event.app_id]
+      text: ["{event.text}\n\n(shared file: {event.files[].name}, {event.files[].id})", event.text, "(shared file: {event.files[].name}, {event.files[].id})", "event.attachments[].fallback"]
+      chat: {channel: event.channel, message: event.ts, thread: event.thread_ts}
+      answer: {with: send_message, args: {channel: event.channel, thread: [event.thread_ts, event.ts]}}
+    - when:
+        event.type: message
+        event.subtype: ["", file_share, thread_broadcast, bot_message]
+        event.hidden: {not: true}
+      did: Somebody wrote in a Slack thread
+      do: Answer in the thread, if it asks something of you or you have something to add.
+      for:
+        - {mention: event.text, as: "<@{id}>", waits: true, because: The message names you}
+        - {mention: event.text, as: "<@{id}|", waits: true, because: The message names you}
+        - {followers: true, waits: true, because: You take part in this thread}
+      by: [event.user, event.bot_id, event.app_id]
+      text: ["{event.text}\n\n(shared file: {event.files[].name}, {event.files[].id})", event.text, "(shared file: {event.files[].name}, {event.files[].id})", "event.attachments[].fallback"]
+      chat: {channel: event.channel, message: event.ts, thread: event.thread_ts}
+      answer: {with: send_message, args: {channel: event.channel, thread: [event.thread_ts, event.ts]}}
+    # It also comes from a channel that the agent isn't in.
+    - when: {event.type: app_mention}
+      did: Somebody named you in Slack
+      do: Answer in the thread.
+      for:
+        - {mention: event.text, as: "<@{id}>", waits: true, because: The message names you}
+        - {mention: event.text, as: "<@{id}|", waits: true, because: The message names you}
+        - {addressee: true, waits: true, because: The message names you}
+      by: [event.user, event.bot_id, event.app_id]
+      text: ["{event.text}\n\n(shared file: {event.files[].name}, {event.files[].id})", event.text]
+      chat: {channel: event.channel, message: event.ts, thread: event.thread_ts}
+      answer: {with: send_message, args: {channel: event.channel, thread: [event.thread_ts, event.ts]}}
+
+jobs:
+  chat:
+    status:
+      # Slack takes it away by itself after two minutes, or when the agent answers.
+      every: 45s
+      set:
+        post: https://slack.com/api/assistant.threads.setStatus
+        json: {channel_id: "{args.channel}", thread_ts: "{args.thread}", status: "{args.text}"}
+      clear:
+        post: https://slack.com/api/assistant.threads.setStatus
+        json: {channel_id: "{args.channel}", thread_ts: "{args.thread}", status: ""}
+    thread: {by: program}
+
+tools:
+  send_message:
+    about: >-
+      Write a message in Slack, in Markdown. To name somebody, write what find_people gives as their mention, such as
+      <@U024BE7LH>: a plain @name tells nobody. A channel is written <#C024BE91L>. To write to a person alone, give
+      their member ID as the channel.
+    args:
+      channel: {about: "The channel's ID, or a person's member ID for a direct message"}
+      text: {about: "The message, in Markdown, at most 12,000 characters"}
+      thread: {about: "The ID of the message to answer under. Leave it out to begin a new thread", optional: true}
+      in_channel_too: {about: Show an answer in a thread in the channel as well, kind: toggle, optional: true}
+    post: https://slack.com/api/chat.postMessage
+    json: {channel: "{args.channel}", markdown_text: "{args.text}", thread_ts: "{args.thread}", reply_broadcast: "{args.in_channel_too}"}
+    answer: {channel: channel, message: ts}
+  add_reaction:
+    about: Put an emoji on a message, as a short answer that needs no words.
+    args:
+      channel: {about: The channel's ID}
+      message: {about: The message's ID}
+      emoji: {about: "The emoji's name without colons, such as eyes or white_check_mark"}
+    post: https://slack.com/api/reactions.add
+    json: {channel: "{args.channel}", timestamp: "{args.message}", name: "{args.emoji}"}
+  remove_reaction:
+    about: Take back an emoji that you put on a message.
+    args:
+      channel: {about: The channel's ID}
+      message: {about: The message's ID}
+      emoji: {about: "The emoji's name without colons"}
+    post: https://slack.com/api/reactions.remove
+    json: {channel: "{args.channel}", timestamp: "{args.message}", name: "{args.emoji}"}
+  read_channel:
+    about: Read the newest messages of a channel you are in, the oldest of them first, and how many answers each has.
+    args:
+      channel: {about: "The channel's ID, or a person's member ID for what you two wrote to each other alone"}
+      count: {about: "How many, 30 where you leave it out and 200 at the most", kind: number, optional: true}
+      before: {about: "Only those before this message, by its ID", optional: true}
+    by: program
+    writes: false
+  read_thread:
+    about: Read a thread, its first message and the newest answers.
+    args:
+      channel: {about: The channel's ID}
+      thread: {about: The ID of the thread's first message}
+      count: {about: "How many answers, 100 where you leave it out and 200 at the most", kind: number, optional: true}
+    by: program
+    writes: false
+  read_file:
+    about: Read a file that somebody shared in Slack, if it is text, such as a log, a table or a piece of code.
+    args:
+      file: {about: "The file's ID, which stands beside its name, such as F024BE7LH"}
+      from: {about: "The line to begin at, where an earlier call did not reach the end", kind: number, optional: true}
+    by: program
+    writes: false
+  find_channels:
+    about: Find channels by a part of their name or topic, with the ID of each and whether you are in it. You can write only where you are.
+    args:
+      words: {about: "A part of the name or the topic. Leave it out for the channels you are in", optional: true}
+    by: program
+    writes: false
+  find_people:
+    about: Find people, agents and user groups by a part of their name, with how to mention each.
+    args:
+      name: {about: A part of the name}
+    by: program
+    writes: false
+
+atlas:
+  does: chat
+  parts:
+    workspace:
+      by: program
+      label: Workspace
+      needs: An approved app of any agent
+      holds: {kind: vendor_account}

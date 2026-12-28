@@ -1,0 +1,232 @@
+# Google Ads. An ad account is what an agent is narrowed to. The program makes each agent a Google
+# service account, which a person gives an access level in its ad accounts or in the manager above
+# them. Every call is signed as that account and held to the agent's ad accounts first. What can
+# cost more is held to the company's limits besides.
+title: Google Ads
+summary: Agents read what your ads bring and cost, and change campaigns, budgets, bids and ads within the limits that you set.
+category: advertising
+hosts:
+  - googleads.googleapis.com
+  - iam.googleapis.com
+  - iamcredentials.googleapis.com
+  - serviceusage.googleapis.com
+
+program:
+  reads:
+    - {post: "https://googleads.googleapis.com/v26/audienceInsights:listInsightsEligibleDates"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/assetGenerations:generateImages"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/assetGenerations:generateText"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/googleAds:search"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/googleAds:searchStream"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/operations/*:wait"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/recommendations:generate"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*/reservations:quoteCampaigns"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:checkLocalServicesEligibility"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateAdGroupThemes"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateAudienceCompositionInsights"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateAudienceDefinition"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateAudienceOverlapInsights"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateBenchmarksMetrics"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateCreatorInsights"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateInsightsFinderReport"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateKeywordForecastMetrics"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateKeywordHistoricalMetrics"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateKeywordIdeas"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateReachForecast"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateShareablePreviews"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateSuggestedTargetingInsights"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateTargetingSuggestionMetrics"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:generateTrendingInsights"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:searchAudienceInsightsAttributes"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:suggestBrands"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:suggestKeywordThemes"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:suggestSmartCampaignAd"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:suggestSmartCampaignBudgetOptions"}
+    - {post: "https://googleads.googleapis.com/v26/customers/*:suggestTravelAssets"}
+    - {post: "https://googleads.googleapis.com/v26/geoTargetConstants:suggest"}
+    - {post: "https://googleads.googleapis.com/v26/googleAdsFields:search"}
+    - {post: "https://googleads.googleapis.com/v26/keywordThemeConstants:suggest"}
+    - {post: "https://googleads.googleapis.com/v26:generateConversionRates"}
+    - {post: "https://googleads.googleapis.com/v26:listBenchmarksAvailableDates"}
+    - {post: "https://googleads.googleapis.com/v26:listBenchmarksLocations"}
+    - {post: "https://googleads.googleapis.com/v26:listBenchmarksProducts"}
+    - {post: "https://googleads.googleapis.com/v26:listBenchmarksSources"}
+    - {post: "https://googleads.googleapis.com/v26:listPlannableLocations"}
+    - {post: "https://googleads.googleapis.com/v26:listPlannableProducts"}
+    - {post: "https://googleads.googleapis.com/v26:listPlannableUserInterests"}
+    - {post: "https://googleads.googleapis.com/v26:listPlannableUserLists"}
+
+company:
+  steps:
+    - "Save this form. Crewlet turns on the Google Ads API and makes an account that reads which ad accounts you have."
+    - "On [the API's page](https://console.cloud.google.com/apis/library/googleads.googleapis.com?project={base.identity_project}), apply for **Explorer** or **Basic** access. Explorer allows 2,880 operations a day and Basic 15,000. No developer token is needed."
+    - "In [Google Ads](https://ads.google.com/aw/accountaccess/users), in your manager account or else in each ad account, open **Admin > Access and security > Users**, press **+**, and add **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** as **Read-only**. Without it you type the ad accounts yourself."
+    - "Set what each ad account may spend under **Spending limits**. Agents can't ask for anything that costs more until you have."
+    - "Turn agents on, on the **Agents** tab. It shows which account to add to which ad account, and with which access level."
+  settings:
+    accounts:
+      kind: list
+      label: Ad accounts
+      hint: "The numbers of those that agents may be given, without hyphens. Leave it empty for all that you have."
+      optional: true
+      shape: {pattern: "[0-9]{10}", says: "ten digits without hyphens, such as 1234567890"}
+  keeps:
+    reader_id: {by: program}
+    reader_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{company.reader_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/adwords"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: read
+        label: Read
+        note: "Runs every query and report, and changes nothing. Its account is Read-only."
+      - value: operate
+        label: Operate
+        note: "All Read does, pauses and lowers at once, and asks before anything costs more or customers see it. Its account is Standard."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "All Operate does, and asks to remove things. Its account is Standard, or Admin where it changes users, links and billing."
+        administers: true
+    scope:
+      label: Ad accounts
+      one: ad account
+      required: true
+      shape: {pattern: "[0-9]{10}", says: "ten digits without hyphens, such as 1234567890"}
+    changes:
+      create:
+        - "Make it a Google service account of its own, or use the one it has for another product of Google"
+        - {say: "Let Crewlet sign in as it, for an hour at a time", verb: grant}
+        - {say: "Have a person give it the access level for {level} in {scope}", verb: scope}
+      enable:
+        - "Turn its Google account on"
+        - {say: "Have a person give it the access level for {level} in {scope}", verb: scope}
+      level: ["Have a person give it the access level for {level} in {scope}"]
+      scope: ["Have a person give it the access level for {level} in {scope}"]
+      disable: ["Turn its Google account off, unless another product of Google needs it"]
+      remove: ["Delete its Google account, unless it has it for another product of Google"]
+  keeps:
+    account_id: {label: Account ID, by: program}
+    ads_token:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: ["https://www.googleapis.com/auth/adwords"], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+
+auth:
+  provisioner: {headers: {Authorization: "Bearer {base.provisioner}"}}
+  reader: {headers: {Authorization: "Bearer {company.reader_token}"}}
+  ads: {headers: {Authorization: "Bearer {agent.ads_token}"}}
+
+answers:
+  says: ["error.details[].errors[].message", error.message]
+
+spend:
+  account:
+    label: Ad account
+    hint: "Its number without hyphens, and not a manager account's."
+    example: "1234567890"
+    shape: {pattern: "[0-9]{10}", says: ten digits without hyphens}
+  note: "On some days Google spends up to twice a campaign's daily budget, and in a month no more than 30.4 times as much."
+
+atlas:
+  parts:
+    accounts:
+      by: program
+      label: Ad accounts
+      needs: "crewlet-reader as Read-only in your manager account, or in each ad account"
+      holds: [{kind: vendor_account}]
+
+tools:
+  operations:
+    about: >-
+      Find a method of the Google Ads API: its ID, which tool calls it, whether that is done at once or asks an
+      administrator, and which access level it takes at Google. read, change and administer take the ID.
+    args:
+      text: {about: "Words in its ID or address, such as campaigns mutate or keywordIdeas.", optional: true}
+      kind: {about: The tool that calls it. Leave it out for all., options: [read, change, administer], optional: true}
+    by: program
+    writes: false
+  accounts:
+    about: List your ad accounts, each with its number, its name, its currency, its time zone and whether it is on.
+    by: program
+    writes: false
+  query:
+    about: >-
+      Read anything in an ad account with a query in GAQL, as a table: campaigns, budgets, keywords, search terms, ads and
+      what they brought and cost. SELECT campaign.name, metrics.clicks, metrics.cost_micros FROM campaign WHERE
+      segments.date DURING LAST_7_DAYS ORDER BY metrics.cost_micros DESC. An amount in micros is a millionth of the
+      account's currency.
+    args:
+      account: {about: "The number of one of your ad accounts, as accounts lists it."}
+      query: {about: "The query. read with googleads.googleAdsFields.search finds the fields: SELECT name, selectable WHERE name LIKE 'campaign.%'"}
+      limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
+      from: {about: "How many rows to pass over. The part before it says the number, and the query needs an ORDER BY for it.", kind: number, optional: true}
+    by: program
+    writes: false
+  read:
+    about: >-
+      Call any method that only reads, such as keyword ideas, a forecast, recommendations or invoices. You get Google's
+      JSON, and a long answer in parts.
+    args:
+      operation: {about: "The method's ID, such as googleads.customers.generateKeywordIdeas."}
+      path: {about: "What stands in its address, each as name=value: customersId=1234567890", kind: list, optional: true}
+      query: {about: "Its parameters as Google names them, each as name=value.", kind: list, optional: true}
+      body: {about: The JSON that it takes., optional: true}
+      from: {about: Where a long answer goes on. The part before it says the number., kind: number, optional: true}
+    by: program
+    writes: false
+  pause:
+    about: >-
+      Pause campaigns, ad groups, ads, keywords, asset groups or links to assets, all of one kind in one ad account. It is
+      done at once.
+    args:
+      resources: {about: "1 to 50, each by its resource name as a query gives it: customers/1234567890/campaigns/111", kind: list}
+    by: program
+    from: operate
+    asks: {for: spend}
+  set_budget:
+    about: >-
+      Set what a campaign's budget gives a day. A lower amount is set at once, and a higher one is put to an administrator
+      first, within the company's limits.
+    args:
+      budget: {about: "The budget's resource name, which campaign.campaign_budget gives in a query: customers/1234567890/campaignBudgets/222"}
+      amount: {about: "The amount in the ad account's currency, such as 50.00."}
+    by: program
+    from: operate
+    asks: {for: spend}
+  change:
+    about: >-
+      Make any other change in one of your ad accounts. What can't cost more and what nobody sees is made at once: a
+      pause, a lower amount, a new name, a negative keyword. What can cost more, and an ad that customers see, is put to an
+      administrator first. An update says in updateMask what it changes.
+    args:
+      operation: {about: "The method's ID, such as googleads.customers.campaigns.mutate."}
+      path: {about: "What stands in its address, each as name=value: customersId=1234567890", kind: list, optional: true}
+      body: {about: "The JSON that it takes: {\"operations\": [{\"update\": {\"resourceName\": \"customers/1/campaigns/2\", \"name\": \"Spring\"}, \"updateMask\": \"name\"}]}", optional: true}
+    by: program
+    from: operate
+    asks: {for: spend}
+  administer:
+    about: >-
+      Ask an administrator to remove something, to run a batch job, or to change who has access, a link to another account
+      or billing, by the method's ID.
+    args:
+      operation: {about: "The method's ID, such as googleads.customers.campaigns.mutate."}
+      path: {about: "What stands in its address, each as name=value: customersId=1234567890", kind: list, optional: true}
+      body: {about: "The JSON that it takes: {\"operations\": [{\"remove\": \"customers/1/campaigns/2\"}]}", optional: true}
+    by: program
+    from: administer
+    asks: {for: admin}

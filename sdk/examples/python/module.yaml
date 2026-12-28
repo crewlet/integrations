@@ -1,0 +1,21 @@
+format: 1
+name: people
+version: 0.1.0
+title: Example
+summary: Finds people at an app nobody runs.
+category: other
+hosts: [api.example.com]
+program:
+  protocol: 1
+company:
+  settings:
+    key: {kind: secret, label: API key}
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}"}
+tools:
+  find_person:
+    about: Find somebody by a part of their name.
+    args: {name: {about: A part of the name}}
+    by: program
+    writes: false
