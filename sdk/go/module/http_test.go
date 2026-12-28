@@ -36,6 +36,12 @@ func TestARequestAsTheEngineReadsIt(t *testing.T) {
 		"a look": {func(_ context.Context, run *module.Run) (*http.Response, error) {
 			return run.HTTP("company").Get("https://api.example.com/v1/users?q=a%20b&q=c#top")
 		}, `{"method":"GET","url":"https://api.example.com/v1/users?q=a%20b&q=c","as":"company"}`},
+		"what it is signed for": {func(_ context.Context, run *module.Run) (*http.Response, error) {
+			where := map[string]string{"project": "abc-0001"}
+			client := run.HTTPFor("files", where)
+			where["project"] = "abc-0002" // for the next one
+			return client.Get("https://api.example.com/")
+		}, `{"method":"GET","url":"https://api.example.com/","as":"files","where":{"project":"abc-0001"}}`},
 		"one agent's own of two": {func(_ context.Context, run *module.Run) (*http.Response, error) {
 			ada := run.For("ada")
 			run.For("bob")

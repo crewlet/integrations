@@ -33,6 +33,7 @@ type request struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
 	As      string            `json:"as"`
+	Where   map[string]string `json:"where"`
 	Agent   string            `json:"agent"`
 	Headers map[string]string `json:"headers"`
 	Body    []piece           `json:"body"`
@@ -194,6 +195,7 @@ type outgoing struct {
 	url    *url.URL
 	header http.Header
 	body   []byte
+	where  map[string]string // what it is signed for, by name
 
 	writes  bool     // whether it may change something there
 	bound   bool     // whether what signs it is good for its one address
@@ -307,8 +309,16 @@ func (t *turn) allows(q request) (*outgoing, error) {
 			strings.Join(slices.Sorted(maps.Keys(t.def.Auth)), ", "), module.Nobody, q.As)
 	case a != nil && a.ofAgent() && t.agent == "":
 		return nil, refuse("%q signs with an agent's own, and the request names no agent", q.As)
+	case a == nil && len(q.Where) > 0:
+		return nil, refuse("a request that goes out as %q is signed for nothing, and this one has words under where", q.As)
 	case a != nil && bodiless && len(a.Form)+len(a.JSON) > 0:
 		return nil, refuse("%q adds to a body, and a %s has none", q.As, q.Method)
+	}
+	if a != nil {
+		if err := a.takes(q.Where, q.As); err != nil {
+			return nil, err
+		}
+		o.where = q.Where
 	}
 
 	t.mu.Lock()
