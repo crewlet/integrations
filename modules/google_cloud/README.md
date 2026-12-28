@@ -322,6 +322,8 @@ It works as AdMob does: Google Cloud first, one person who signs in for the comp
 
 A change that somebody can take back and that costs nothing more is made at once and written down. An administrator is asked about the rest, with what there is now and what there would be: what spends, what customers read, who has access, a link to another product, how long data is kept, and whatever is deleted or archived. `operations` tells the agent which is which, for every method of these APIs.
 
+**Google's own MCP servers for Google Ads and Google Analytics** (`google-ads-mcp`, `analytics-mcp` and `google-analytics-mcp`) reach the same accounts and ask nobody. So Crewlet refuses to have one of them in the company beside the product.
+
 ## What it does not do
 
 - **No events.** An alert wakes nobody by itself. An agent reads Cloud Monitoring when it is asked to.
