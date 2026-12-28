@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "lib": ["es2023", "dom"],
+    "types": [],
+    "strict": true,
+    "noEmit": true
+  },
+  "files": ["people.ts"]
+}
