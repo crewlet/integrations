@@ -1,0 +1,253 @@
+# Google, for what a company runs and sells there. The module itself is Google Cloud, and each
+# product of Google's rests on its sign-in. The program gives each agent a service account of its
+# own, in a project that is Crewlet's alone, and roles on the projects chosen here. NO KEY OF AN
+# ACCOUNT IS MADE: that project trusts what the engine signs, and a token lasts an hour. A person
+# runs one script in Cloud Shell, which says so.
+format: 1
+name: google_cloud
+version: 0.1.0
+title: Google Cloud
+summary: Each agent has a service account of its own and signs in for an hour at a time. No key is made or downloaded.
+category: cloud
+hosts:
+  - sts.googleapis.com
+  - iamcredentials.googleapis.com
+  - iam.googleapis.com
+  - serviceusage.googleapis.com
+  - cloudasset.googleapis.com
+  # The rest are Google's own tool servers. The program asks the last one as well.
+  - monitoring.googleapis.com
+  - logging.googleapis.com
+  - compute.googleapis.com
+  - container.googleapis.com
+  - run.googleapis.com
+  - sqladmin.googleapis.com
+  - storage.googleapis.com
+  - cloudresourcemanager.googleapis.com
+
+program:
+  protocol: 1
+  reads:
+    # Google reads a policy by a POST, and says by one what an account may do.
+    - {post: "https://cloudresourcemanager.googleapis.com/v1/projects/*:getIamPolicy"}
+    - {post: "https://cloudresourcemanager.googleapis.com/v1/projects/*:testIamPermissions"}
+    - {post: "https://iam.googleapis.com/v1/projects/*/serviceAccounts/*:getIamPolicy"}
+
+company:
+  steps:
+    - "Type an **Identity project ID** for a new project that is kept for Crewlet alone, and name the projects that agents will work in. The setup script is then written below."
+    - "Copy the script whole with its **Copy** button, paste it into [Cloud Shell](https://shell.cloud.google.com/) and press Enter. Run it as somebody who owns the projects. It makes the identity project if there is none, and is safe to run again."
+    - "Paste the last line it prints here, and test it. Where it says **Crewlet setup stopped**, that line says what to do."
+  settings:
+    identity_project:
+      kind: text
+      label: Identity project ID
+      hint: "A new project, kept for Crewlet alone. Its ID can differ from its name."
+      more: "The agents' service accounts are in it. The script makes it if there is none, and stops in one that runs something or has accounts that aren't Crewlet's: whoever administers its accounts could act as each of them. To use one that you made on the [new project page](https://console.cloud.google.com/projectcreate), type the ID that Google shows under its name. Another one means new accounts for all agents."
+      example: crewlet-acme-4821
+      shape: {pattern: "[a-z][a-z0-9-]{4,28}[a-z0-9]", says: "6 to 30 small letters, digits and dashes, a letter first"}
+    projects:
+      kind: list
+      label: Projects to prepare
+      hint: The projects that agents may work in. The script prepares each.
+      more: "It lets Crewlet give an agent the roles of its levels there, and no others. You need to be an Owner of them. One that you can't change is named and passed over: its Owner can run the script too. To add a project later, add it here and run the script again. Taking one off this list changes nothing at Google."
+      optional: true
+      shape: {pattern: "[a-z][a-z0-9-]{4,28}[a-z0-9]", says: "6 to 30 small letters, digits and dashes, a letter first"}
+    grant_roles:
+      kind: list
+      label: Roles agents may ask for
+      hint: "Single roles that you may give an agent beside its level, such as roles/pubsub.editor. Ten at most."
+      more: "Crewlet can give these on the projects above, and no other role that isn't a level's. A project isn't offered to agents while a role here lets its holder make credentials, act as another account or give access. Run the script again when you change them."
+      optional: true
+      shape: {pattern: "(roles|projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/roles|organizations/[0-9]+/roles)/[A-Za-z0-9_.]+", says: "a role's name, such as roles/pubsub.editor"}
+    atlas_read:
+      kind: toggle
+      label: See more in the atlas
+      hint: "Makes an account that only lists what your projects run."
+      more: "The atlas then shows instances, databases, Cloud Run services, functions, buckets and topics, by name and type, as Cloud Asset Inventory has them. It reads no configuration, label, environment or data, and never as an agent. Run the script again after you turn it on. To undo it, turn it off and delete the account crewlet-atlas in the identity project."
+      default: "false"
+    provider:
+      kind: text
+      label: Provider
+      hint: The last line that the script prints.
+      more: "It is the full name of the workload identity provider, which has the identity project's number in it and not its ID. Google shows it under [Workload Identity Pools](https://console.cloud.google.com/iam-admin/workload-identity-pools) too."
+      shape: {pattern: "projects/[0-9]+/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+", says: "the whole last line, from projects/ and a number on"}
+      run:
+        by: program
+        label: Setup script
+        hint: "Run it in Cloud Shell, as an Owner of the projects."
+        more: "It makes the project that has the agents' accounts, tells it to trust what Crewlet signs, makes the one account that Crewlet acts as, and prepares each project that agents may work in. Only the public half of the key is in it. The key never leaves Crewlet."
+        language: sh
+        from: [company.identity_project, company.projects, company.grant_roles, company.atlas_read, company.key]
+    monitoring_tools: {kind: toggle, label: Cloud Monitoring's tools, hint: "Metrics, alerting policies, dashboards and uptime checks.", default: "true", optional: true}
+    logging_tools: {kind: toggle, label: Cloud Logging's tools, hint: "Log entries, log buckets and sinks.", default: "true", optional: true}
+    compute_tools: {kind: toggle, label: Compute Engine's tools, hint: "VMs, disks, networks, firewall rules and load balancers.", default: "true", optional: true}
+    gke_tools: {kind: toggle, label: Kubernetes Engine's tools, hint: "Clusters and node pools, and the workloads they run.", default: "true", optional: true}
+    run_tools: {kind: toggle, label: Cloud Run's tools, hint: "Services, revisions and jobs.", default: "true", optional: true}
+    sql_tools: {kind: toggle, label: Cloud SQL's tools, hint: "Instances, databases and backups.", default: "true", optional: true}
+    storage_tools: {kind: toggle, label: Cloud Storage's tools, hint: "Buckets and the objects in them.", default: "true", optional: true}
+    projects_tools: {kind: toggle, label: Resource Manager's tools, hint: "Projects and folders, and their allow policies.", default: "true", optional: true}
+  keeps:
+    key: {secret: true, make: es256}
+    # What the identity project gives for a token that the engine signed.
+    federated:
+      secret: true
+      issued:
+        post: https://sts.googleapis.com/v1/token
+        as: signed
+        form:
+          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+          audience: "//iam.googleapis.com/{company.provider}"
+          scope: https://www.googleapis.com/auth/cloud-platform
+          requested_token_type: "urn:ietf:params:oauth:token-type:access_token"
+          subject_token_type: "urn:ietf:params:oauth:token-type:jwt"
+        value: access_token
+        lasts: 1h
+    # What makes the agents' accounts and gives them their roles.
+    provisioner:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/crewlet-provisioner@{company.identity_project}.iam.gserviceaccount.com:generateAccessToken"
+        as: federated
+        json: {scope: [https://www.googleapis.com/auth/cloud-platform], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+    # What searches the projects for the atlas, and can do nothing else.
+    searcher:
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/crewlet-atlas@{company.identity_project}.iam.gserviceaccount.com:generateAccessToken"
+        as: federated
+        json: {scope: [https://www.googleapis.com/auth/cloud-platform], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels:
+      - value: viewer
+        label: Viewer
+        note: "Reads settings, metrics and logs, which hold what your workloads print. No stored object, no row and no secret."
+      - value: operator
+        label: Operator
+        note: "All Viewer does, and restarts and scales what exists, runs jobs, edits alerts, and reads and writes objects."
+        administers: true
+      - value: administer
+        label: Administer
+        note: "All Operator does, and manages those services whole. What it leaves in them, such as SSH keys, can outlive its token."
+        administers: true
+    scope: {label: Projects, one: project, required: true, shape: {pattern: "[a-z][a-z0-9-]{4,28}[a-z0-9]", says: "6 to 30 small letters, digits and dashes, a letter first"}}
+    grants:
+      whole: the agent's own projects
+      account: the agent's own projects
+      permission: "a role, such as `roles/pubsub.editor`"
+      refusal: "403 `PERMISSION_DENIED`, naming the permission"
+    changes:
+      create:
+        - "Create its own service account in the identity project"
+        - {say: "Let Crewlet make its tokens, on this account alone", verb: grant}
+        - {say: "Give it {level} on its projects", verb: grant}
+      enable:
+        - "Turn its service account on"
+        - {say: "Give it {level} on its projects", verb: grant}
+      level:
+        - say: "Change its roles so that it has {level} on its projects"
+          note: "Where it had Administer, look for what that left: SSH keys and startup scripts, database users, and the policies of buckets and DNS zones."
+      scope:
+        - say: "Give it {level} on the projects it gets, and take its roles from those it leaves"
+          note: "Where it had Administer, look for what that left: SSH keys and startup scripts, database users, and the policies of buckets and DNS zones."
+      grants: ["Give and take the roles beside its level, one at a time"]
+      disable:
+        - say: "Turn its service account off, so that it stops at once"
+          note: "Where it had Administer, look for what that left: SSH keys and startup scripts, database users, and the policies of buckets and DNS zones."
+        - {say: "Take its roles from every project", verb: revoke, note: "The account stays, with its history in Cloud Audit Logs."}
+      remove:
+        - {say: "Take what roles it still has", verb: revoke}
+        - "Delete its service account. Cloud Audit Logs keep its entries"
+  keeps:
+    # THE ACCOUNT BY ITS NUMBER, never by its address: somebody may make another one under that.
+    account_id: {label: Account ID, by: program}
+    token:
+      label: Access token
+      secret: true
+      issued:
+        post: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{agent.account_id}:generateAccessToken"
+        as: provisioner
+        json: {scope: [https://www.googleapis.com/auth/cloud-platform], lifetime: 3600s}
+        value: accessToken
+        expires: expireTime
+  box:
+    # gcloud reads the file each time it runs, and the engine writes the next token into it.
+    env:
+      CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: "{box.folder}/token"
+      CLOUDSDK_CORE_PROJECT: "{agent.scope.first}"
+    files:
+      token: "{agent.token}"
+  servers:
+    monitoring: {url: "https://monitoring.googleapis.com/mcp", only: {company.monitoring_tools: "true"}}
+    logging: {url: "https://logging.googleapis.com/mcp", only: {company.logging_tools: "true"}}
+    compute: {url: "https://compute.googleapis.com/mcp", only: {company.compute_tools: "true"}}
+    gke: {url: "https://container.googleapis.com/mcp", only: {company.gke_tools: "true"}}
+    run: {url: "https://run.googleapis.com/mcp", only: {company.run_tools: "true"}}
+    sql: {url: "https://sqladmin.googleapis.com/mcp", only: {company.sql_tools: "true"}}
+    storage: {url: "https://storage.googleapis.com/storage/mcp", only: {company.storage_tools: "true"}}
+    projects: {url: "https://cloudresourcemanager.googleapis.com/mcp", only: {company.projects_tools: "true"}}
+
+auth:
+  # The identity project trusts this one issuer and subject, both named after the project itself.
+  signed:
+    form: {subject_token: "{jwt}"}
+    jwt:
+      algorithm: ES256
+      key: "{company.key}"
+      key_id: "{company.key.id}"
+      issuer: "https://crewlet.invalid/{company.identity_project}"
+      subject: "crewlet:{company.identity_project}"
+      audience: "https://iam.googleapis.com/{company.provider}"
+      lasts: 10m
+  federated:
+    headers: {Authorization: "Bearer {company.federated}"}
+  provisioner:
+    headers: {Authorization: "Bearer {company.provisioner}"}
+  atlas:
+    headers: {Authorization: "Bearer {company.searcher}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+answers:
+  says: [error.message, error_description]
+
+checks:
+  api_enabled:
+    about: "Whether an API of Google's is on in one of the company's projects: ENABLED or DISABLED."
+    needs: serviceusage.services.get
+    args:
+      project: {from: {atlas: vendor_account}}
+      service: {shape: {pattern: "[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*\\.googleapis\\.com", says: "an API's name, such as compute.googleapis.com"}}
+    by: program
+    fields: [state]
+    said: "{args.service} is {state} on {args.project}."
+    holds: {by: program}
+
+atlas:
+  account: "{company.identity_project}"
+  parts:
+    projects:
+      by: program
+      label: Projects, and what each is used for
+      needs: "the role Service Usage Viewer on each project, which the setup script gives Crewlet's provisioner"
+      holds: {kind: vendor_account}
+    resources:
+      by: program
+      label: What each project runs
+      needs: "the account crewlet-atlas, which the setup script makes once See more in the atlas is on"
+      optional: true
+      holds: [{kind: host}, {kind: datastore}, {kind: workload}, {kind: bucket}, {kind: queue}]
+
+pages:
+  home: {label: Console, url: "https://console.cloud.google.com/", paths: true, except: [signin, logout]}
+  iam: {label: IAM, url: "https://console.cloud.google.com/iam-admin/iam"}
+  accounts: {label: Service accounts, url: "https://console.cloud.google.com/iam-admin/serviceaccounts?project={company.identity_project}"}
+  cloud_shell: {label: Cloud Shell, url: "https://shell.cloud.google.com/"}
