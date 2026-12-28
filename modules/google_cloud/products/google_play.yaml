@@ -68,7 +68,7 @@ company:
       hint: "Where Google puts the monthly reports, such as pubsite_prod_12345678901234567890."
       more: "Play Console shows it under **Download reports**, behind **Copy Cloud Storage URI**, between gs:// and the next slash. Agents read the reports of their own apps, and one with Administer for all apps reads those of the whole account."
       optional: true
-      shape: {pattern: "pubsite_prod_[a-z0-9_]{1,60}", says: "a bucket's name, such as pubsite_prod_12345678901234567890, without gs://"}
+      shape: {pattern: "pubsite_prod_[a-z0-9_]{1,60}", says: "a bucket's name, such as pubsite_prod_123, without gs://"}
     developer_accounts:
       kind: list
       label: Developer accounts
