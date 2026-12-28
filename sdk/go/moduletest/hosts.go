@@ -17,10 +17,26 @@ type host struct {
 	where map[string]hostPart
 }
 
-// hostPart is what may stand at such a part: one of some words, or what a pattern takes.
+// hostPart is what may stand at such a part: one of some words, or what a pattern takes. An
+// auth has such words too ([auth.takes]).
 type hostPart struct {
 	words   []string
 	pattern *regexp.Regexp
+}
+
+func (l *hostPart) UnmarshalYAML(n *yaml.Node) (err error) {
+	if n.Kind == yaml.SequenceNode {
+		return n.Decode(&l.words)
+	}
+	if l.pattern, err = regexp.Compile(`\A(?:` + n.Value + `)\z`); err != nil {
+		return fmt.Errorf("line %d: %w", n.Line, err)
+	}
+	return nil
+}
+
+// allows is whether v may stand there.
+func (l *hostPart) allows(v string) bool {
+	return slices.Contains(l.words, v) || l.pattern != nil && l.pattern.MatchString(v)
 }
 
 func (h *host) UnmarshalYAML(n *yaml.Node) error {
@@ -29,25 +45,12 @@ func (h *host) UnmarshalYAML(n *yaml.Node) error {
 	}
 	var parts struct {
 		Host  template
-		Where map[string]yaml.Node
+		Where map[string]hostPart
 	}
 	if err := n.Decode(&parts); err != nil {
 		return err
 	}
-	h.template, h.where = parts.Host, map[string]hostPart{}
-	for name, of := range parts.Where {
-		var l hostPart
-		var err error
-		if of.Kind == yaml.SequenceNode {
-			err = of.Decode(&l.words)
-		} else {
-			l.pattern, err = regexp.Compile("^(?:" + of.Value + ")$")
-		}
-		if err != nil {
-			return fmt.Errorf("line %d: %w", of.Line, err)
-		}
-		h.where[name] = l
-	}
+	h.template, h.where = parts.Host, parts.Where
 	return nil
 }
 
@@ -97,7 +100,7 @@ func (h *host) at(u *url.URL, from values) (chosen map[string]string, is bool) {
 		}
 		v := strings.TrimPrefix(got[i], scheme) // which another scheme keeps, and is no name with
 		l := h.where[own]
-		if !plainPart.MatchString(v) || !slices.Contains(l.words, v) && (l.pattern == nil || !l.pattern.MatchString(v)) {
+		if !plainPart.MatchString(v) || !l.allows(v) {
 			return nil, false
 		}
 		chosen[own] = v

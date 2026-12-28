@@ -35,6 +35,10 @@ auth:
   assertion:
     headers: {Authorization: "Bearer {jwt}"}
     jwt: {algorithm: ES256, key: "{company.key}", key_id: "{company.key.id}", subject: "{agent.short}", lasts: 10m}
+  files:
+    where: {project: "[a-z]{3}-[0-9]{4}", mode: [plain, "as team"]}
+    headers: {X-Mode: "{request.mode}"}
+    sigv4: {service: s3, region: eu-1, key_id: "{agent.session.id}@{request.project}", secret: "{agent.session.key}"}
   anywhere:
     sigv4: {service: "{host.service}", region: "{host.region}", key_id: "{agent.session.id}", secret: "{agent.session.key}"}
 
@@ -44,6 +48,6 @@ answers:
 tools:
   look:
     about: Look at a thing.
-    args: {at: {about: Its address}, as: {about: Who asks}}
+    args: {at: {about: Its address}, as: {about: Who asks}, where: {about: What for, optional: true}}
     by: program
     writes: false
