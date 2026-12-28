@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/apple_ads
+versions:
+  0.1.0:
+    published: 2026-12-28
+    digest: "sha256:9b44a9ed5ad11ca149278f014ad03f180a8d5222d8c894a0096d9f3ea4f8a9ec"

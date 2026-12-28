@@ -89,6 +89,7 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			Tries []module.Try `json:"tries"`
 		}{}},
 		"resend":   {module.ResendQuestion{}, module.ResendAnswer{}},
+		"fetch":    {module.FetchQuestion{}, module.FetchAnswer{}},
 		"options":  {module.Question{}, module.OptionsAnswer{}},
 		"accounts": {module.AccountsQuestion{}, module.AccountsAnswer{}},
 		"change": {module.ChangeQuestion{}, struct {
