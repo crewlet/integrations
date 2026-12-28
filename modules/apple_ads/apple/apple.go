@@ -93,6 +93,19 @@ func (o Operation) Final() bool {
 	return o.Method == "DELETE" || strings.HasSuffix(o.Path, "/bulk-delete")
 }
 
+// Updates reports whether it is an update of several things.
+func (o Operation) Updates() bool { return strings.HasSuffix(o.Path, "/bulk-update") }
+
+// One is what the operation does to one thing: for an update of several, the update of one of
+// them, whose Fields say what each comes to. Any other is that itself.
+func (o Operation) One() Operation {
+	if !o.Updates() {
+		return o
+	}
+	all := Operations()
+	return all[slices.IndexFunc(all, func(of Operation) bool { return of.Method == "PUT" && of.Path == "/v1/"+o.Kind()+"/{id}" })]
+}
+
 // Queries reports whether it is a read that Apple takes as a POST.
 func (o Operation) Queries() bool { return o.Method == "POST" && o.Class == Read }
 

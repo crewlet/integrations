@@ -169,7 +169,7 @@ func planned(ctx context.Context, run *module.Run, q module.PlanQuestion, op app
 	if err = each(len(calls), func(i int) error { return d.before(ctx, calls[i]) }); err != nil {
 		return none, err
 	}
-	calls = slices.DeleteFunc(calls, func(c *call) bool { return op.Method == http.MethodPut && len(c.changes()) == 0 })
+	calls = slices.DeleteFunc(calls, func(c *call) bool { return (op.Method == http.MethodPut || op.Updates()) && len(c.changes()) == 0 })
 	if len(calls) == 0 {
 		return none, refuse("It is so already, and there is nothing to change.")
 	}
@@ -192,11 +192,7 @@ func planned(ctx context.Context, run *module.Run, q module.PlanQuestion, op app
 	}
 	var all []sheet
 	for _, c := range calls {
-		some, err := d.shows(ctx, c)
-		if err != nil {
-			return none, err
-		}
-		all = append(all, some...)
+		all = append(all, d.shows(c)...)
 		write, err := d.write(ctx, c)
 		if err != nil {
 			return none, err
@@ -221,6 +217,15 @@ func (d *desk) before(ctx context.Context, c *call) error {
 	}
 	if err := d.holds(ctx, c); err != nil {
 		return err
+	}
+	if items := c.items(); items != nil {
+		c.were = make([]map[string]any, len(items))
+		return each(len(items), func(i int) (err error) {
+			if path := c.itemPath(items[i]); path != "" {
+				c.were[i], err = d.look(ctx, path)
+			}
+			return at("body, item "+strconv.Itoa(i+1), err)
+		})
 	}
 	if c.op.Method != http.MethodPut && c.op.Method != http.MethodDelete {
 		return nil
@@ -329,10 +334,14 @@ func judged(calls []*call) string {
 		for path := range leaves {
 			is["is "+path] = lookup(c.was, path)
 		}
-		for _, k := range []string{"status", "deleted", "modificationTime", "adAccountIds", "name"} {
-			is["has "+k] = c.was[k]
-		}
 		all = append(all, is)
+		for _, was := range append([]map[string]any{c.was}, c.were...) {
+			has := map[string]any{}
+			for _, k := range []string{"status", "deleted", "modificationTime", "adAccountIds", "name"} {
+				has[k] = was[k]
+			}
+			all = append(all, has)
+		}
 	}
 	from, err := json.Marshal(all)
 	if err != nil {
@@ -394,23 +403,16 @@ var goes = []string{"name", "text", "matchType", "status", apple.DailyBudget, "b
 
 // shows are the things that a call changes, each with every value that it sets and the one
 // before it.
-func (d *desk) shows(ctx context.Context, c *call) ([]sheet, error) {
+func (d *desk) shows(c *call) []sheet {
 	items := c.items()
 	if items == nil {
-		return []sheet{d.sheet(c, c.id, c.was, c.body)}, nil
+		return []sheet{d.sheet(c, c.id, c.was, c.body)}
 	}
 	out := make([]sheet, len(items))
 	for i, item := range items {
-		var was map[string]any
-		if path := c.itemPath(item); path != "" {
-			var err error
-			if was, err = d.look(ctx, path); err != nil {
-				return nil, at("body, item "+strconv.Itoa(i+1), err)
-			}
-		}
-		out[i] = d.sheet(c, scalar(item["id"]), was, item)
+		out[i] = d.sheet(c, scalar(item["id"]), c.were[i], item)
 	}
-	return out, nil
+	return out
 }
 
 // sheet is one thing. It has an ID, or a name alone where the call makes it.

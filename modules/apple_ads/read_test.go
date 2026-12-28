@@ -16,14 +16,15 @@ import (
 func TestAnOperationIsFoundWithTheToolThatMakesIt(t *testing.T) {
 	engine := acmes(t, newAds(t), "operate")
 	for words, want := range map[string]string{
-		"campaignsIdPut":              "campaignsIdPut | PUT /v1/campaigns/{id} | change | at once for status PAUSED, a lower dailyBudget.value.amount, a lower bidStrategy.bid.amount, a new name, and asks for all else | role: ",
-		"campaigns query":             "campaignsQueryPost | POST /v1/campaigns/query | read | role: ",
-		"campaignsIdDelete":           "campaignsIdDelete | DELETE /v1/campaigns/{id} | administer | asks | can't be undone | role: ",
-		"creativesIdPut":              "creativesIdPut | PUT /v1/creatives/{id} | change | at once while no ad uses it, and asks after that | role: ",
-		"sharedBudgetsPost":           "sharedBudgetsPost | POST /v1/shared-budgets | administer | asks | takes no account | role: ",
-		"uploadAsset":                 "uploadAsset | POST /v1/assets/upload | upload_image | at once | role: ",
-		"negativeKeywordsPost":        "negativeKeywordsPost | POST /v1/negative-keywords | change | at once | role: ",
-		"no such words in there, now": "No operation has all of these words",
+		"campaignsIdPut":                 "campaignsIdPut | PUT /v1/campaigns/{id} | change | at once for status PAUSED, a lower dailyBudget.value.amount, a lower bidStrategy.bid.amount, a new name, and asks for all else | role: ",
+		"campaigns query":                "campaignsQueryPost | POST /v1/campaigns/query | read | role: ",
+		"negativeKeywordsBulkUpdatePost": "| change | at once for status ENABLED, and asks for all else, then for all of them together | role: ",
+		"campaignsIdDelete":              "campaignsIdDelete | DELETE /v1/campaigns/{id} | administer | asks | can't be undone | role: ",
+		"creativesIdPut":                 "creativesIdPut | PUT /v1/creatives/{id} | change | at once while no ad uses it, and asks after that | role: ",
+		"sharedBudgetsPost":              "sharedBudgetsPost | POST /v1/shared-budgets | administer | asks | takes no account | role: ",
+		"uploadAsset":                    "uploadAsset | POST /v1/assets/upload | upload_image | at once | role: ",
+		"negativeKeywordsPost":           "negativeKeywordsPost | POST /v1/negative-keywords | change | at once | role: ",
+		"no such words in there, now":    "No operation has all of these words",
 	} {
 		found, err := engine.Tool("ada", "operations", args{"text": words})
 		if err != nil || !strings.Contains(found, want) {

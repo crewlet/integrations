@@ -21,10 +21,17 @@ type edit struct {
 // amount reports whether a field holds one.
 func amount(path string) bool { return path == "amount" || strings.HasSuffix(path, ".amount") }
 
-// changes are the fields of the call's own body that it changes, by their paths. All that it
-// sets are, where it makes something.
+// changes are the fields that the call changes, by their paths, of one thing or of all that it
+// lists. All that it sets are, where it makes something.
 func (c *call) changes() []edit {
-	return changesOf(c.body, c.was)
+	if c.were == nil {
+		return changesOf(c.body, c.was)
+	}
+	var out []edit
+	for i, item := range c.items() {
+		out = append(out, changesOf(item, c.were[i])...)
+	}
+	return out
 }
 
 func changesOf(body any, was map[string]any) []edit {
@@ -100,17 +107,39 @@ func scalar(v any) string {
 // class is what the call comes to, on what it changes as that is now. What can't be read
 // keeps the class that asks for more.
 func (d *desk) class(ctx context.Context, c *call) apple.Class {
-	switch {
-	case len(c.op.Fields) > 0:
+	switch one := c.op.One(); {
+	case c.op.Updates() && !c.plain():
+		return c.op.Class
+	case len(one.Fields) > 0:
 		class := apple.Operate
-		for _, one := range c.changes() {
-			class = max(class, classOf(c.op, one))
+		for _, of := range c.changes() {
+			class = max(class, classOf(one, of))
 		}
 		return class
 	case c.op.Unused && d.unused(ctx, c):
 		return apple.Operate
 	}
 	return c.op.Class
+}
+
+// plain reports whether an update of several things says nothing but what each is set to, and
+// whether each was read. Only then the fields say what the call comes to.
+func (c *call) plain() bool {
+	body, _ := c.body.(map[string]any)
+	list, _ := body["items"].([]any)
+	only := func(of map[string]any, names ...string) bool {
+		for k := range of {
+			if !slices.Contains(names, k) {
+				return false
+			}
+		}
+		return true
+	}
+	return only(body, "items", "allowPartialSuccess") && !slices.ContainsFunc(list, func(v any) bool {
+		item, _ := v.(map[string]any)
+		_, sets := item["data"].(map[string]any)
+		return !sets || !only(item, "data", "correlationId")
+	}) && !slices.ContainsFunc(c.were, func(was map[string]any) bool { return was == nil })
 }
 
 // classOf is what one change of an update comes to.

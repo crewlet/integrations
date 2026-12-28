@@ -68,6 +68,51 @@ func TestWhatAChangeCostsDecidesWhoAllowsIt(t *testing.T) {
 	}
 }
 
+// A CALL FOR SEVERAL THINGS COMES TO WHAT ONE OF THEM DOES THAT ASKS FOR THE MOST. A negative
+// keyword that is switched off lets ads match more, so it can cost more.
+func TestAListIsJudgedThingByThing(t *testing.T) {
+	const operate, spend = module.ClassOperate, module.ClassSpend
+	item := func(data string) string { return `{"items":[` + data + `]}` }
+	for name, c := range map[string]struct {
+		kind, body string
+		class      module.Class
+		says       string
+	}{
+		"all are paused":                    {"keywords", item(`{"data":{"id":111,"status":"PAUSED"}},{"data":{"id":112,"status":"PAUSED"}}`), operate, ""},
+		"a pause and a lower bid":           {"keywords", item(`{"correlationId":1,"data":{"id":111,"status":"PAUSED"}},{"data":{"id":112,"bid":{"amount":"1.99"}}}`), operate, ""},
+		"a pause and a higher bid":          {"keywords", item(`{"data":{"id":111,"status":"PAUSED"}},{"data":{"id":112,"bid":{"amount":"2.01"}}}`), spend, ""},
+		"a higher bid and a pause":          {"keywords", item(`{"data":{"id":112,"bid":{"amount":"2.01"}}},{"data":{"id":111,"status":"PAUSED"}}`), spend, ""},
+		"negatives on":                      {"negative-keywords", item(`{"data":{"id":132,"status":"ENABLED"}}`), operate, ""},
+		"negatives off":                     {"negative-keywords", item(`{"data":{"id":131,"status":"PAUSED"}}`), spend, ""},
+		"one on and one off":                {"negative-keywords", item(`{"data":{"id":132,"status":"ENABLED"}},{"data":{"id":131,"status":"PAUSED"}}`), spend, ""},
+		"another text of one":               {"negative-keywords", item(`{"data":{"id":131,"text":"cheap"}}`), spend, ""},
+		"one without an ID":                 {"keywords", item(`{"data":{"id":111,"status":"PAUSED"}},{"data":{"status":"PAUSED"}}`), spend, ""},
+		"one that is not written as others": {"keywords", item(`{"id":111,"status":"PAUSED"}`), spend, ""},
+		"another's by another writing":      {"keywords", item(`{"id":119,"status":"PAUSED"}`), "", "in an ad account that the call is not made in"},
+		"something beside a thing":          {"keywords", item(`{"id":112,"data":{"id":111,"status":"PAUSED"}}`), spend, ""},
+		"something beside the list":         {"keywords", `{"allowPartialSuccess":true,"restart":true,"items":[{"data":{"id":111,"status":"PAUSED"}}]}`, spend, ""},
+		"one that is not there":             {"keywords", item(`{"data":{"id":111,"status":"PAUSED"}},{"data":{"id":177,"status":"PAUSED"}}`), "", "There is no such thing."},
+		"one that Apple does not show":      {"keywords", item(`{"data":{"id":111,"status":"PAUSED"}},{"data":{"id":113,"status":"PAUSED"}}`), "", "Apple Ads did not answer (500)."},
+		"what is so already":                {"negative-keywords", item(`{"data":{"id":131,"status":"ENABLED"}}`), "", "It is so already"},
+	} {
+		s := newAds(t)
+		s.put("negative-keywords", "132", acme, obj{"campaignId": 1, "text": "gratis", "matchType": "BROAD", "status": apple.Paused})
+		s.refuse["GET /v1/keywords/113"] = "500 DOWN No."
+		operation := map[string]string{"keywords": "keywordsBulkUpdatePost", "negative-keywords": "negativeKeywordsBulkUpdatePost"}[c.kind]
+		plan, err := acmes(t, s, "operate").Plan("ada", "change", calls(operation, "", c.body))
+		switch {
+		case c.says != "":
+			if err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("%s is refused as %v, and not with %q", name, err, c.says)
+			}
+		case err != nil:
+			t.Errorf("%s: %v", name, err)
+		case plan.Class != c.class:
+			t.Errorf("%s is of the class %q, want %q", name, plan.Class, c.class)
+		}
+	}
+}
+
 // What a day comes to counts what is enabled and has not ended, and is never less than it is.
 func TestADayIsAllThatCanSpend(t *testing.T) {
 	enable := calls(campaignPut, "2", `{"status":"ENABLED"}`)
@@ -281,6 +326,14 @@ func TestWhatMovedIsPlannedAnew(t *testing.T) {
 	s.things["/v1/campaigns/1"]["modificationTime"] = "2026-05-02T10:00:00.000"
 	if then, err := engine.Plan("ada", "change", first); err != nil || then.Judged == was.Judged {
 		t.Errorf("a campaign that somebody changed is judged as before: %v", err)
+	}
+	several := calls("keywordsBulkUpdatePost", "", `{"items":[{"data":{"id":111,"status":"PAUSED"}}]}`)
+	if was, err = engine.Plan("ada", "change", several); err != nil {
+		t.Fatal(err)
+	}
+	s.things["/v1/keywords/111"]["modificationTime"] = "2026-05-02T10:00:00.000"
+	if then, err := engine.Plan("ada", "change", several); err != nil || then.Judged == was.Judged {
+		t.Errorf("a keyword in a list that somebody changed is judged as before: %v", err)
 	}
 }
 

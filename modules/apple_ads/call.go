@@ -53,8 +53,10 @@ type call struct {
 	query url.Values
 	body  any // an object or a list, and nil for none
 
-	// was is what an update or a delete is made to, as it is now.
-	was map[string]any
+	// was is what an update or a delete is made to, as it is now, and were is that for each of
+	// the call's items: nil for one that the call makes.
+	was  map[string]any
+	were []map[string]any
 }
 
 func (c *call) path() string { return c.op.At(c.id) }

@@ -23,6 +23,9 @@ func TestTheTableIsWhole(t *testing.T) {
 		if o.Final() && o.Class != Admin {
 			t.Errorf("%s can't be undone, and is of the class %d", o.ID, o.Class)
 		}
+		if o.Updates() && (o.Class < Spend || len(o.One().Fields) == 0 || o.One().Class > o.Class) {
+			t.Errorf("%s changes several things at once, is of the class %d, and one of them is changed by %+v", o.ID, o.Class, o.One())
+		}
 		if o.Class != Read && slices.Contains(o.Roles, RoleAccountReadOnly) {
 			t.Errorf("a role that only reads may make %s", o.ID)
 		}

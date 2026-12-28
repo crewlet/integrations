@@ -88,9 +88,9 @@ func lineOf(op apple.Operation, level string) string {
 	switch {
 	case op.Class == apple.Operate:
 		asks = "at once"
-	case len(op.Fields) > 0:
+	case len(op.One().Fields) > 0:
 		var free []string
-		for _, f := range op.Fields {
+		for _, f := range op.One().Fields {
 			switch name := f.Path; {
 			case f.Any:
 				free = append(free, "a new "+name)
@@ -100,7 +100,9 @@ func lineOf(op apple.Operation, level string) string {
 				free = append(free, name+" "+f.Safe)
 			}
 		}
-		asks = "at once for " + strings.Join(free, ", ") + ", and asks for all else"
+		if asks = "at once for " + strings.Join(free, ", ") + ", and asks for all else"; op.Updates() {
+			asks += ", then for all of them together"
+		}
 	case op.Unused:
 		asks = "at once while no ad uses it, and asks after that"
 	case op.Class != apple.Read:

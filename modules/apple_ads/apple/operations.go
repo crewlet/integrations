@@ -69,7 +69,7 @@ var Operations = sync.OnceValue(func() []Operation {
 		{ID: "negativeKeywordsPost", Method: "POST", Path: "/v1/negative-keywords", Class: Operate, Roles: writers},
 		{ID: "negativeKeywordsBulkCreatePost", Method: "POST", Path: "/v1/negative-keywords/bulk-create", Class: Operate, Roles: writers},
 		{ID: "negativeKeywordsBulkDeletePost", Method: "POST", Path: "/v1/negative-keywords/bulk-delete", Class: Admin, Roles: writers},
-		{ID: "negativeKeywordsBulkUpdatePost", Method: "POST", Path: "/v1/negative-keywords/bulk-update", Class: Operate, Roles: writers},
+		{ID: "negativeKeywordsBulkUpdatePost", Method: "POST", Path: "/v1/negative-keywords/bulk-update", Class: Spend, Roles: writers},
 		{ID: "negativeKeywordsQueryPost", Method: "POST", Path: "/v1/negative-keywords/query", Class: Read, Roles: everyone},
 		{ID: "negativeKeywordsIdDelete", Method: "DELETE", Path: "/v1/negative-keywords/{id}", Class: Admin, Roles: writers},
 		{ID: "negativeKeywordsIdGet", Method: "GET", Path: "/v1/negative-keywords/{id}", Class: Read, Roles: everyone},

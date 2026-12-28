@@ -50,7 +50,7 @@ Apple Ads writes every change down as the API user's. Which agent made it stands
 | `change` | Makes any other change |
 | `administer` | Asks for changes of an ad account, budget orders and deletes |
 
-**What a change is depends on what it is made to.** A pause, a lower budget, bid or target CPA, a new name and a negative keyword are made at once. So is a change of a creative or a location group that nothing uses. A creative in an ad is what customers see. An administrator is asked for that, for whatever starts or raises something, and for every field that nobody knows to be safe.
+**What a change is depends on what it is made to.** A pause, a lower budget, bid or target CPA, a new name and a negative keyword are made at once. So is a change of a creative or a location group that nothing uses. A creative in an ad is what customers see. An administrator is asked for that, for whatever starts or raises something, and for every field that nobody knows to be safe. A call that changes several things is made at once where each of them would be.
 
 The administrator reads each value as it is now and as it will be, and what a day comes to before and after.
 
