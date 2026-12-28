@@ -122,6 +122,13 @@
 // The program is asked anew for each call. So of two that fit when they are planned, the
 // second is refused where the first has left no room for it in the day.
 //
+// # What an event leaves out
+//
+// [Engine.Fetch] takes a delivery as the vendor sends it, finds its event, and has the program
+// look up the rest where that has `fetch`:
+//
+//	got, err := engine.Fetch(module.Delivery{Body: []byte(`{"event":"comment.created","comment":{"id":"7"}}`)})
+//
 // # The company's chat
 //
 // [Engine.ChatThread] asks what was said in a thread, as an agent that was woken there. The

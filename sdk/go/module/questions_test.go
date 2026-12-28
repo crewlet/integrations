@@ -469,6 +469,24 @@ func TestWhatWasMissed(t *testing.T) {
 	asks(t, module.Program{}, missed+theCompanys+`}`).ends(`{"failed":"the program has no answer to \"missed\""}`)
 }
 
+// WHAT AN EVENT LEAVES OUT: the delivery reaches the handler whole, and what was fetched is
+// written as the engine reads it, with nothing beside a refusal.
+func TestTheQuestionAboutAnEvent(t *testing.T) {
+	const question = `{"do":"fetch",` + base + `,"event":3,"delivery":{"headers":{"X-Event":"comment"},"query":{"site":"acme"},"body":{"id":12345678901234567890}}}`
+	fetched, refused := map[string]any{"text": "Look."}, error(nil)
+	p := module.Program{Fetch: func(_ context.Context, _ *module.Run, q module.FetchQuestion) (module.FetchAnswer, error) {
+		if d := q.Delivery; q.Event != 3 || q.Connection != "tracker-eu" || d.Headers["X-Event"] != "comment" || d.Query["site"] != "acme" ||
+			string(d.Body) != `{"id":12345678901234567890}` {
+			t.Errorf("the handler has %+v", q)
+		}
+		return module.FetchAnswer{Fetched: fetched}, refused
+	}}
+	asks(t, p, question).ends(`{"answer":{"fetched":{"text":"Look."}}}`)
+	refused = &module.Refused{Said: "The comment is gone."}
+	asks(t, p, question).ends(`{"answer":{"refused":{"said":"The comment is gone."}}}`)
+	asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"fetch\""}`)
+}
+
 // A THREAD OF THE COMPANY'S CHAT: the question reaches the handler whole, and what the
 // handler says is written as the engine reads it, with nothing beside a refusal.
 func TestTheQuestionAboutAThread(t *testing.T) {

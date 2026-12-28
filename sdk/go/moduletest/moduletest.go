@@ -149,6 +149,7 @@ func (d *definition) fits(p module.Program) error {
 	one(d.Webhook.Register.By == byProgram, p.Webhook != nil, "webhook.register", "Webhook")
 	one(d.Webhook.Missed.By == byProgram, p.Missed != nil, "webhook.missed", "Missed")
 	one(d.Webhook.Missed.By == byProgram, p.Resend != nil, "webhook.missed", "Resend")
+	one(d.Webhook.fetches(), p.Fetch != nil, "an event's fetch", "Fetch")
 	one(d.looks(), p.Accounts != nil, "agent.access or agent.check", "Accounts")
 	one(d.offers(), p.Options != nil, "what agent.access or spend has to choose from", "Options")
 	one(d.Agent.Access.By == byProgram, p.Change != nil, "agent.access", "Change")
