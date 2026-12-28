@@ -1150,6 +1150,8 @@ webhook:
 
 A message to everybody in a channel at once, such as Slack's `<!here>`, is an entry of its own in `events`, found by `has` in its text, that wakes by `addressee`: an agent that does not answer it is not in the thread afterwards.
 
+**`followers` are the agents that an event about the same thing named before, or that acted in one**, for 90 days, in a chat as at any other app. `follows` on an event says how long it is for whoever acted: `follows: false` for not at all, or a length of time from `1h` to `2160h`. A comment such as "@bo, yours" hands a page over, so its writer should not hear of all that Bo does to it. Whoever an entry names follows for 90 days all the same, and an agent that followed before still does. The lead that `project` or `space` finds is told of that one event and does not follow by it.
+
 The program is asked when an agent was woken by a message under another one. The agent is shown what was said there beside that message.
 
 ```json
