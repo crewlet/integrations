@@ -28,6 +28,11 @@ const (
 	// answer. mostUnpacked is how much comes out of one that is packed, which is read row by row.
 	mostReport   = 8 << 20
 	mostUnpacked = 256 << 20
+
+	// mostPages is how many pages of 1000 names one answer looks through, which takes Google some
+	// seconds of the minute that a tool has. mostName is the longest name that Google gives one.
+	mostPages = 20
+	mostName  = 1024
 )
 
 var (
@@ -148,42 +153,58 @@ func report(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, e
 	return rows(a.Object, text, from, limit)
 }
 
-// objects lists the reports that the agent may read.
+// objects lists the reports that the agent may read, from the one behind page on.
+//
+// GOOGLE'S PAGE TOKEN IS NOT HANDED ON: it is the name of the last report that Google came to, which
+// can be one of another app. So the program follows the pages by itself, and page is a name.
 func (h holder) objects(ctx context.Context, c *http.Client, q module.Question, bucket, prefix, page string) (any, error) {
 	query := url.Values{"maxResults": {"1000"}, "fields": {"items(name,size,updated),nextPageToken"}}
-	for name, v := range map[string]string{"prefix": prefix, "pageToken": page} {
+	for name, v := range map[string]string{"prefix": prefix, "startOffset": page} {
 		if v != "" {
 			query.Set(name, v)
 		}
 	}
-	call, err := catalog.New("storage.objects.list", map[string]string{"bucket": bucket}, query, nil)
-	if call, _, err = h.made(call, err); err != nil {
-		return nil, err
-	}
-	var got struct {
-		Items []struct {
-			Name    string      `json:"name"`
-			Size    json.Number `json:"size"`
-			Updated string      `json:"updated"`
-		} `json:"items"`
-		Next string `json:"nextPageToken"`
-	}
-	if err = growth.Make(ctx, c, call, &got); err != nil {
-		return nil, unread(err, q)
-	}
 	var out strings.Builder
-	for _, one := range got.Items {
-		if h.object(one.Name) == nil {
-			fmt.Fprintf(&out, "%s | %s bytes | %s\n", growth.Line(one.Name, 300), one.Size, growth.Line(one.Updated, 40))
+	last := ""
+	for range mostPages {
+		call, err := catalog.New("storage.objects.list", map[string]string{"bucket": bucket}, query, nil)
+		if call, _, err = h.made(call, err); err != nil {
+			return nil, err
 		}
+		var got struct {
+			Items []struct {
+				Name    string      `json:"name"`
+				Size    json.Number `json:"size"`
+				Updated string      `json:"updated"`
+			} `json:"items"`
+			Next string `json:"nextPageToken"`
+		}
+		if err = growth.Make(ctx, c, call, &got); err != nil {
+			return nil, unread(err, q)
+		}
+		for _, one := range got.Items {
+			if one.Name == page || h.object(one.Name) != nil {
+				continue
+			}
+			line := fmt.Sprintf("%s | %s bytes | %s\n", growth.Line(one.Name, mostName), one.Size, growth.Line(one.Updated, 40))
+			if last != "" && out.Len()+len(line) > mostText {
+				return out.String() + "There are more: go on with page " + last + "\n", nil
+			}
+			out.WriteString(line)
+			last = growth.Line(one.Name, mostName)
+		}
+		switch {
+		case got.Next == "" && last == "":
+			return "None of these reports is one that you may read.\n", nil
+		case got.Next == "":
+			return out.String(), nil
+		}
+		query.Set("pageToken", got.Next)
 	}
-	if out.Len() == 0 {
-		out.WriteString("None of these reports is one that you may read.\n")
+	if last == "" {
+		return nil, growth.Refuse("Crewlet looked at %d reports, and you may read none of them. There are more: give a longer prefix, such as stats/installs/installs_com.example.app_2026.", mostPages*1000)
 	}
-	if got.Next != "" && out.Len() <= mostText {
-		fmt.Fprintf(&out, "There are more: go on with page %s\n", got.Next)
-	}
-	return cut(out.String(), "Give a longer prefix, such as stats/installs/installs_com.example.app_2026."), nil
+	return out.String() + "There can be more: go on with page " + last + "\n", nil
 }
 
 // download is an object as it is, which is no JSON.

@@ -138,14 +138,9 @@ func read(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, err
 		return nil, err
 	}
 	r := growth.Reading{Call: call, From: a.From}
-	switch call.Op.ID {
-	case inReporting + "apps.search":
+	if call.Op.ID == inReporting+"apps.search" {
 		r.Cut = func(answer any) (any, error) {
 			return only(answer, "apps", func(one map[string]any) bool { return slices.Contains(h.apps, fmt.Sprint(one["packageName"])) }), nil
-		}
-	case "storage.objects.list":
-		r.Cut = func(answer any) (any, error) {
-			return only(answer, "items", func(one map[string]any) bool { return h.object(fmt.Sprint(one["name"])) == nil }), nil
 		}
 	}
 	if call.Op.As == asBucket {

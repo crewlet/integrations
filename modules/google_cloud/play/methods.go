@@ -207,7 +207,7 @@ func bucketMethods() []row {
 		{"objects.get", "GET b/{bucket}/o/{object}", growth.Read, 0, reports, ""},
 		{"objects.getIamPolicy", "GET b/{bucket}/o/{object}/iam", growth.Read, 0, reports, ""},
 		{"objects.insert", "POST b/{bucket}/o", growth.Never, 0, "", ""},
-		{"objects.list", "GET b/{bucket}/o", growth.Read, 0, reports, ""},
+		{"objects.list", "GET b/{bucket}/o", growth.Never, 0, "", ""},
 		{"objects.move", "POST b/{bucket}/o/{sourceObject}/moveTo/o/{destinationObject}", growth.Never, 0, "", ""},
 		{"objects.patch", "PATCH b/{bucket}/o/{object}", growth.Never, 0, "", ""},
 		{"objects.restore", "POST b/{bucket}/o/{object}/restore", growth.Never, 0, "", ""},

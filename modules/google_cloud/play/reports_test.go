@@ -3,8 +3,10 @@ package play
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -133,10 +135,6 @@ func TestWhoseAReportIs(t *testing.T) {
 	if err != nil || !strings.Contains(said, installs) || strings.Contains(said, games) || strings.Contains(said, "sales") {
 		t.Errorf("an agent is told of %q, %v", said, err)
 	}
-	args := map[string]any{"operation": "storage.objects.list", "path": []any{"bucket=" + files}}
-	if said, err = e.Tool("ada", "read", args); err != nil || !strings.Contains(said, installs) || strings.Contains(said, games) || strings.Contains(said, "sales") {
-		t.Errorf("by the method itself an agent is told of %q, %v", said, err)
-	}
 	_, err = e.Tool("ada", "report", map[string]any{"object": "sales/salesreport_202611.zip"})
 	growthtest.Refused(t, err, "takes the level administer")
 	if len(g.Signed) == 0 || g.Signed[len(g.Signed)-1] != "reader-token" {
@@ -153,6 +151,56 @@ func TestWhoseAReportIs(t *testing.T) {
 	delete(e.Given, "reports_buckets")
 	_, err = e.Tool("ada", "report", map[string]any{})
 	growthtest.Refused(t, err, "has named no bucket")
+}
+
+// AN AGENT IS TOLD OF NO REPORT THAT IT MAY NOT READ, not even by where a list goes on: Google's own
+// page token is the name of the last report on the page.
+func TestAListOfReportsGoesOn(t *testing.T) {
+	e, g := working(t, "read", shop)
+	e.Given["apps"], e.Given["reports_buckets"] = []any{shop, games}, []any{files}
+	g.page = 25
+	want := []string{}
+	for i := range 400 {
+		month := fmt.Sprintf("_%d%02d_", 2000+i/12, 1+i%12)
+		mine := "stats/installs/installs_" + shop + month + "overview.csv"
+		g.objects[mine], g.objects[strings.ReplaceAll(mine, shop, games)] = "Date\n", "Date\n"
+		want = append(want, mine)
+	}
+	var got []string
+	args := map[string]any{}
+	for range 100 {
+		said, err := e.Tool("ada", "report", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(said, games) || strings.Contains(said, base64.StdEncoding.EncodeToString([]byte("stats"))[:6]) {
+			t.Fatalf("an agent is told of %q", said)
+		}
+		next := ""
+		for line := range strings.Lines(said) {
+			if name, _, is := strings.Cut(line, " | "); is {
+				got = append(got, name)
+			} else if _, page, is := strings.Cut(line, "go on with page "); is {
+				next = strings.TrimSpace(page)
+			}
+		}
+		if next == "" {
+			break
+		}
+		args = map[string]any{"page": next}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("an agent is told of %d reports, want %d: %q", len(got), len(want), got)
+	}
+
+	// Nothing of its own for as long as the tool looks.
+	g.page = 1
+	_, err := e.Tool("ada", "report", map[string]any{})
+	growthtest.Refused(t, err, "give a longer prefix")
+	said, err := e.Tool("ada", "report", map[string]any{"prefix": "stats/installs/installs_" + shop + "_2001"})
+	if err != nil || strings.Count(said, "overview.csv") != 12 {
+		t.Errorf("by a prefix an agent is told of %q, %v", said, err)
+	}
 }
 
 // VITALS ARE ASKED FOR AS GOOGLE TAKES THEM: whole days in Pacific time, and up to the day behind

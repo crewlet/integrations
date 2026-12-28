@@ -2,6 +2,7 @@ package play
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -55,6 +56,7 @@ type play struct {
 	apps    map[string]things
 	edits   map[string]*edit
 	objects map[string]string // of the bucket
+	page    int               // how many of them Google lists at once, where that is not all
 	rows    []any             // of any vitals
 
 	reviewing bool         // Google is reviewing changes of the apps
@@ -272,9 +274,17 @@ func (p *play) stored(email string, r *http.Request) (int, any) {
 	}
 	items := []any{}
 	for _, name := range slices.Sorted(maps.Keys(p.objects)) {
-		if strings.HasPrefix(name, r.URL.Query().Get("prefix")) {
-			items = append(items, obj{"name": name, "size": fmt.Sprint(len(p.objects[name])), "updated": "2026-12-01T00:00:00Z"})
+		q := r.URL.Query()
+		after, _ := base64.StdEncoding.DecodeString(q.Get("pageToken"))
+		if !strings.HasPrefix(name, q.Get("prefix")) || name < q.Get("startOffset") || name <= string(after) {
+			continue
 		}
+		if p.page > 0 && len(items) == p.page {
+			// As at Google, the token is the name of the last one on the page.
+			last := items[len(items)-1].(obj)["name"].(string)
+			return 200, obj{"items": items, "nextPageToken": base64.StdEncoding.EncodeToString([]byte(last))}
+		}
+		items = append(items, obj{"name": name, "size": fmt.Sprint(len(p.objects[name])), "updated": "2026-12-01T00:00:00Z"})
 	}
 	return 200, obj{"items": items}
 }

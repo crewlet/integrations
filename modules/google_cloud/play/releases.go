@@ -157,8 +157,10 @@ func release(ctx context.Context, run *module.Run, q module.PlanQuestion) (modul
 		return none, err
 	}
 	return p.commit(ctx, a.App, a.commits, "", func(edit string) ([]step, error) {
-		return p.putting(ctx, call, edit, func(now []map[string]any) (string, []map[string]any, []module.PlanField, error) {
+		var rest []string
+		steps, err := p.putting(ctx, call, edit, func(now []map[string]any) (string, []map[string]any, []module.PlanField, error) {
 			was := releaseWith(now, texts(a.Codes))
+			rest = beside(now, texts(a.Codes))
 			next, err := a.over(was, notes)
 			if err != nil {
 				return "", nil, nil, err
@@ -173,10 +175,28 @@ func release(ctx context.Context, run *module.Run, q module.PlanQuestion) (modul
 			} else {
 				to += "everyone"
 			}
-			// GOOGLE KEEPS WHAT EVERYONE ALREADY HAS beside a new release that is sent alone.
 			return to, []map[string]any{next}, fields, nil
 		})
+		if err == nil && len(rest) > 0 {
+			steps[0].notes = append(steps[0].notes, "This leaves out "+strings.Join(rest, "; ")+". Google does not say whether that stays on the track, so allow this only if it may go.")
+		}
+		return steps, err
 	})
+}
+
+// beside are the releases of a track that go unsaid where the one with these version codes is sent
+// alone, in words.
+//
+// GOOGLE'S EXAMPLES SEND A RELEASE ALONE, and everyone keeps the completed one before it. They do not
+// say what becomes of a draft, of a halted release or of another that is rolling out.
+func beside(now []map[string]any, codes any) []string {
+	var out []string
+	for _, one := range now {
+		if one["status"] != "completed" && codesOf(one["versionCodes"]) != codesOf(codes) {
+			out = append(out, inWords(one))
+		}
+	}
+	return out
 }
 
 const digits = "0123456789"

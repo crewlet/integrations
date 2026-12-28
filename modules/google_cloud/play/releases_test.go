@@ -96,6 +96,26 @@ func TestAReleaseGoesOut(t *testing.T) {
 	growthtest.Refused(t, err, "It is so already")
 }
 
+// AN ADMINISTRATOR IS TOLD WHAT A RELEASE LEAVES OUT, since Google does not say that it stays.
+func TestAReleaseSaysWhatItLeavesOut(t *testing.T) {
+	e, g := shopping(t)
+	g.apps[shop]["tracks/production"] = track("production", built("completed", "41"), built("halted", "42"), built("draft", "43"), obj{"status": "draft"})
+	for code, want := range map[string]string{
+		"44": "This leaves out 42 halted; 43 draft; no version draft. ",
+		"43": "This leaves out 42 halted; no version draft. ",
+	} {
+		plan, err := e.Plan("ada", "release", map[string]any{"app": shop, "track": "production", "version_codes": []any{code}, "status": "completed"})
+		if err != nil || len(plan.Notes) != 2 || !strings.HasPrefix(plan.Notes[1], want) || !strings.Contains(plan.Notes[1], "allow this only if it may go") {
+			t.Errorf("%s is planned with %q, %v, want %q", code, plan.Notes, err, want)
+		}
+	}
+	// A halt sends every one of them, and leaves none out.
+	g.apps[shop]["tracks/production"] = track("production", built("inProgress", "42"), built("draft", "43"))
+	if plan, err := e.Plan("ada", "halt_release", map[string]any{"app": shop, "track": "production"}); err != nil || len(plan.Notes) != 1 {
+		t.Errorf("a halt is planned with %q, %v", plan.Notes, err)
+	}
+}
+
 // What Google would refuse is refused before anything is read.
 func TestAReleaseIsWhole(t *testing.T) {
 	e, g := shopping(t)

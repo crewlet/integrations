@@ -264,7 +264,7 @@ tools:
       object: {about: "To read one: its name, such as stats/installs/installs_com.example.app_202611_overview.csv.", optional: true}
       limit: {about: "How many rows, 1 to 1000. 200 where you leave it out.", kind: number, optional: true}
       from: {about: Which row to go on with. The part before it says the number., kind: number, optional: true}
-      page: {about: "To list more: where to go on. The page before it says so.", optional: true}
+      page: {about: "To list more: the report to go on behind, with the same prefix. The page before it names that one.", optional: true}
     by: program
     writes: false
   read:

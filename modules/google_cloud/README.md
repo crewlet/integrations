@@ -292,6 +292,7 @@ It works as AdMob does: Google Cloud first, one person who signs in for the comp
 - **A change is one edit.** Crewlet opens it, makes up to ten changes in it and commits it, which sends them to Google's review where there is one. If Google refuses any of them, the edit is thrown away and nothing has changed.
 - **What Google is reviewing stays in review.** Until that is over it takes no other change of the app, not even a halt. The agent can take the review back and send all of it again, which an administrator is always asked about.
 - **What is there now is read in one edit, and the change is made in the next.** So what somebody changes in the second between them isn't seen, and the agent's track, listing or product takes its place.
+- **A release is sent alone**, as in Google's examples, and everyone keeps the completed one before it. Google doesn't say whether a draft, a halted release or another rollout on the same track stays. So where there is one, the administrator reads which.
 - **Google keeps one edit for each user of an app.** An agent that reads an app while a change of its own is being sent can end that change. Nothing is changed then, and it is told so.
 - **An agent reaches its own apps and no others**, even where somebody invited its account to more. To look after users it needs all of them, and the developer account named on the form.
 - **A refund counts towards no spending limit.** The administrator reads what the buyer paid.

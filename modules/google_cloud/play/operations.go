@@ -74,6 +74,8 @@ func operations() []growth.Operation {
 			switch {
 			case strings.HasPrefix(r.id, "users.") || strings.HasPrefix(r.id, "grants."):
 				op.Level = "administer"
+			case r.id == "objects.list":
+				op.Why = "the tool report lists the reports that you may read."
 			case as == asBucket && r.class == growth.Never:
 				op.Why = "the bucket is Google's, and Play Console lets nobody write to it."
 			}
