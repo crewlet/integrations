@@ -5,11 +5,11 @@
 # runs one script in Cloud Shell, which says so.
 format: 1
 name: google_cloud
-version: 0.4.0
+version: 0.5.0
 title: Google Cloud
 summary: Each agent has a service account of its own and signs in for an hour at a time. No key is made or downloaded.
 category: cloud
-products: [google_ads, google_analytics, search_console]
+products: [admob, google_ads, google_analytics, search_console]
 hosts:
   - sts.googleapis.com
   - iamcredentials.googleapis.com
@@ -88,6 +88,14 @@ company:
     sql_tools: {kind: toggle, label: Cloud SQL's tools, hint: "Instances, databases and backups.", default: "true", optional: true}
     storage_tools: {kind: toggle, label: Cloud Storage's tools, hint: "Buckets and the objects in them.", default: "true", optional: true}
     projects_tools: {kind: toggle, label: Resource Manager's tools, hint: "Projects and folders, and their allow policies.", default: "true", optional: true}
+    client_id:
+      kind: text
+      label: Client ID
+      hint: "Of an OAuth client in the identity project, for products that a person signs in to, such as AdMob."
+      more: "Make one of the type **Web application** under [Google Auth Platform](https://console.cloud.google.com/auth/clients). The redirect URI that it needs stands on the product's form."
+      optional: true
+      shape: {pattern: "[0-9A-Za-z._-]{1,200}\\.apps\\.googleusercontent\\.com", says: "a client ID, which ends in .apps.googleusercontent.com"}
+    client_secret: {kind: secret, label: Client secret, hint: Beside the client ID., optional: true}
   keeps:
     key: {secret: true, make: es256}
     # What the identity project gives for a token that the engine signed.

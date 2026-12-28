@@ -6,7 +6,7 @@ Each agent has a **service account of its own**, at the level you choose, on the
 
 **Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
 
-Your agents can work in Google's [other products](#googles-other-products) too: Google Ads, Google Analytics or Search Console. They rest on the same setup.
+Your agents can work in Google's [other products](#googles-other-products) too: AdMob, Google Ads, Google Analytics or Search Console. They rest on the same setup.
 
 ## Connect
 
@@ -199,11 +199,36 @@ An agent can have Crewlet wait until an API is on, or off, in one of the project
 
 Each is a product of its own on the same page: connect Google Cloud first, then the product. Its agents don't need anything on your Google Cloud projects.
 
-An agent signs in to all of them as one Google account, `cg-` and its short name, which is in the identity project and says `Made by Crewlet for its agent` and its handle. It is not the account that it has for Google Cloud. The first of the products that you turn the agent on for makes it. It is turned off once the agent is on at none of them, and deleted once none has it. No key is made here either: the engine signs in as it for an hour at a time, with the least that each call needs.
+**In AdMob one person signs in for the company**, since Google lets no service account in there: [its section](#admob) says how. What follows is about the others.
 
-**A person adds the account at Google**, since none of the products lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself.
+An agent signs in to all of these as one Google account, `cg-` and its short name, which is in the identity project and says `Made by Crewlet for its agent` and its handle. It is not the account that it has for Google Cloud. The first of the products that you turn the agent on for makes it. It is turned off once the agent is on at none of them, and deleted once none has it. No key is made here either: the engine signs in as it for an hour at a time, with the least that each call needs.
+
+**A person adds the account at Google**, since none of these lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself.
 
 Crewlet turns the products' APIs on in the identity project, and makes one more account there, `crewlet-reader`, which says `Made by Crewlet to read for the company.` Add it as well and the form lists what there is to choose from. Without it you type that.
+
+### AdMob
+
+**Every agent works as the person who signed in.** Crewlet holds each agent to its own publisher accounts before a call goes out, wherever an ID stands in it.
+
+1. **Connect Google Cloud first**, the setup script too, since Crewlet turns the AdMob API on in the identity project.
+2. In the identity project, open [Google Auth Platform](https://console.cloud.google.com/auth/clients) and make an OAuth client of the type **Web application**. The redirect URI that it needs stands on AdMob's form. It has to be of this project, because Google counts Crewlet's calls for the client's project.
+3. Make the app **Internal** where the person who signs in is in your Google Workspace. Otherwise publish it: Google ends the sign-in of an app in **Testing** after seven days.
+4. Give the client's ID and secret on Google Cloud's page, and save AdMob's form.
+5. **Sign in with Google** as an Administrator or a Manager of your AdMob account. The first level that changes anything needs one more permission, so sign in again once you give an agent that.
+
+Name your publisher accounts on the form, and agents can be given no others.
+
+| Level | What the agent can do |
+|---|---|
+| Read | Read apps, ad units, mediation and the three reports: of the network, of mediation, and of campaigns |
+| Operate | All that, and add apps and ad units, map them to other networks, and change mediation groups and experiments |
+| Administer | All that, and ask you to link an app to its store, to remove a mediation line, or to end an experiment with its treatment |
+
+- **Those three can't be undone**, so an administrator is asked. The rest is made at once. Nothing in AdMob spends money, though a line that is off or has another eCPM changes what you earn.
+- **Google opens ten of the nineteen methods to some companies alone**: all that change something, and those that list mediation groups and mappings. Ask your account manager at Google for them. An agent that is refused one is told so.
+- **Keys of other networks**: what an ad unit is mapped with is taken out of every answer. An administrator reads only the names of the values, and the request itself has them.
+- **Reports** count days in the account's time zone, and say the currency and what Google warns about. Earnings are estimates.
 
 ### Google Ads
 
