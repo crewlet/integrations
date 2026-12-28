@@ -1,0 +1,52 @@
+# A made-up chat that a company's people and its agents talk in. Its program reads threads,
+# and the kit's tests hold it to this.
+format: 1
+name: lounge
+version: 1.0.0
+title: Acme Lounge
+summary: Channels, threads and direct messages.
+category: chat
+hosts: [api.lounge.example.com]
+
+program:
+  protocol: 1
+
+company:
+  keeps:
+    hook_token: {secret: true, make: token}
+
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+  check:
+    get: https://api.lounge.example.com/me
+    account: {id: id, name: name}
+
+auth:
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+webhook:
+  steps:
+    - Add the address, with the token.
+  proof: {kind: token, header: X-Lounge-Token, secret: "{company.hook_token}"}
+  id: id
+  events:
+    - when: {type: message}
+      did: Somebody wrote in a channel
+      do: Answer in the thread, if you have something to say.
+      for:
+        - {account: "named[]", waits: true, because: You were named}
+        - {followers: true, because: You are in this thread}
+      by: from
+      text: text
+      chat: {channel: channel, message: message, thread: thread}
+
+jobs:
+  chat:
+    status:
+      every: 45s
+      set:
+        post: https://api.lounge.example.com/working
+        json: {channel: "{args.channel}", thread: "{args.thread}", says: "{args.text}"}
+    thread: {by: program}

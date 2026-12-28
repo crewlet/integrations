@@ -90,6 +90,16 @@
 // The program is asked anew for each call. So of two that fit when they are planned, the
 // second is refused where the first has left no room for it in the day.
 //
+// # The company's chat
+//
+// [Engine.ChatThread] asks what was said in a thread, as an agent that was woken there. The
+// rest of `jobs.chat` is the definition's alone, and nothing here plays it.
+//
+//	got, err := engine.ChatThread("ada", "C-1", "2.0")
+//	if err != nil || len(got.Messages) != 3 || got.Messages[0].By != "u-7" {
+//		t.Errorf("the thread is %+v, %v", got, err)
+//	}
+//
 // # The company's code
 //
 // [Engine.CodeChange], [Engine.CodeMerge] and the four beside them ask what the engine asks
