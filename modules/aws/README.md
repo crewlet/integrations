@@ -4,6 +4,8 @@ Each agent has an **IAM role of its own** in your [AWS](https://aws.amazon.com) 
 
 **No access key is stored.** Your account trusts a certificate authority that Crewlet makes for this connection, through IAM Roles Anywhere. The authority's key never leaves Crewlet, and one CloudFormation stack says what its certificates open.
 
+**Nobody has tried this version with a real account yet.** It is tested against what AWS documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 You need an administrator of the account that the agents will work in.
