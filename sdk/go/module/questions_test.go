@@ -530,6 +530,83 @@ func TestTheQuestionAboutProjects(t *testing.T) {
 	asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"tracker_projects\""}`)
 }
 
+// THE COMPANY'S PAGES: each question reaches its handler whole, one that finds nothing says so
+// in an empty list, which is no missing answer, and nothing stands beside a refusal.
+func TestTheQuestionsAboutPages(t *testing.T) {
+	const looks = base + `,"agents":[{"handle":"ada"}]`
+	refused := &module.Refused{Said: "The key does not see it."}
+	is := func(got []any, want string) {
+		t.Helper()
+		if fmt.Sprint(got) != want {
+			t.Errorf("the handler has %v, want %s", got, want)
+		}
+	}
+	none := module.Program{Knowledge: module.Knowledge{
+		Search: func(_ context.Context, _ *module.Run, q module.KnowledgeSearchQuestion) ([]module.FoundPage, error) {
+			is([]any{q.Connection, q.Agent.Handle, len(q.Agents), q.Text, q.Within, q.Most}, "[tracker-eu ada 0 deploy [ENG] 15]")
+			return nil, nil
+		},
+		Pages: func(_ context.Context, _ *module.Run, q module.KnowledgePagesQuestion) (module.KnowledgePagesAnswer, error) {
+			is([]any{q.Connection, len(q.Agents), q.Space}, "[tracker-eu 1 TS]")
+			return module.KnowledgePagesAnswer{}, nil
+		},
+		Read: func(_ context.Context, _ *module.Run, q module.KnowledgeReadQuestion) ([]module.WikiPage, error) {
+			is([]any{q.Connection, len(q.Agents), q.IDs, q.Most}, "[tracker-eu 1 [7 8] 65536]")
+			return nil, nil
+		},
+		Spaces: func(_ context.Context, _ *module.Run, q module.KnowledgeSpacesQuestion) ([]string, error) {
+			is([]any{q.Connection, len(q.Agents), q.Keys}, "[tracker-eu 1 [ENG OPS]]")
+			return nil, nil
+		},
+	}}
+	some := module.Program{Knowledge: module.Knowledge{
+		Search: func(context.Context, *module.Run, module.KnowledgeSearchQuestion) ([]module.FoundPage, error) {
+			return []module.FoundPage{{ID: "7", Space: "ENG", Title: "Deploying", URL: "https://wiki.example.com/7", Text: "Tag it.", Above: []string{"Runbooks"}}}, nil
+		},
+		Pages: func(context.Context, *module.Run, module.KnowledgePagesQuestion) (module.KnowledgePagesAnswer, error) {
+			return module.KnowledgePagesAnswer{Pages: []module.ListedPage{{ID: "7", Title: "Deploying", Version: "3"}}}, nil
+		},
+		Read: func(context.Context, *module.Run, module.KnowledgeReadQuestion) ([]module.WikiPage, error) {
+			return []module.WikiPage{{ID: "7", Space: "TS", Title: "Deploying", Version: "3", Text: "Tag it."}, {ID: "8", Gone: true}, {ID: "9", Space: "TS", Over: true}}, nil
+		},
+		Spaces: func(context.Context, *module.Run, module.KnowledgeSpacesQuestion) ([]string, error) {
+			return []string{"ENG"}, nil
+		},
+	}}
+	no := module.Program{Knowledge: module.Knowledge{
+		Search: func(context.Context, *module.Run, module.KnowledgeSearchQuestion) ([]module.FoundPage, error) {
+			return []module.FoundPage{{ID: "7"}}, refused
+		},
+		Pages: func(context.Context, *module.Run, module.KnowledgePagesQuestion) (module.KnowledgePagesAnswer, error) {
+			return module.KnowledgePagesAnswer{Over: true}, refused
+		},
+		Read: func(context.Context, *module.Run, module.KnowledgeReadQuestion) ([]module.WikiPage, error) {
+			return []module.WikiPage{{ID: "7"}}, refused
+		},
+		Spaces: func(context.Context, *module.Run, module.KnowledgeSpacesQuestion) ([]string, error) {
+			return []string{"ENG"}, refused
+		},
+	}}
+	for do, c := range map[string]struct{ question, none, some string }{
+		"knowledge_search": {base + `,"agent":{"handle":"ada"},"text":"deploy","within":["ENG"],"most":15`, `{"pages":[]}`,
+			`{"pages":[{"id":"7","space":"ENG","title":"Deploying","url":"https://wiki.example.com/7","text":"Tag it.","above":["Runbooks"]}]}`},
+		"knowledge_pages": {looks + `,"space":"TS"`, `{"pages":[]}`, `{"pages":[{"id":"7","title":"Deploying","version":"3"}]}`},
+		"knowledge_read": {looks + `,"ids":["7","8"],"most":65536`, `{"pages":[]}`,
+			`{"pages":[{"id":"7","space":"TS","title":"Deploying","version":"3","text":"Tag it."},{"id":"8","gone":true},{"id":"9","space":"TS","over":true}]}`},
+		"knowledge_spaces": {looks + `,"keys":["ENG","OPS"]`, `{"spaces":[]}`, `{"spaces":["ENG"]}`},
+	} {
+		question := `{"do":"` + do + `",` + c.question + `}`
+		asks(t, none, question).ends(`{"answer":` + c.none + `}`)
+		asks(t, some, question).ends(`{"answer":` + c.some + `}`)
+		asks(t, no, question).ends(`{"answer":{"refused":{"said":"The key does not see it."}}}`)
+		asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"` + do + `\""}`)
+	}
+	over := module.Program{Knowledge: module.Knowledge{Pages: func(context.Context, *module.Run, module.KnowledgePagesQuestion) (module.KnowledgePagesAnswer, error) {
+		return module.KnowledgePagesAnswer{Pages: []module.ListedPage{{ID: "7"}}, Over: true}, nil
+	}}}
+	asks(t, over, `{"do":"knowledge_pages",`+looks+`,"space":"TS"}`).ends(`{"answer":{"over":true}}`)
+}
+
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {

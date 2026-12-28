@@ -123,6 +123,16 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		"tracker_projects": {module.ProjectsQuestion{}, struct {
 			Projects []string `json:"projects"`
 		}{}},
+		"knowledge_search": {module.KnowledgeSearchQuestion{}, struct {
+			Pages []module.FoundPage `json:"pages"`
+		}{}},
+		"knowledge_pages": {module.KnowledgePagesQuestion{}, module.KnowledgePagesAnswer{}},
+		"knowledge_read": {module.KnowledgeReadQuestion{}, struct {
+			Pages []module.WikiPage `json:"pages"`
+		}{}},
+		"knowledge_spaces": {module.KnowledgeSpacesQuestion{}, struct {
+			Spaces []string `json:"spaces"`
+		}{}},
 		"code_change": {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
 		"code_checks": {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
 		"code_contains": {module.CodeContainsQuestion{}, struct {

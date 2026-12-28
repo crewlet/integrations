@@ -1,0 +1,57 @@
+# A made-up wiki that a company keeps its pages in, each agent with a token of its own. Its
+# program searches it and hands over the pages of a space, and the kit's tests hold it to this.
+format: 1
+name: binder
+version: 1.0.0
+title: Acme Binder
+summary: Pages in spaces.
+category: docs
+hosts: ["{company.site}.binder.example.com"]
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    site:
+      kind: text
+      label: Site
+      shape: {pattern: "[a-z0-9-]{2,40}", says: "small letters, digits and dashes"}
+    key: {kind: secret, label: API key}
+  keeps:
+    hook_token: {secret: true, make: token}
+  check:
+    get: https://{company.site}.binder.example.com/me
+
+agent:
+  settings:
+    token: {kind: secret, label: Token}
+  check:
+    get: https://{company.site}.binder.example.com/me
+    account: {id: id, name: name}
+
+auth:
+  company:
+    headers: {Authorization: "Bearer {company.key}"}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+
+webhook:
+  steps:
+    - Add the address, with the token.
+  proof: {kind: token, header: X-Binder-Token, secret: "{company.hook_token}"}
+  id: id
+  events:
+    - when: {type: page_changed}
+      did: A page was changed
+      do: See whether it is still right.
+      for: {space: page.space, because: You have its space}
+      tells: {page: {id: page.id, space: page.space}}
+      by: by
+      about: page.id
+      title: page.title
+
+jobs:
+  knowledge:
+    by: program
+    pages: "https://{company.site}.binder.example.com/{space}/{id}"

@@ -160,6 +160,18 @@
 //		t.Errorf("there are %v, %v", got, err)
 //	}
 //
+// # The company's pages
+//
+// Where the definition has `jobs.knowledge`, [Engine.SearchPages] searches as an agent, or as
+// the company where none is named, [Engine.ListPages] and [Engine.ReadPages] ask for the pages
+// of the space that the company's tool skills are in, and [Engine.Spaces] which spaces there
+// are:
+//
+//	got, err := engine.SearchPages("ada", "how do we deploy")
+//	if err != nil || len(got) != 1 || got[0].Title != "Deploying" {
+//		t.Errorf("it finds %+v, %v", got, err)
+//	}
+//
 // # What works once
 //
 // Where a value of the company's is `issued:` with `next:`, the kit asks the vendor for it, by

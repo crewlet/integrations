@@ -4,14 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 )
 
-// maxProjects is how many one question names. The engine asks about more in several.
-const maxProjects = 100
+// keysAtOnce is how many projects or spaces one question names. The engine asks about more in
+// several.
+const keysAtOnce = 100
 
 // tracker is an app that keeps the company's work.
 type tracker struct{ By string }
@@ -24,44 +24,49 @@ func (t *tracker) says() bool { return t != nil && t.By == byProgram }
 // the ones that are there. Each other one is a problem on the connection's page.
 func (e *Engine) TrackerProjects(keys ...string) ([]string, error) {
 	e.t.Helper()
-	switch {
-	case !e.def.Jobs.Tracker.says():
+	if !e.def.Jobs.Tracker.says() {
 		return nil, errors.New("jobs.tracker is not by: program, so the engine does not ask which projects there are")
-	case len(keys) == 0:
-		return nil, errors.New("the engine does not ask about no project")
-	case len(keys) > maxProjects:
-		return nil, fmt.Errorf("these are %d projects, and one question has %d at the most", len(keys), maxProjects)
-	}
-	asked := make([]string, len(keys))
-	for i, key := range keys {
-		asked[i] = strings.ToUpper(strings.TrimSpace(key))
-	}
-	asks := map[string]any{"keys": asked}
-	r, every, err := e.looksAs("tracker_projects", time.Minute, asks)
-	if err != nil {
-		return nil, err
-	}
-	if !every {
-		return nil, errors.New("the engine does not ask while an agent that is on can't sign in: a project may be there for that one")
 	}
 	var answer struct {
 		Projects []string        `json:"projects"`
 		Refused  *module.Refused `json:"refused"`
 	}
-	if err := r.ask(asks, &answer); err != nil {
+	return e.there("project", "tracker_projects", keys, &answer, func() ([]string, *module.Refused) { return answer.Projects, answer.Refused })
+}
+
+// there asks which of the company's keys the app has, each the key of one of what. says is
+// what stands in the answer once the program gave it.
+func (e *Engine) there(what, do string, keys []string, answer any, says func() ([]string, *module.Refused)) ([]string, error) {
+	e.t.Helper()
+	switch {
+	case len(keys) == 0:
+		return nil, fmt.Errorf("the engine does not ask about no %s", what)
+	case len(keys) > keysAtOnce:
+		return nil, fmt.Errorf("these are %d %ss, and one question has %d at the most", len(keys), what, keysAtOnce)
+	}
+	asked := capitals(keys)
+	asks := map[string]any{"keys": asked}
+	r, every, err := e.looksAs(do, time.Minute, asks)
+	if err != nil {
 		return nil, err
 	}
-	if answer.Refused != nil {
-		return nil, e.refused(answer.Refused)
+	if !every {
+		return nil, fmt.Errorf("the engine does not ask while an agent that is on can't sign in: a %s may be there for that one", what)
 	}
-	if answer.Projects == nil {
-		return nil, untaken("it has no projects: name those of the keys that are there, or none in an empty list")
+	if err := r.ask(asks, answer); err != nil {
+		return nil, err
 	}
-	is := func(key string) func(string) bool { return func(k string) bool { return strings.EqualFold(k, key) } }
-	for _, key := range answer.Projects {
+	there, refused := says()
+	if refused != nil {
+		return nil, e.refused(refused)
+	}
+	if there == nil {
+		return nil, untaken("it has no %ss: name those of the keys that are there, or none in an empty list", what)
+	}
+	for _, key := range there {
 		if !slices.ContainsFunc(asked, is(key)) {
-			return nil, untaken("it names the project %q, which is none that was asked about", key)
+			return nil, untaken("it names the %s %q, which is none that was asked about", what, key)
 		}
 	}
-	return slices.DeleteFunc(asked, func(key string) bool { return !slices.ContainsFunc(answer.Projects, is(key)) }), nil
+	return slices.DeleteFunc(asked, func(key string) bool { return !slices.ContainsFunc(there, is(key)) }), nil
 }
