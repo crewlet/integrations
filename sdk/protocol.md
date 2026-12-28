@@ -232,8 +232,9 @@ Every question has these:
 | `module` | The program's own name and version, as the definition has them |
 | `connection` | What the company calls this connection |
 | `company` | What the company answered, and what is kept for it, by the definition's names |
+| `product`, `base` | Of which of the module's products the question is, and what `company` is at the connection that the product's rests on. Both are left out where it is of the module itself |
 
-In `company`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
+In `company` and `base`, and in an agent's `settings`, **a secret is `true`**, and what has no value is left out. A toggle is `true` or `false`, a list is a list of texts, and anything else is a text. A choice's further values stand under its name and their own, as `region.host` does, and so do the named groups of a text's `shape.pattern`.
 
 **A key that the engine makes for the company** (`make: es256` or `make: authority` under `keeps`) is `true` like any secret, and what a vendor is told to trust stands beside it: `key.jwks`, a JSON Web Key Set, with `key.id`, the key's name there, or `authority.certificate`, in PEM.
 
@@ -278,6 +279,21 @@ program:
 ```
 
 Each request names the one whose credential signs it, in `agent`. What one agent's account does not reach, another's may. The vendor can turn one of them away while the others are fine, so go on without that one, and say in the answer what is missing for it.
+
+**A module may have products, which a company connects one by one.** They work with one account of the company's, and each has settings, agents and tools of its own. `module.yaml` is about that account and names them, and each has a definition of its own in `products/<name>.yaml`:
+
+```yaml
+products: [tracker_mail, tracker_forms]
+```
+
+One program answers for all of them, and a question says of which it is:
+
+```json
+{"do": "tool", "module": {"name": "tracker", "version": "1.2.0"}, "product": "tracker_mail", "connection": "tracker_mail",
+ "company": {"domain": "acme.example"}, "base": {"region": "eu", "region.host": "api.eu.example.com", "api_token": true}}
+```
+
+A product's definition can sign its requests with what the company gave for the account (`{base.api_token}`), and names its own hosts. What a request about a product brings is kept at the product's connection, and never in `base`.
 
 **What an answer says to people is shown as one line**: a title of up to 80 characters, a name of up to 200, a sentence of up to 600. The rest is cut. An id is never cut, and one of more than 256 characters is not taken. An address begins with `https://`, and any other is left out.
 
@@ -511,6 +527,7 @@ What does each of these agents have at the vendor? Where the program makes the a
 | `credential` | What was made for it last: the `id` that a [change](#change) gave as `made`, and since when |
 | `applied` | The access that it was given last. An account that has another one now was changed at the vendor |
 | `tried` | When a `create` went out whose end nobody knows, or somebody came back from a [trip](#trip_back) |
+| `beside` | Where else among the module's products the agent is, the module itself by its own name: `[{"name":"tracker_forms","on":true}]`. It is there where it is `on`, or where the engine knows of an account or has a `tried` |
 
 ```json
 {"agents": {
@@ -532,7 +549,8 @@ What does each of these agents have at the vendor? Where the program makes the a
 
 Where a credential is `gone` or `ends` soon, the engine asks for a `mint`, or the person who gave it for another one.
 
-- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, look for the mark that your program puts on the accounts it makes.
+- **No account is an agent's by its name alone**, since anybody can make one with that name. Look by the `id` in `account`. Only where there is a `tried`, or something `beside`, look for the mark that your program puts on the accounts it makes.
+- **Products may share one account of the agent's**, with a right in it for each. The first one makes it, and the next finds it by the mark and gives it its own right. It is `there` for a product where the question has it under `account` or it has that product's right, and `on` only with the right. Turn the account itself off only where nothing beside is `on`, and delete it only where there is nothing `beside`. Else take away the product's own right alone.
 - **What goes wrong with one agent is that one's alone**: `{"refused":{…}}` where a person can do something about it, and else `{"failed":"…"}` with a sentence. An agent you leave out counts as failed, never as one without an account.
 
 ### `change`

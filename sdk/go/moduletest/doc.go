@@ -68,6 +68,23 @@
 //		t.Fatal(err)
 //	}
 //
+// # Several products
+//
+// A module may have products that a company connects one by one. The first engine plays the
+// connection to the module itself, with the account that they share, and [Engine.Product]
+// one that rests on it:
+//
+//	engine := moduletest.New(t, "module.yaml", program, vendor)
+//	engine.Given["key"] = "the-key"
+//	mail := engine.Product("tracker_mail")
+//	mail.Agents["ada"] = &moduletest.Agent{}
+//	if _, err := mail.Change("ada", "create"); err != nil {
+//		t.Fatal(err)
+//	}
+//
+// An agent that is at several of them is a [module.Beside] at each of the others, so a test
+// goes through what becomes of an account that they share.
+//
 // # A text that a person runs
 //
 // [Engine.Draw] has the program write the text for a setting with `run`, by what stands in

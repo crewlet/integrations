@@ -174,6 +174,9 @@ func (r *run) shows(o *outgoing) func(string) string {
 	defer r.mu.Unlock()
 	var all []string
 	hidden := slices.Concat(o.secrets, r.brought, r.def.Company.secrets(r.Given))
+	if r.base != nil {
+		hidden = append(hidden, r.base.def.Company.secrets(r.base.Given)...)
+	}
 	for _, agent := range r.about {
 		hidden = append(hidden, r.def.Agent.secrets(r.Agents[agent].Given)...)
 	}
@@ -231,12 +234,12 @@ type turn struct {
 	*run
 	agent string
 
-	fetched map[string]bool      // what was fetched for it of what the engine renews
-	signed  map[string]time.Time // what signs it of that, and from when each is
+	fetched map[string]bool      // the places of what was fetched for it of what the engine renews
+	signed  map[string]time.Time // those of what signs it of that, and from when each is
 
 	// Where the engine makes the request itself, to fetch such a value.
 	fetch  *fetch
-	asking []string // the values that wait for one another, it last
+	asking []string // the places of the values that wait for one another, it last
 }
 
 // whose is the agent that a request is for: the one it names, or the one that the
@@ -268,8 +271,8 @@ func (t *turn) place(name string) (any, error) {
 	if t.fetch != nil && name == t.fetch.uses {
 		return t.fetch.with, nil
 	}
-	if of == &t.def.Company {
-		if v, is, err := t.renewed(inHalf); is {
+	if of != &t.def.Agent {
+		if v, is, err := t.renewed(name); is {
 			return v, err
 		}
 	}
@@ -283,7 +286,7 @@ func (t *turn) place(name string) (any, error) {
 // given is what was given for the company, or for the agent whose request it is.
 func (t *turn) given(of *party) module.Values {
 	if of != &t.def.Agent {
-		return t.Given
+		return t.companys(of)
 	}
 	if a := t.Agents[t.agent]; a != nil {
 		return a.Given
@@ -539,7 +542,10 @@ func (t *turn) keeps(q request) error {
 	}
 	for place, from := range q.Keeps {
 		of, name := t.def.half(place)
-		if of == nil || of.Keeps[name].By != byProgram {
+		switch {
+		case t.base != nil && of == &t.base.def.Company:
+			return refuse("%q is kept at the connection to %s, and a question about a product keeps nothing there", place, t.base.def.Name)
+		case of == nil || of.Keeps[name].By != byProgram:
 			return refuse("%q is nothing the program brings: write by: program where the definition keeps it", place)
 		}
 		if of == &t.def.Agent && t.agent == "" {

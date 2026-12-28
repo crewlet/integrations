@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,11 +28,7 @@ type definition struct {
 	Version string
 	Hosts   []host
 	Pages   map[string]struct{ URL template }
-	Program *struct {
-		Protocol int
-		Reads    []reading
-		LooksAs  string `yaml:"looks_as"` // "agents", or nothing for the company
-	}
+	Program *program
 	Company party
 	Agent   party
 	Webhook webhook
@@ -45,6 +43,19 @@ type definition struct {
 	Tools map[string]*tool
 	Spend *spends
 	Jobs  jobs
+
+	// Products are the names of the module's, each with a definition of its own in products.
+	// That one has the module's as its base.
+	Products []string
+	products map[string]*definition
+	base     *definition
+}
+
+// program is what a definition says of the module's program.
+type program struct {
+	Protocol int
+	Reads    []reading
+	LooksAs  string `yaml:"looks_as"` // "agents", or nothing for the company
 }
 
 // webhook is how the vendor sends its events.
@@ -95,6 +106,49 @@ func (b byAddress) at(whose string) string {
 // byProgram is what a part of a definition says that the program does.
 const byProgram = "program"
 
+// readModule reads the module.yaml at path, and the file of each product that it names.
+func readModule(path string) (*definition, error) {
+	file, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	d, err := readDefinition(file)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	d.products = map[string]*definition{}
+	for _, name := range d.Products {
+		of := filepath.Join(filepath.Dir(path), "products", name+".yaml")
+		if file, err = os.ReadFile(of); err != nil {
+			return nil, fmt.Errorf("%s names a product %q: %w", path, name, err)
+		}
+		if d.products[name], err = d.product(name, file); err != nil {
+			return nil, fmt.Errorf("%s: %w", of, err)
+		}
+	}
+	return d, nil
+}
+
+// product reads the file of a product of d's. It is a definition like any other, and what
+// it leaves to its module is its name, its version and the program that answers for it.
+func (d *definition) product(name string, file []byte) (*definition, error) {
+	of := &definition{}
+	if err := yaml.Unmarshal(file, of); err != nil {
+		return nil, err
+	}
+	if of.Program == nil {
+		of.Program = &program{}
+	}
+	switch {
+	case of.Name != "" || of.Version != "" || of.Program.Protocol != 0:
+		return nil, errors.New("it has a name, a version or a program.protocol, which are the module's to say")
+	case len(of.Products) > 0:
+		return nil, errors.New("it has products, and only the module has any")
+	}
+	of.Name, of.Version, of.base = name, d.Version, d
+	return of, of.settled()
+}
+
 func readDefinition(file []byte) (*definition, error) {
 	var d definition
 	if err := yaml.Unmarshal(file, &d); err != nil {
@@ -106,33 +160,42 @@ func readDefinition(file []byte) (*definition, error) {
 	case d.Program.Protocol != protocol:
 		return nil, fmt.Errorf("program.protocol is %d, and this kit plays %d", d.Program.Protocol, protocol)
 	}
+	return &d, d.settled()
+}
+
+// settled is why a definition asks for what the engine would not take.
+func (d *definition) settled() error {
 	for _, name := range slices.Sorted(maps.Keys(d.Tools)) {
 		switch t := d.Tools[name]; {
 		case t == nil:
-			return nil, fmt.Errorf("tools.%s says nothing", name)
+			return fmt.Errorf("tools.%s says nothing", name)
 		case t.Asks != nil && slices.Index(classes, t.Asks.For) < 1: // nobody is asked for the first of them
-			return nil, fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
+			return fmt.Errorf("tools.%s asks for %q, and somebody is asked for what is public, spend or admin", name, t.Asks.For)
 		case t.Asks != nil && t.Asks.For == module.ClassSpend && t.By != byProgram:
-			return nil, fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
+			return fmt.Errorf("tools.%s asks for spend, and only a program can say what a call adds to a day: it needs by: program", name)
 		case t.Asks != nil && t.Asks.For == module.ClassSpend && d.Spend == nil:
-			return nil, fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
+			return fmt.Errorf("tools.%s asks for spend, and the definition has no spend, which says of what accounts the company limits that", name)
 		case t.takesFile() && (t.Asks == nil || t.By != byProgram):
-			return nil, fmt.Errorf("tools.%s takes a file, and only what a program plans can send one: it needs by: program and asks", name)
+			return fmt.Errorf("tools.%s takes a file, and only what a program plans can send one: it needs by: program and asks", name)
 		case t.From != "" && !slices.Contains(d.Agent.Access.Levels.all, t.From):
-			return nil, fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
+			return fmt.Errorf("tools.%s is from %q, and agent.access.levels has no such level", name, t.From)
 		}
 	}
-	return &d, nil
+	return nil
 }
 
-// half is the half of the definition that a place begins with, nil for a place in
-// neither, and the place's name in it.
+// half is the half of the definition that a place begins with, nil for a place in none,
+// and the place's name in it. In a product's the company's half of its base is a third.
 func (d *definition) half(place string) (of *party, name string) {
 	switch half, name, _ := strings.Cut(place, "."); half {
 	case "company":
 		return &d.Company, name
 	case "agent":
 		return &d.Agent, name
+	case "base":
+		if d.base != nil {
+			return &d.base.Company, name
+		}
 	}
 	return nil, ""
 }

@@ -21,7 +21,8 @@ import (
 const (
 	ada = `{"handle":"ada","name":"Ada","short":"ada-fdee43","settings":{"team":"shop"},"on":true,"level":"write","scope":["p1"],` +
 		`"grants":[{"permission":"dns","scope":["p1"]},{"permission":"logs"}],"account":{"id":"u-1","name":"crewlet-ada","also":["a-1"]},` +
-		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z"}`
+		`"credential":{"id":"t-1","since":"2026-12-01T00:00:00Z"},"applied":{"level":"read"},"tried":"2026-12-26T00:00:00Z",` +
+		`"beside":[{"name":"tracker_forms","on":false},{"name":"tracker_mail","on":true}]}`
 	bob = `{"handle":"bob","name":"Bob","short":"bob-81b637","settings":{},"on":false}`
 
 	addresses = `"back":"https://crewlet.example.com/trips/tracker-eu","webhook":"https://crewlet.example.com/webhooks/tracker-eu/ada"`
