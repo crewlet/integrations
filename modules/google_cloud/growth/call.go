@@ -1,6 +1,7 @@
 package growth
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/crewlet/integrations/sdk/go/module"
 )
 
 const (
@@ -45,6 +48,12 @@ type Call struct {
 	Path  map[string]string
 	Query url.Values
 	Body  map[string]any // nil for none
+
+	// File is the file that an [Operation.Upload] sends, and Place the argument that the agent
+	// gave it for, such as args.picture. The engine reads it as it sends the call, so no program
+	// can make such a call itself.
+	File  *module.File
+	Place string
 
 	// Header is what else goes with it, such as the account that it goes through.
 	Header http.Header
@@ -164,6 +173,11 @@ func bodyOf(op Operation, text string) (map[string]any, error) {
 			return nil, Refuse("%s takes no body.", op.ID)
 		}
 		return nil, nil
+	case op.Upload:
+		if text != "" && text != "{}" {
+			return nil, Refuse("%s takes a file, and no body.", op.ID)
+		}
+		return nil, nil
 	case len(text) > mostBody:
 		return nil, Refuse("The body has %d KiB, and %d are the most.", len(text)>>10, mostBody>>10)
 	case text == "":
@@ -239,17 +253,35 @@ func (c *Call) Request(ctx context.Context) (*http.Request, error) {
 	if len(c.Query) > 0 {
 		at += "?" + c.Query.Encode()
 	}
-	var body any
-	if c.Body != nil {
-		body = c.Body
+	var req *http.Request
+	var err error
+	switch {
+	case c.Op.Upload != (c.File != nil):
+		return nil, fmt.Errorf("%s: a file goes with an upload, and with nothing else", c.Op.ID)
+	case c.File != nil:
+		req, err = c.upload(ctx, at)
+	case c.Body != nil:
+		req, err = newRequest(ctx, c.Op.Method, at, c.Body)
+	default:
+		req, err = newRequest(ctx, c.Op.Method, at, nil)
 	}
-	req, err := newRequest(ctx, c.Op.Method, at, body)
 	if err != nil {
 		return nil, err
 	}
 	for name, values := range c.Header {
 		req.Header[name] = values
 	}
+	return req, nil
+}
+
+// upload is the request that sends the call's file to that address, whole and as it is.
+func (c *Call) upload(ctx context.Context, at string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, c.Op.Method, at, strings.NewReader(module.FileBytes(c.Place)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", cmp.Or(c.File.Type, "application/octet-stream"))
 	return req, nil
 }
 

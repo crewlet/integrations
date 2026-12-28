@@ -6,7 +6,7 @@ Each agent has a **service account of its own**, at the level you choose, on the
 
 **Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
 
-Your agents can work in Google's [other products](#googles-other-products) too: AdMob, AdSense, Google Ads, Google Analytics or Search Console. They rest on the same setup.
+Your agents can work in Google's [other products](#googles-other-products) too: AdMob, AdSense, Google Ads, Google Analytics, Google Play or Search Console. They rest on the same setup.
 
 ## Connect
 
@@ -280,6 +280,27 @@ It works as AdMob does: Google Cloud first, one person who signs in for the comp
 - **An agent reaches its own properties and no others**, even where somebody added its account to more. That holds for what a call names in its body too, such as an audience or a property that a roll-up takes in. An account is the agent's to read where all of its properties are.
 - **Secrets stay at Google.** The secret of a data stream for the Measurement Protocol is taken out of every answer, so an agent can make one and can't send events with it.
 - **Reports** say the property's time zone and currency, whether Google held rows back or sampled, and what is left of Google's quota for the property.
+
+### Google Play
+
+| Level | In Play Console | What the agent can do |
+|---|---|---|
+| Read | View app information | Read reviews, listings, tracks, vitals and the monthly reports of its apps |
+| Operate | Also Reply to reviews, Manage store presence, Release to testing tracks, Manage testing tracks and Release to production | All that, halt a rollout, make drafts and change who tests. It asks you before customers or testers see anything: a release, a reply, a listing, a price |
+| Administer | Also View financial data and Manage orders and subscriptions, or Admin to change users | All that, and ask you about refunds, buyers' subscriptions, deleted products, taxes, signing keys and users |
+
+- **A change is one edit.** Crewlet opens it, makes up to ten changes in it and commits it, which sends them to Google's review where there is one. If Google refuses any of them, the edit is thrown away and nothing has changed.
+- **What Google is reviewing stays in review.** Until that is over it takes no other change of the app, not even a halt. The agent can take the review back and send all of it again, which an administrator is always asked about.
+- **What is there now is read in one edit, and the change is made in the next.** So what somebody changes in the second between them isn't seen, and the agent's track, listing or product takes its place.
+- **A release is sent alone**, as in Google's examples, and everyone keeps the completed one before it. Google doesn't say whether a draft, a halted release or another rollout on the same track stays. So where there is one, the administrator reads which.
+- **Google keeps one edit for each user of an app.** An agent that reads an app while a change of its own is being sent can end that change. Nothing is changed then, and it is told so.
+- **An agent reaches its own apps and no others**, even where somebody invited its account to more. To look after users it needs all of them, and the developer account named on the form.
+- **A refund counts towards no spending limit.** The administrator reads what the buyer paid.
+- **Several products or prices in one call** aren't read first. An administrator is asked, and sees the new values alone.
+- **Files**: a build has up to 64 MiB, and a picture 15. A larger bundle goes up with Google's own tools, and the agent releases it.
+- **Reports** are in a bucket of Google's that you name on the form, and `crewlet-reader` reads it. Sales and earnings are of the whole developer account, so they take Administer and all of your apps. One of more than 8 MiB is refused with its size.
+- **Two methods aren't offered**, `generatedapks.download` and `systemapks.variants.download`, since a tool can't hand over a file.
+- **Two things nobody knows until it is tried with a real account**: how Google says that an edit has ended, and whether a commit also sends what a person has saved in Play Console and not sent for review yet.
 
 ### Search Console
 

@@ -10,6 +10,7 @@ import (
 	"github.com/crewlet/integrations/modules/google_cloud/adsense"
 	"github.com/crewlet/integrations/modules/google_cloud/analytics"
 	"github.com/crewlet/integrations/modules/google_cloud/cloud"
+	"github.com/crewlet/integrations/modules/google_cloud/play"
 	"github.com/crewlet/integrations/modules/google_cloud/searchconsole"
 	"github.com/crewlet/integrations/sdk/go/module"
 )
@@ -21,6 +22,7 @@ func main() {
 		"adsense":          adsense.Program(),
 		"google_ads":       ads.Program(),
 		"google_analytics": analytics.Program(),
+		"google_play":      play.Program(),
 		"search_console":   searchconsole.Program(),
 	}
 	module.Serve(program)
