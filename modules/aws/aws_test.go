@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -544,7 +545,7 @@ func connected(t *testing.T, a *amazon, with module.Values) *moduletest.Engine {
 }
 
 func refusal(err error) *module.Refused {
-	r, _ := err.(*module.Refused)
+	r, _ := errors.AsType[*module.Refused](err)
 	return r
 }
 

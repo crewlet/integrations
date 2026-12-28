@@ -173,7 +173,7 @@ func listInstances(ctx context.Context, a account, region string) ([]module.Entr
 			is := entry(a, "host", "instances", region, i.ID, map[string]string{"name": name})
 			all = append(all, is)
 			for _, raw := range []string{i.Private, i.Public} {
-				if ip, err := netip.ParseAddr(raw); err == nil {
+				if ip, bad := netip.ParseAddr(raw); bad == nil {
 					all = append(all, module.Entry{At: is.At, Kind: is.Kind, Key: is.Key, Says: map[string]string{"address": ip.String()}})
 				}
 			}
@@ -314,7 +314,7 @@ func bucketsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) (
 			} `xml:"Buckets>Bucket"`
 			Next string `xml:"ContinuationToken"`
 		}
-		err := a.read(ctx, "lister_s3", a.host("s3", a.global), "/", "ListBuckets", from(url.Values{"max-buckets": {"1000"}}, "continuation-token", place), &out)
+		bad := a.read(ctx, "lister_s3", a.host("s3", a.global), "/", "ListBuckets", from(url.Values{"max-buckets": {"1000"}}, "continuation-token", place), &out)
 		for _, b := range out.Items {
 			says := map[string]string{"name": b.Name}
 			if b.Region != "" {
@@ -322,7 +322,7 @@ func bucketsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) (
 			}
 			all = append(all, module.Entry{At: "buckets[" + b.Name + "]", Kind: "bucket", Key: "s3/" + b.Name, Says: says, Relates: []module.Relation{{As: "belongs_to", To: ours}}})
 		}
-		return out.Next, err
+		return out.Next, bad
 	})
 	if err != nil {
 		return module.AtlasAnswer{}, a.refusal(err, "the buckets")
@@ -397,16 +397,16 @@ func dnsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) (modu
 			More  bool   `xml:"IsTruncated"`
 			Next  string `xml:"NextMarker"`
 		}
-		err := a.read(ctx, "lister_dns", a.dnsHost(), "/2013-04-01/hostedzone", "ListHostedZones", from(url.Values{}, "marker", place), &out)
+		bad := a.read(ctx, "lister_dns", a.dnsHost(), "/2013-04-01/hostedzone", "ListHostedZones", from(url.Values{}, "marker", place), &out)
 		for _, z := range out.Zones {
 			if !z.Private {
 				zones = append(zones, z)
 			}
 		}
 		if !out.More {
-			return "", err
+			return "", bad
 		}
-		return out.Next, err
+		return out.Next, bad
 	})
 	if err != nil {
 		return module.AtlasAnswer{}, a.refusal(err, "the zones")

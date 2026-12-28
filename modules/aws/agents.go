@@ -93,9 +93,9 @@ func (a account) readRole(ctx context.Context, name string) (iamRole, error) {
 			Names []string `xml:"ListRolePoliciesResult>PolicyNames>member"`
 			Next  string   `xml:"ListRolePoliciesResult>Marker"`
 		}
-		err := a.iam(ctx, "ListRolePolicies", from(url.Values{"RoleName": {name}}, "Marker", place), &out)
+		bad := a.iam(ctx, "ListRolePolicies", from(url.Values{"RoleName": {name}}, "Marker", place), &out)
 		r.inline = append(r.inline, out.Names...)
-		return out.Next, err
+		return out.Next, bad
 	})
 	return r, err
 }
