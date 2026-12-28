@@ -1,0 +1,637 @@
+# GitHub, for code, issues and pull requests. Each agent works as a GitHub App of its own,
+# which a person creates with a click and Crewlet looks after from there.
+format: 1
+name: github
+version: 0.1.0
+title: GitHub
+summary: Each agent gets a GitHub App of its own, so it reads, reviews and comments as itself.
+category: code
+hosts: ["{company.api}", api.githubcopilot.com]
+
+# The company has no account of its own on GitHub.
+program: {protocol: 1, looks_as: agents}
+
+company:
+  settings:
+    org:
+      kind: text
+      label: Organization
+      hint: "Its name, as in **github.com/acme**. The agents work in its repositories."
+      example: acme
+      shape: {pattern: "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?", says: "letters, digits and single dashes, as in github.com/acme"}
+    url:
+      kind: url
+      label: GitHub address
+      hint: Leave it as it is unless you host GitHub yourself.
+      default: https://github.com
+    api:
+      kind: url
+      label: API address
+      hint: "Leave it as it is on github.com. GitHub Enterprise Server has it at **/api/v3** of its own address."
+      default: https://api.github.com
+    coverage:
+      kind: choice
+      label: Which GitHub activity should reach your agents
+      default: apps
+      options:
+        - {value: apps, label: "Repositories where an agent's app is installed", note: "Nothing else to set up. Each agent hears about its own repositories."}
+        - {value: organization, label: "Every repository in the organization, including new ones", note: Takes a token of an organization owner.}
+    token:
+      kind: secret
+      label: Organization token
+      hint: "A classic token with the scope **admin:org_hook**, or a fine-grained one that may read and write the organization's **webhooks**."
+      more: "Crewlet keeps one webhook in the organization with it and does nothing else. The token never reaches an agent."
+      only: {coverage: organization}
+  keeps:
+    webhook_secret: {secret: true, make: hex}
+    registered: {label: Webhook at GitHub, by: program}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    permissions:
+      contents: {label: Contents, administers: write}
+      issues: {label: Issues}
+      pull_requests: {label: Pull requests}
+      checks: {label: Checks}
+      actions: {label: Actions}
+      deployments: {label: Deployments}
+      workflows:
+        label: Workflows
+        only: write
+        administers: write
+        needs: {contents: write}
+        because: a workflow's file is changed by a push
+    # GitHub gives every app this one, and without it a token finds no repository.
+    always: {metadata: read}
+    scope:
+      label: Repositories
+      one: repository
+      empty: every repository its app is installed on
+      # A token is asked for with the name alone: it holds for the app's own organization.
+      shape: {pattern: "[A-Za-z0-9][A-Za-z0-9-]*/(?P<repo>[A-Za-z0-9._-]+)", says: "a repository's whole name, such as acme/shop"}
+    trips:
+      create: {by: program, label: Create app on GitHub}
+      install: {by: program, label: Install app on GitHub}
+    changes:
+      create:
+        - {say: Create its GitHub App, note: GitHub lets only a person do this. The page is filled in already.}
+        - {say: Install the app in the organization, verb: enable, note: Whoever installs it picks the repositories it covers.}
+      enable: [Turn the app's installation back on]
+      level:
+        - {say: "Change what its tokens may do: {level}", note: GitHub asks a person first where the app itself has less.}
+      scope:
+        - {say: "Let its tokens reach {scope}", note: GitHub asks a person first where the app is not installed there.}
+      disable:
+        - {say: Suspend the app's installation, note: "The app and its key stay, so turning it back on needs nobody at GitHub."}
+      remove:
+        - Uninstall its GitHub App
+        - {say: Delete the app at GitHub, note: GitHub lets only a person do this.}
+  keeps:
+    # GitHub gives it out once, as the app is made. An agent that is off keeps it, or its owner
+    # would have to make another app to turn it on again.
+    private_key: {label: App private key, secret: true, by: program, once: true}
+    # In the place of the one that GitHub made for the app's webhook.
+    webhook_secret: {label: App webhook secret, secret: true, make: hex}
+    registered: {label: Webhook at GitHub, by: program}
+    app_id: {label: App ID, by: program}
+    slug: {label: App, by: program}
+    installation_id: {label: Installation ID, by: program}
+    bot_id: {label: User ID of its bot, by: program}
+    token:
+      label: Token
+      secret: true
+      issued:
+        post: "{company.api}/app/installations/{agent.installation_id}/access_tokens"
+        as: app
+        json: {permissions: "{agent.permissions}", repositories: "{agent.scope.repo}"}
+        value: token
+        expires: expires_at
+  box:
+    env: {GH_CONFIG_DIR: "{box.folder}/gh"}
+    files:
+      # A token lasts an hour and a run may last longer. A variable keeps what it had at the
+      # start, so the token is in the file, which is written again with each new one.
+      gh/hosts.yml: |
+        "{company.url.host}":
+            git_protocol: https
+            user: "{agent.slug}[bot]"
+            oauth_token: "{agent.token}"
+            users:
+                "{agent.slug}[bot]":
+                    oauth_token: "{agent.token}"
+      # Without a version gh takes the files for old ones, and asks GitHub who the token's
+      # person is before it writes them anew. An app is none.
+      gh/config.yml: |
+        version: "1"
+        git_protocol: https
+        prompt: disabled
+    git:
+      host: "{company.url}"
+      user: x-access-token
+      password: "{agent.token}"
+      name: "{agent.slug}[bot]"
+      # GitHub shows a commit as the app's by the number in this address.
+      email: "{agent.bot_id}+{agent.slug}[bot]@users.noreply.{company.url.host}"
+  servers:
+    # GitHub runs it for github.com alone, and an agent's token goes nowhere else.
+    github: {url: "https://api.githubcopilot.com/mcp/", as: tools, only: {company.url: "https://github.com"}}
+
+pages:
+  home: {label: GitHub, url: "{company.url}/"}
+  organization: {label: "{company.org}", url: "{company.url}/{company.org}"}
+  organization_settings:
+    label: ["{company.org}", Settings]
+    url: "{company.url}/organizations/{company.org}/settings"
+    paths: true
+    except: [apps/new]
+  installed_apps: {label: ["{company.org}", Settings, GitHub Apps], url: "{company.url}/organizations/{company.org}/settings/installations"}
+  repository:
+    label: "{args.repository}"
+    url: "{company.url}/{args.repository}"
+    args: {repository: {from: {atlas: repository}}}
+    paths: true
+    except: [raw, archive, zipball, tarball, releases/download, suites/*/logs]
+  personal_tokens: {label: [Settings, Personal access tokens], url: "{company.url}/settings/tokens"}
+
+auth:
+  app:
+    headers: {Authorization: "Bearer {jwt}"}
+    jwt: {algorithm: RS256, key: "{agent.private_key}", issuer: "{agent.app_id}", lasts: 9m}
+  agent:
+    headers: {Authorization: "Bearer {agent.token}"}
+  tools:
+    # Its own choice of tools, and those for workflow runs and their logs.
+    headers: {Authorization: "Bearer {agent.token}", X-MCP-Toolsets: "default,actions"}
+  company:
+    headers: {Authorization: "Bearer {company.token}"}
+
+answers:
+  # GitHub says most of its rate limits with the status of a missing permission.
+  busy:
+    - {status: 403, when: {header.x-ratelimit-remaining: "0"}}
+    - {status: 403, when: {header.retry-after: {present: true}}}
+    - {status: 403, when: {message: {has: secondary rate limit}}}
+  says: message
+  # With every answer. It means something once the hour's allowance is used up.
+  wait: {header: x-ratelimit-reset, when: {header.x-ratelimit-remaining: "0"}}
+
+people:
+  label: GitHub username
+  hint: "The name after **github.com/**. Agents mention the person by it."
+  shape: {pattern: "[A-Za-z0-9_-]+", says: "letters, digits, dashes and underscores"}
+  ignore_case: true
+  mention: "@{id}"
+
+webhook:
+  # What happens in a repository can come from two apps and the organization, each time under the
+  # same id, and wakes an agent once.
+  address: [agent, company]
+  register: {by: program}
+  proof:
+    kind: hmac
+    header: X-Hub-Signature-256
+    hash: sha256
+    value: "sha256={hex}"
+    signs: "{body}"
+    secret: {agent: "{agent.webhook_secret}", company: "{company.webhook_secret}"}
+  # GitHub sends nothing twice by itself, and keeps its log for three days.
+  missed: {by: program, horizon: 72h, pace: 1s}
+  id: header.x-github-delivery
+  # When the thing was last changed, never when it was made: an old comment may be changed today.
+  at: [comment.updated_at, review.submitted_at, workflow_run.updated_at, pull_request.updated_at, issue.updated_at]
+  # What an event is about goes by the repository's number, which outlives another name and a
+  # move. Issues and pull requests are numbered in one row, so one mark tells of both.
+  events:
+    - when: {header.x-github-event: issues, action: opened}
+      did: A GitHub issue was opened
+      do: >-
+        If it is assigned to you, the work is yours. Make any code change it needs in your own checkout, and open the
+        pull request under your own identity. If it is not yours, reassign it to whoever it belongs to. If you were
+        only mentioned, answer what you were asked, in a comment on the issue.
+      for:
+        - {account: "issue.assignees[].login", because: The issue is assigned to you, waits: true}
+        - {mention: issue.body, as: "@{account}", because: The description mentions you, waits: true}
+      by: sender.login
+      about: "{repository.id}#{issue.number}"
+      work: {id: "{repository.id}#{issue.number}", key: "{repository.full_name}#{issue.number}", project: repository.full_name}
+      title: issue.title
+      link: issue.html_url
+      text: issue.body
+      writer: issue.user.login
+      whole: true
+      facts: {Repository: repository.full_name}
+    - when: {header.x-github-event: issues, action: assigned}
+      did: A GitHub issue was assigned
+      do: >-
+        The work is yours. Make any code change it needs in your own checkout, and open the pull request under your
+        own identity. If it is not yours, reassign it to whoever it belongs to.
+      for:
+        - {account: assignee.login, because: The issue was assigned to you, waits: true}
+      by: sender.login
+      about: "{repository.id}#{issue.number}"
+      work: {id: "{repository.id}#{issue.number}", key: "{repository.full_name}#{issue.number}", project: repository.full_name}
+      title: issue.title
+      link: issue.html_url
+      text: issue.body
+      writer: issue.user.login
+      whole: true
+      facts: {Repository: repository.full_name}
+    - when: {header.x-github-event: issues, action: unassigned}
+      did: A GitHub issue was taken from whom it was assigned to
+      do: >-
+        The work is no longer yours. Stop what is still under way on it.
+      for:
+        - {account: assignee.login, because: The issue is no longer assigned to you}
+      by: sender.login
+      about: "{repository.id}#{issue.number}"
+      work: {id: "{repository.id}#{issue.number}", key: "{repository.full_name}#{issue.number}", project: repository.full_name}
+      title: issue.title
+      link: issue.html_url
+      facts: {Repository: repository.full_name}
+    - when: {header.x-github-event: issues, action: edited, changes.body: {present: true}}
+      did: A GitHub issue was changed and now names you
+      do: >-
+        Answer what you were asked, in a comment on the issue.
+      for:
+        - {mention: issue.body, as: "@{account}", except: changes.body.from, because: The description now mentions you, waits: true}
+      by: sender.login
+      about: "{repository.id}#{issue.number}"
+      work: {id: "{repository.id}#{issue.number}", key: "{repository.full_name}#{issue.number}", project: repository.full_name}
+      title: issue.title
+      link: issue.html_url
+      text: issue.body
+      writer: issue.user.login
+      whole: true
+      facts: {Repository: repository.full_name}
+    - when: {header.x-github-event: issues, action: closed}
+      did: A GitHub issue was closed
+      do: >-
+        If the work was yours, stop what is still under way on it. Otherwise this is news and needs no answer.
+      for:
+        - {account: "issue.assignees[].login", because: The issue is assigned to you}
+        - {account: issue.user.login, because: You opened the issue}
+        - {followers: true, because: You take part in the issue}
+      by: sender.login
+      about: "{repository.id}#{issue.number}"
+      work: {id: "{repository.id}#{issue.number}", key: "{repository.full_name}#{issue.number}", project: repository.full_name}
+      title: issue.title
+      link: issue.html_url
+      facts: {Repository: repository.full_name}
+    - when: {header.x-github-event: issues, action: reopened}
+      did: A GitHub issue was opened again
+      do: >-
+        If it is assigned to you, the work is yours again. Read why it was opened again before you go on. If it is not
+        yours, reassign it to whoever it belongs to. If you only take part, this is news and needs no answer.
+      for:
+        - {account: "issue.assignees[].login", because: The issue is assigned to you, waits: true}
+        - {account: issue.user.login, because: You opened the issue}
+        - {followers: true, because: You take part in the issue}
+      by: sender.login
+      about: "{repository.id}#{issue.number}"
+      work: {id: "{repository.id}#{issue.number}", key: "{repository.full_name}#{issue.number}", project: repository.full_name}
+      title: issue.title
+      link: issue.html_url
+      text: issue.body
+      writer: issue.user.login
+      whole: true
+      facts: {Repository: repository.full_name}
+    - when: {header.x-github-event: pull_request, action: opened}
+      did: A GitHub pull request was opened
+      do: >-
+        If you are asked to review it, do that. If you are not the right reviewer, ask whoever is and remove yourself
+        from the reviewers. If it is assigned to you, see it through until it is merged, or reassign it to whoever it
+        belongs to. If you were only mentioned, answer what you were asked, in a comment on it.
+      for:
+        - {account: "pull_request.requested_reviewers[].login", because: You are asked to review it, waits: true}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you, waits: true}
+        - {mention: pull_request.body, as: "@{account}", because: The description mentions you, waits: true}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      text: pull_request.body
+      writer: pull_request.user.login
+      whole: true
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: review_requested}
+      did: Your review of a GitHub pull request was asked for
+      do: >-
+        Review it. If you are not the right reviewer, ask whoever is and remove yourself from the reviewers.
+      for:
+        - {account: requested_reviewer.login, because: You are asked to review it, waits: true}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      text: pull_request.body
+      writer: pull_request.user.login
+      whole: true
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: assigned}
+      did: A GitHub pull request was assigned
+      do: >-
+        See it through until it is merged, or reassign it to whoever it belongs to.
+      for:
+        - {account: assignee.login, because: The pull request was assigned to you, waits: true}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      text: pull_request.body
+      writer: pull_request.user.login
+      whole: true
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: unassigned}
+      did: A GitHub pull request was taken from whom it was assigned to
+      do: >-
+        It is no longer yours to see through. Stop what is still under way on it.
+      for:
+        - {account: assignee.login, because: The pull request is no longer assigned to you}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: edited, changes.body: {present: true}}
+      did: A GitHub pull request was changed and now names you
+      do: >-
+        Answer what you were asked, in a comment on it.
+      for:
+        - {mention: pull_request.body, as: "@{account}", except: changes.body.from, because: The description now mentions you, waits: true}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      text: pull_request.body
+      writer: pull_request.user.login
+      whole: true
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: closed, pull_request.merged: true}
+      did: A GitHub pull request was merged
+      do: >-
+        If it is yours, tell whoever asked for it that it has landed, and close the issue that it was for. Otherwise
+        this is news and needs no answer.
+      for:
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      facts: {Repository: repository.full_name, Into: pull_request.base.ref, Commit: pull_request.merge_commit_sha}
+      tells: {change: {address: pull_request.html_url, state: merged, at: pull_request.merged_at}}
+    - when: {header.x-github-event: pull_request, action: closed}
+      did: A GitHub pull request was closed without being merged
+      do: >-
+        If the work was yours, stop what is still under way on it and find out why. Otherwise this is news and needs
+        no answer.
+      for:
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+      tells: {change: {address: pull_request.html_url, state: closed, at: pull_request.closed_at}}
+    - when: {header.x-github-event: pull_request, action: reopened}
+      did: A GitHub pull request was opened again
+      do: >-
+        If it is yours, see it through until it is merged. Otherwise this is news and needs no answer.
+      for:
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: ready_for_review}
+      did: A GitHub pull request is ready to be reviewed
+      do: >-
+        If you are asked to review it, do that, or ask whoever is the right reviewer and remove yourself. Otherwise
+        this is news and needs no answer.
+      for:
+        - {account: "pull_request.requested_reviewers[].login", because: You are asked to review it, waits: true}
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      text: pull_request.body
+      writer: pull_request.user.login
+      whole: true
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request, action: converted_to_draft}
+      did: A GitHub pull request is a draft again
+      do: >-
+        This is news and needs no answer.
+      for:
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: pull_request.html_url
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request_review, action: submitted, review.state: approved}
+      did: A GitHub pull request was approved
+      do: >-
+        If it is yours, merge it, or say on the pull request what still blocks it. Otherwise this is news and needs no
+        answer.
+      for:
+        - {mention: review.body, as: "@{account}", because: The review mentions you, waits: true}
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: review.html_url
+      text: review.body
+      writer: review.user.login
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request_review, action: submitted, review.state: changes_requested}
+      did: A reviewer asked for changes to a GitHub pull request
+      do: >-
+        If it is yours, it cannot be merged until this is settled. Read the review and the comments on its lines, and
+        settle each. Otherwise this is news and needs no answer.
+      for:
+        - {mention: review.body, as: "@{account}", because: The review mentions you, waits: true}
+        - {account: pull_request.user.login, because: You opened the pull request, waits: true}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: review.html_url
+      text: review.body
+      writer: review.user.login
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: pull_request_review, action: submitted, review.body: {present: true}}
+      did: A GitHub pull request was reviewed, without a verdict
+      do: >-
+        If the review asks you something, answer it on the pull request. If you only take part, this is news and needs
+        no answer.
+      for:
+        - {mention: review.body, as: "@{account}", because: The review mentions you, waits: true}
+        - {account: pull_request.user.login, because: You opened the pull request}
+        - {account: "pull_request.assignees[].login", because: The pull request is assigned to you}
+        - {followers: true, because: You take part in the pull request}
+      by: sender.login
+      about: "{repository.id}#{pull_request.number}"
+      work: {id: "{repository.id}#{pull_request.number}", key: "{repository.full_name}#{pull_request.number}", project: repository.full_name}
+      title: pull_request.title
+      link: review.html_url
+      text: review.body
+      writer: review.user.login
+      facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
+    - when: {header.x-github-event: [issue_comment, pull_request_review_comment], action: created}
+      did: Somebody wrote a comment at GitHub
+      do: >-
+        If the comment asks you something, answer it there. If you only take part, this is news and needs no answer.
+      for:
+        - {mention: comment.body, as: "@{account}", because: The comment mentions you, waits: true}
+        - {account: ["issue.assignees[].login", "pull_request.assignees[].login"], because: It is assigned to you}
+        - {account: [issue.user.login, pull_request.user.login], because: You opened it}
+        - {followers: true, because: You take part in it}
+      by: sender.login
+      about: ["{repository.id}#{issue.number}", "{repository.id}#{pull_request.number}"]
+      work:
+        id: ["{repository.id}#{issue.number}", "{repository.id}#{pull_request.number}"]
+        key: ["{repository.full_name}#{issue.number}", "{repository.full_name}#{pull_request.number}"]
+        project: repository.full_name
+      title: [issue.title, pull_request.title]
+      link: comment.html_url
+      text: comment.body
+      writer: comment.user.login
+      facts: {Repository: repository.full_name, File: comment.path, Line: [comment.line, comment.original_line]}
+    - when: {header.x-github-event: [issue_comment, pull_request_review_comment], action: edited, changes.body: {present: true}}
+      did: A comment at GitHub was changed and now names you
+      do: >-
+        Answer what you were asked, there.
+      for:
+        - {mention: comment.body, as: "@{account}", except: changes.body.from, because: The comment now mentions you, waits: true}
+      by: sender.login
+      about: ["{repository.id}#{issue.number}", "{repository.id}#{pull_request.number}"]
+      work:
+        id: ["{repository.id}#{issue.number}", "{repository.id}#{pull_request.number}"]
+        key: ["{repository.full_name}#{issue.number}", "{repository.full_name}#{pull_request.number}"]
+        project: repository.full_name
+      title: [issue.title, pull_request.title]
+      link: comment.html_url
+      text: comment.body
+      writer: comment.user.login
+      facts: {Repository: repository.full_name, File: comment.path, Line: [comment.line, comment.original_line]}
+    - when: {header.x-github-event: workflow_run, action: completed, workflow_run.conclusion: failure}
+      did: A GitHub workflow run that you started has failed
+      do: >-
+        You started it, so it is yours to fix. Read the log of the job that failed, and correct the cause.
+      for:
+        - {account: workflow_run.actor.login, because: You started the run}
+      by: workflow_run.actor.login
+      tell_author: true
+      about: ["{repository.id}#{workflow_run.pull_requests[0].number}", workflow_run.html_url]
+      work: {id: "{repository.id}#{workflow_run.pull_requests[0].number}", key: "{repository.full_name}#{workflow_run.pull_requests[0].number}", project: repository.full_name}
+      title: ["{workflow_run.name} on {workflow_run.head_branch}", workflow_run.name]
+      link: workflow_run.html_url
+      facts: {Repository: repository.full_name, Branch: workflow_run.head_branch, Commit: workflow_run.head_sha}
+
+jobs:
+  code_host:
+    by: program
+    called: pull request
+    repositories: "{company.url}/{owner}/{name}"
+    changes: "{company.url}/{owner}/{name}/pull/{number}"
+    issues: "{company.url}/{owner}/{name}/issues/{number}"
+    commits: "{company.url}/{owner}/{name}/commit/{commit}"
+    shown: "{repository}#{number}"
+    under: ["{company.org}"]
+    files: true
+
+checks:
+  workflow_run:
+    about: "The latest run of a workflow, on a branch where one is named. Once it is over its state is how it ended, such as success, failure, cancelled, timed_out or skipped, and before that queued or in_progress."
+    needs: "Actions (Read-only)"
+    args:
+      repository: {from: {atlas: repository}}
+      workflow: {shape: {pattern: "[A-Za-z0-9_][A-Za-z0-9_.-]*\\.ya?ml", says: "a workflow's file, such as ci.yml"}}
+      branch: {optional: true, shape: {pattern: "[A-Za-z0-9_][A-Za-z0-9_+-]*(\\.[A-Za-z0-9_+-]+)*(/[A-Za-z0-9_][A-Za-z0-9_+-]*(\\.[A-Za-z0-9_+-]+)*)*", says: "a branch, such as main"}}
+    by: program
+    fields: [state, commit, changed_at]
+    said: "The latest run of {args.workflow} in {args.repository}: {state}."
+    holds: {by: program}
+  run_log_contains:
+    about: "Whether the logs of a workflow's latest finished run hold a text, looked for in up to 8 MiB of packed logs. The logs themselves are never shown. While a newer run is going, that the text is not there is not settled."
+    needs: "Actions (Read-only)"
+    args:
+      repository: {from: {atlas: repository}}
+      workflow: {shape: {pattern: "[A-Za-z0-9_][A-Za-z0-9_.-]*\\.ya?ml", says: "a workflow's file, such as ci.yml"}}
+      text: {shape: {pattern: "[^\\x00-\\x1f\\x7f]+", says: a text in one line}}
+    by: program
+    fields: [found, run_id]
+    said: "The logs of run {run_id} of {args.workflow} in {args.repository} hold the text: {found}."
+    holds: {by: program}
+  checks:
+    about: "How the check runs on a branch, a tag or a commit went, all together: success, failure as soon as one failed, or pending. What an agent's own app reported counts for nothing."
+    needs: "Checks (Read-only)"
+    args:
+      repository: {from: {atlas: repository}}
+      ref: {shape: {pattern: "[A-Za-z0-9_][A-Za-z0-9_+-]*(\\.[A-Za-z0-9_+-]+)*(/[A-Za-z0-9_][A-Za-z0-9_+-]*(\\.[A-Za-z0-9_+-]+)*)*", says: "a branch, a tag or a commit"}}
+    by: program
+    fields: [state, total]
+    said: "All {total} check runs on {args.ref} in {args.repository} together: {state}."
+    holds: {by: program}
+  deployment:
+    about: "The latest deployment of a repository to an environment. Once it is over its state is success, failure, error or inactive, and before that queued, pending, waiting or in_progress."
+    needs: "Deployments (Read-only)"
+    args:
+      repository: {from: {atlas: repository}}
+      environment: {shape: {pattern: "[A-Za-z0-9._+/-]+( [A-Za-z0-9._+/-]+)*", says: "an environment's name, such as production"}}
+    by: program
+    fields: [state, commit, changed_at]
+    said: "The latest deployment of {args.repository} to {args.environment}: {state}."
+    holds: {by: program}
+
+atlas:
+  account: "{company.url}/{company.org}"
+  does: [code_hosting]
+  parts:
+    repositories:
+      by: program
+      label: Repositories
+      needs: "Metadata (Read-only), which every app has"
+      holds: {kind: repository}
+    workflows:
+      by: program
+      label: Workflows
+      needs: "Actions (Read-only)"
+      does: ci
+      holds: {kind: pipeline, under: workflow}
+    deployments:
+      by: program
+      label: Deployments
+      needs: "Deployments (Read-only)"
+      holds:
+        - {kind: pipeline, under: environment}
+        - {relation: deployed_by, from: [endpoint, hostname], to: pipeline}
