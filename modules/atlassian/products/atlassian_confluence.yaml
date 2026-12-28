@@ -1,0 +1,270 @@
+# Confluence on the company's site. The program gives each agent a role in the spaces named
+# here, and keeps a webhook for each event. Confluence signs none of them.
+title: Confluence
+summary: Agents read and write Confluence pages and comments, each with an account of its own.
+category: work
+hosts: ["{base.site}", api.atlassian.com]
+
+program:
+  reads:
+    # Whether the site has the product is asked for with a post.
+    - {post: "https://api.atlassian.com/admin/v2/orgs/*/workspaces"}
+
+company:
+  steps:
+    - "Name the spaces that your agents may work in, and test them."
+  settings:
+    spaces:
+      kind: list
+      label: Spaces
+      hint: "The key of each space that the agents can be given, as in **/wiki/spaces/DOCS**."
+      example: DOCS
+      shape: {pattern: "~?[A-Za-z0-9_]+", says: "a space's key, such as DOCS"}
+  keeps:
+    hook_token: {secret: true, make: hex}
+    hooks: {label: Webhooks, by: program}
+  check: {by: program}
+
+agent:
+  access:
+    by: program
+    levels: program
+    scope:
+      label: Spaces
+      one: space
+      empty: every space named in the connection's settings
+      shape: {pattern: "~?[A-Za-z0-9_]+", says: "a space's key, such as DOCS"}
+    rotates: true
+    changes:
+      create:
+        - {say: "Make its Atlassian service account, or take the one it has already", note: "An agent has one account for Jira and Confluence."}
+        - {say: "Give it Confluence, and the role {level} in {scope}", verb: grant}
+        - {say: "Make its API token for Confluence", verb: mint}
+      enable:
+        - {say: "Give it the role {level} in {scope} again", verb: grant}
+        - {say: "Make a new API token", verb: mint}
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      level: ["Change its role in {scope} to {level}"]
+      scope: ["Move its role to {scope}"]
+      mint:
+        - "Make a new API token"
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      rotate:
+        - "Make a new API token"
+        - {say: "Revoke the tokens it replaces", verb: revoke}
+      retire: ["Revoke its older API tokens for Confluence"]
+      disable:
+        - {say: "Take its roles in Confluence and revoke its API token", note: "Atlassian can't block a service account, so it stays."}
+      revoke: ["Revoke its API tokens for Confluence"]
+      remove:
+        - {say: "Delete its service account, or leave it to the other product", note: "Atlassian keeps what it wrote."}
+  keeps:
+    token: {label: API token, secret: true, by: program}
+    email: {label: Address of its account, by: program}
+
+people:
+  label: Atlassian account ID
+  hint: "Open the person's profile in Jira or Confluence. The ID is the end of its address, after **/people/**."
+  shape: {pattern: "[A-Za-z0-9:_-]+", says: "letters, digits and : _ -"}
+  mention: "[~accountid:{id}]"
+
+tools:
+  search:
+    about: Search pages, blog posts and comments with CQL, Confluence's own query language.
+    args:
+      cql: {about: 'The query, such as space = DOCS AND type = page AND text ~ "release"'}
+      cursor: {about: "next_cursor of the answer before, for more", optional: true}
+    by: program
+    writes: false
+  read_page:
+    about: Read a page or a blog post as Markdown, with its version.
+    args:
+      page: {about: "The page's id, from search or from an event"}
+    by: program
+    writes: false
+  create_page:
+    about: Create a page under your own name.
+    args:
+      space: {about: "The space's key, such as DOCS"}
+      title: {about: "The title. A space has no two pages of one"}
+      text: {about: "The text, in Markdown. Write [~accountid:<id>] to tell somebody of it"}
+      parent: {about: "The id of the page it goes under", optional: true}
+    by: program
+    writes: true
+  update_page:
+    about: Put a new text in place of all that a page has. It is refused if somebody saved the page since you read it.
+    args:
+      page: {about: "The page's id"}
+      version: {about: "The version you read", kind: number}
+      text: {about: "All of the new text, in Markdown. Write [~accountid:<id>] to tell somebody of it"}
+      title: {about: Another title, optional: true}
+      why: {about: "What you changed, in a line for the page's history", optional: true}
+      drop: {about: "Whether what Markdown can't hold, such as a picture, may go", kind: toggle, optional: true}
+    by: program
+    writes: true
+  add_to_page:
+    about: Write at the end of a page, and leave the rest of it as it is.
+    args:
+      page: {about: "The page's id"}
+      text: {about: "What to add, in Markdown. Write [~accountid:<id>] to tell somebody of it"}
+      why: {about: "What you added, in a line for the page's history", optional: true}
+    by: program
+    writes: true
+  read_comments:
+    about: Read the comments on a page, those at its end and those on words of it, with their replies.
+    args:
+      page: {about: "The page's id"}
+    by: program
+    writes: false
+  comment:
+    about: Write a comment at the end of a page, or a reply to a comment.
+    args:
+      page: {about: "The page's id"}
+      text: {about: "The comment, in Markdown. Write [~accountid:<id>] to tell somebody of it"}
+      reply_to: {about: "The id of the comment that you answer", optional: true}
+    by: program
+    writes: true
+  find_user:
+    about: Find a person or an agent by their name, for their account id.
+    args:
+      name: {about: Their name}
+    by: program
+    writes: false
+
+pages:
+  home: {label: Confluence, url: "{base.site}/wiki"}
+
+auth:
+  organization:
+    headers: {Authorization: "Bearer {base.org_key}"}
+  company:
+    basic: {user: "{base.email}", password: "{base.token}"}
+  agent:
+    basic: {user: "{agent.email}", password: "{agent.token}"}
+
+answers:
+  says: ["errors[].title", message]
+
+webhook:
+  register: {by: program}
+  # Confluence signs nothing, and says nowhere what happened. The address that the program
+  # gives it has both the secret and the event.
+  proof: {kind: token, query: token, secret: "{company.hook_token}"}
+  id: ["{query.event}:{comment.id}:{timestamp}", "{query.event}:{page.id}:{timestamp}", "{query.event}:{blog.id}:{timestamp}"]
+  events:
+    - when: {query.event: page_created}
+      did: A Confluence page was created
+      do: >-
+        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way. If it belongs to a teammate, mention them in a comment on it, so that the next change reaches them.
+      for:
+        - {space: page.spaceKey, because: "You lead the unit of this space"}
+      by: userAccountId
+      about: page.id
+      title: page.title
+      link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
+    - when: {query.event: page_updated}
+      did: A Confluence page was changed
+      do: >-
+        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way. If it belongs to a teammate, mention them in a comment on it, so that the next change reaches them.
+      for:
+        - {followers: true, because: You take part in the page}
+        - {space: page.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
+      by: userAccountId
+      about: page.id
+      title: page.title
+      link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
+    - when: {query.event: page_trashed}
+      did: A Confluence page was put in the trash
+      do: >-
+        Stop what still rests on it. Nothing else is needed.
+      for:
+        - {followers: true, because: You take part in the page}
+      by: userAccountId
+      about: page.id
+      title: page.title
+      link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
+    - when: {query.event: page_removed}
+      did: A Confluence page was deleted for good
+      do: >-
+        Stop what still rests on it. Nothing else is needed.
+      for:
+        - {followers: true, because: You take part in the page}
+      by: userAccountId
+      about: page.id
+      title: page.title
+      link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
+    - when: {query.event: blog_created}
+      did: A Confluence blog post was written
+      do: >-
+        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way.
+      for:
+        - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space"}
+      by: userAccountId
+      about: [blog.id, page.id]
+      title: [blog.title, page.title]
+      link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
+      facts: {Space: [blog.spaceKey, page.spaceKey], Page: [blog.id, page.id], Version: [blog.version, page.version]}
+    - when: {query.event: blog_updated}
+      did: A Confluence blog post was changed
+      do: >-
+        A page that changes is no request, so silence is the ordinary answer. Read it if it bears on work that is under way.
+      for:
+        - {followers: true, because: You take part in the post}
+        - {space: [blog.spaceKey, page.spaceKey], because: "You lead the unit of this space, and nobody here follows the post", otherwise: true}
+      by: userAccountId
+      about: [blog.id, page.id]
+      title: [blog.title, page.title]
+      link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
+      facts: {Space: [blog.spaceKey, page.spaceKey], Page: [blog.id, page.id], Version: [blog.version, page.version]}
+    - when: {query.event: comment_created, comment.parent.contentType: {not: comment}}
+      did: Somebody commented on a Confluence page
+      do: >-
+        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+      for:
+        - {followers: true, because: You take part in the page}
+        - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
+      by: userAccountId
+      about: comment.parent.id
+      title: comment.parent.title
+      link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
+      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
+    - when: {query.event: comment_created, comment.parent.contentType: comment, comment.parent.parent.id: {present: true}}
+      did: Somebody replied to a comment on a Confluence page
+      do: >-
+        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+      for:
+        - {followers: true, because: You take part in the page}
+        - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
+      by: userAccountId
+      about: comment.parent.parent.id
+      title: [comment.parent.parent.title, comment.title]
+      link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"
+      facts: {Space: comment.spaceKey, Page: comment.parent.parent.id, Comment: comment.id, Replies to: comment.parent.id}
+    - when: {query.event: comment_updated, comment.parent.contentType: {not: comment}}
+      did: A comment on a Confluence page was changed
+      do: >-
+        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+      for:
+        - {followers: true, because: You take part in the page}
+        - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
+      by: userAccountId
+      about: comment.parent.id
+      title: comment.parent.title
+      link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
+      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
+    - when: {query.event: comment_updated, comment.parent.contentType: comment, comment.parent.parent.id: {present: true}}
+      did: A reply to a comment on a Confluence page was changed
+      do: >-
+        Read the comment with read_comments. If it asks you something, answer it in a reply. If you only take part, silence is the ordinary answer.
+      for:
+        - {followers: true, because: You take part in the page}
+        - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
+      by: userAccountId
+      about: comment.parent.parent.id
+      title: [comment.parent.parent.title, comment.title]
+      link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"
+      facts: {Space: comment.spaceKey, Page: comment.parent.parent.id, Comment: comment.id, Replies to: comment.parent.id}
