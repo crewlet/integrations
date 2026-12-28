@@ -39,11 +39,12 @@ var product = publisher.Product{
 
 // Program answers for the product admob.
 func Program() module.Program {
+	reads, _ := catalog.Find("admob.accounts.get")
 	return module.Program{
 		Company: product.Check, Options: product.Offered,
 		Tools: map[string]module.Tool{
 			"operations":       catalog.Search,
-			"accounts":         accountsTool,
+			"accounts":         product.Accounts(reads),
 			"apps":             lists("admob.accounts.apps.list"),
 			"ad_units":         lists("admob.accounts.adUnits.list"),
 			"mediation_groups": lists("admob.accounts.mediationGroups.list"),
@@ -70,7 +71,8 @@ type publisherAccount struct {
 }
 
 func (a publisherAccount) is() publisher.Account {
-	return publisher.Account{ID: a.ID, Currency: a.Currency, TimeZone: a.TimeZone}
+	return publisher.Account{ID: a.ID, Currency: a.Currency, TimeZone: a.TimeZone,
+		Says: "money in " + growth.Line(a.Currency, 20) + " | days of " + growth.Line(a.TimeZone, 60)}
 }
 
 // list are the accounts that Google lists, which is the one that the person opened last.

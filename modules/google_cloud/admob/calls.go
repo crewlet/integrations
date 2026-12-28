@@ -167,28 +167,6 @@ func lists(id string) module.Tool {
 	}
 }
 
-// accountsTool lists the agent's accounts. Each is read by its ID, since Google lists only the
-// one that the person who signed in opened last.
-func accountsTool(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
-	if len(q.Agent.Scope) == 0 {
-		return nil, growth.Refuse("You have no account. An administrator gives you one on the Agents tab.")
-	}
-	op, _ := catalog.Find("admob.accounts.get")
-	var out strings.Builder
-	for _, id := range q.Agent.Scope {
-		a, err := account(ctx, run.HTTP(publisher.Auth), id)
-		switch {
-		case growth.Came(err, module.OutcomeForbidden) || growth.Came(err, module.OutcomeGone):
-			fmt.Fprintf(&out, "%s | the person who signed in for the company does not reach it\n", id)
-		case err != nil:
-			return nil, told(err, op)
-		default:
-			fmt.Fprintf(&out, "%s | money in %s | days of %s\n", id, growth.Line(a.Currency, 20), growth.Line(a.TimeZone, 60))
-		}
-	}
-	return out.String(), nil
-}
-
 // before reads the mediation group that a call is about, as it is now. Google reads none by its
 // ID alone, so this is its list with one in it.
 func before(ctx context.Context, run *module.Run, call *growth.Call) error {

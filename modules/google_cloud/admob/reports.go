@@ -63,18 +63,6 @@ type asked struct {
 	Limit      float64  `json:"limit"`
 }
 
-// within is all of these as Google takes a list, and refuses one that is not among them.
-func within(what string, all, of []string) ([]any, error) {
-	out := []any{}
-	for _, one := range all {
-		if !slices.Contains(of, one) {
-			return nil, growth.Refuse("%s takes %s, and %q is none.", what, strings.Join(of, ", "), growth.Line(one, 60))
-		}
-		out = append(out, one)
-	}
-	return out, nil
-}
-
 // run asks for the report, and is it as a table.
 func (r report) run(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
 	var a asked
@@ -156,11 +144,11 @@ func (r report) spec(a asked, limit int) (map[string]any, error) {
 	if len(a.Metrics) == 0 {
 		return nil, growth.Refuse("Give at least one of the metrics %s.", strings.Join(r.metrics, ", "))
 	}
-	metrics, err := within("metrics", a.Metrics, r.metrics)
+	metrics, err := publisher.Within("metrics", a.Metrics, r.metrics)
 	if err != nil {
 		return nil, err
 	}
-	dimensions, err := within("dimensions", a.Dimensions, r.dimensions)
+	dimensions, err := publisher.Within("dimensions", a.Dimensions, r.dimensions)
 	if err != nil {
 		return nil, err
 	}
