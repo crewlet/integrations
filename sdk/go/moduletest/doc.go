@@ -172,6 +172,15 @@
 //		t.Errorf("it finds %+v, %v", got, err)
 //	}
 //
+// A page that an administrator publishes is found with [Engine.PagesTitled] and written with
+// [Engine.WritePage], and a tool skill that has no file any more is found with
+// [Engine.PagesLabelled] and taken away with [Engine.DeletePage]:
+//
+//	there, err := engine.PagesTitled("ENG", "Deploying")
+//	...
+//	page, err := engine.WritePage(module.KnowledgeWriteQuestion{ID: there[0].ID, Version: there[0].Version,
+//		Title: "Deploying", Text: "Tag the release."})
+//
 // # What works once
 //
 // Where a value of the company's is `issued:` with `next:`, the kit asks the vendor for it, by

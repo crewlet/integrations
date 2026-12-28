@@ -19,6 +19,10 @@ const (
 	maxAbove   = 50
 	mostListed = 1000
 	mostRead   = 20
+
+	mostTitles   = 50
+	mostPageText = 512 << 10 // bytes of a page that is written
+	mostLabels   = 20
 )
 
 // wiki is an app that keeps the company's pages.
@@ -93,14 +97,52 @@ func (e *Engine) SearchPages(agent, text string, within ...string) ([]module.Fou
 // tool skills are in.
 func (e *Engine) ListPages(space string) (module.KnowledgePagesAnswer, error) {
 	e.t.Helper()
+	return e.listPages(space, nil, "")
+}
+
+// PagesTitled asks for the pages of a space with one of these titles, as the engine does
+// before it has a page written there.
+func (e *Engine) PagesTitled(space string, titles ...string) ([]module.ListedPage, error) {
+	e.t.Helper()
+	switch {
+	case len(titles) == 0:
+		return nil, errors.New("the engine does not look for no title")
+	case len(titles) > mostTitles:
+		return nil, fmt.Errorf("these are %d titles, and one question has %d at the most", len(titles), mostTitles)
+	}
+	answer, err := e.listPages(space, titles, "")
+	return answer.Pages, err
+}
+
+// PagesLabelled asks for the pages of a space that carry this label, as the engine does for
+// the tool skills that were published from a folder.
+func (e *Engine) PagesLabelled(space, label string) ([]module.ListedPage, error) {
+	e.t.Helper()
+	if strings.TrimSpace(label) == "" {
+		return nil, errors.New("the engine does not look for no label")
+	}
+	answer, err := e.listPages(space, nil, label)
+	return answer.Pages, err
+}
+
+func (e *Engine) listPages(space string, titles []string, label string) (module.KnowledgePagesAnswer, error) {
+	e.t.Helper()
 	var none module.KnowledgePagesAnswer
 	switch {
 	case e.def.Jobs.Knowledge == nil:
 		return none, errNoWiki
 	case strings.TrimSpace(space) == "":
 		return none, errors.New("the engine lists the pages of one space, and always names it")
+	case len(titles)+len(label) > 0 && e.def.Program.LooksAs != "":
+		return none, errAgentsAlone
 	}
 	asks := map[string]any{"space": capitals([]string{space})[0]}
+	if len(titles) > 0 {
+		asks["titles"] = titles
+	}
+	if label != "" {
+		asks["label"] = label
+	}
 	r, _, err := e.looksAs("knowledge_pages", time.Minute, asks)
 	if err != nil {
 		return none, err
@@ -115,6 +157,8 @@ func (e *Engine) ListPages(space string) (module.KnowledgePagesAnswer, error) {
 	switch {
 	case answer.Refused != nil:
 		return none, e.refused(answer.Refused)
+	case answer.Over && len(titles)+len(label) > 0:
+		return none, errors.New("the engine publishes nothing where more than 1,000 pages have the title or the label")
 	case answer.Over:
 		return module.KnowledgePagesAnswer{Over: true}, nil
 	case answer.Pages == nil:
@@ -133,6 +177,8 @@ func (e *Engine) ListPages(space string) (module.KnowledgePagesAnswer, error) {
 			return none, untaken("it lists the page %s twice", p.ID)
 		case p.Version != "" && !isName(p.Version):
 			return none, untaken("the version of the page %s is %.120q", p.ID, p.Version)
+		case len(titles) > 0 && !slices.ContainsFunc(titles, is(p.Title)):
+			return none, untaken("it lists the page %s, whose title %q is none of those asked for: it would be written over", p.ID, p.Title)
 		}
 		seen[p.ID] = true
 	}
@@ -200,6 +246,102 @@ func (e *Engine) Spaces(keys ...string) ([]string, error) {
 	}
 	return e.there("space", "knowledge_spaces", keys, &answer, func() ([]string, *module.Refused) { return answer.Spaces, answer.Refused })
 }
+
+// WritePage has a page written with the company's account: a new one, or the one with q.ID as
+// it was at q.Version. The kit gives the question all that every question says. Where the
+// program says that somebody saved the page since, the error is [module.ErrPageMoved].
+func (e *Engine) WritePage(q module.KnowledgeWriteQuestion) (module.WrittenPage, error) {
+	e.t.Helper()
+	var none module.WrittenPage
+	switch {
+	case e.def.Jobs.Knowledge == nil:
+		return none, errNoWiki
+	case e.def.Program.LooksAs != "":
+		return none, errAgentsAlone
+	case strings.TrimSpace(q.Title) == "":
+		return none, errors.New("the engine has no page written without a title")
+	case (q.ID == "") == (q.Space == ""):
+		return none, errors.New("the engine names the space of a new page, or the id of one that is there, and not both or neither")
+	case q.ID != "" && q.Under != "":
+		return none, errors.New("the engine has no page moved: where one stands is up to people")
+	case len(q.Text) > mostPageText:
+		return none, fmt.Errorf("these are %d bytes, and a page has %d at the most", len(q.Text), mostPageText)
+	case len(q.Labels) > mostLabels:
+		return none, fmt.Errorf("these are %d labels, and a page is given %d at the most", len(q.Labels), mostLabels)
+	}
+	asks := map[string]any{"title": q.Title, "text": q.Text}
+	for key, value := range map[string]string{"id": q.ID, "version": q.Version, "under": q.Under} {
+		if value != "" {
+			asks[key] = value
+		}
+	}
+	if q.Space != "" {
+		asks["space"] = capitals([]string{q.Space})[0]
+	}
+	if len(q.Labels) > 0 {
+		asks["labels"] = q.Labels
+	}
+	var answer struct {
+		module.WrittenPage
+		NotMade string          `json:"not_made"`
+		Refused *module.Refused `json:"refused"`
+	}
+	if err := e.publishes("knowledge_write").ask(asks, &answer); err != nil {
+		return none, err
+	}
+	switch page := &answer.WrittenPage; {
+	case answer.Refused != nil:
+		return none, e.refused(answer.Refused)
+	case answer.NotMade != "" && (answer.NotMade != "moved" || q.ID == ""):
+		return none, untaken("not_made is %.120q, and all that it says is moved, of a page that was there", answer.NotMade)
+	case answer.NotMade != "":
+		return none, module.ErrPageMoved
+	case !isName(page.ID):
+		return none, untaken("the id of the page is %.120q", page.ID)
+	case q.ID != "" && page.ID != q.ID:
+		return none, untaken("it has written the page %s, and was asked for %s: a second page of one title is told from the first by nobody", page.ID, q.ID)
+	case page.Version != "" && !isName(page.Version):
+		return none, untaken("the version of the page %s is %.120q", page.ID, page.Version)
+	default:
+		for _, label := range page.Labels {
+			if !slices.ContainsFunc(q.Labels, is(label)) {
+				return none, untaken("the page has the label %.120q, which was not asked for", label)
+			}
+		}
+		page.URL = e.link(page.URL)
+		return *page, nil
+	}
+}
+
+// DeletePage has a page taken away with the company's account.
+func (e *Engine) DeletePage(id string) error {
+	e.t.Helper()
+	switch {
+	case e.def.Jobs.Knowledge == nil:
+		return errNoWiki
+	case e.def.Program.LooksAs != "":
+		return errAgentsAlone
+	case id == "":
+		return errors.New("the engine does not delete no page")
+	}
+	var answer struct {
+		Refused *module.Refused `json:"refused"`
+	}
+	if err := e.publishes("knowledge_delete").ask(map[string]any{"id": id}, &answer); err != nil {
+		return err
+	}
+	if answer.Refused != nil {
+		return e.refused(answer.Refused)
+	}
+	return nil
+}
+
+// publishes is a question that changes the wiki, which the company's account alone signs for.
+func (e *Engine) publishes(do string) *run {
+	return &run{Engine: e, do: do, writes: true, within: time.Minute, memory: &e.memory}
+}
+
+var errAgentsAlone = errors.New("the program looks as the agents, so the engine publishes nothing there: that is done with an account of the company's")
 
 var errNoWiki = errors.New("the definition has no jobs.knowledge, so the engine asks nothing about pages")
 

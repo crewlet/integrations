@@ -607,6 +607,47 @@ func TestTheQuestionsAboutPages(t *testing.T) {
 	asks(t, over, `{"do":"knowledge_pages",`+looks+`,"space":"TS"}`).ends(`{"answer":{"over":true}}`)
 }
 
+// PAGES THAT ARE WRITTEN: a page that somebody saved since is said as the engine reads it, a
+// page taken away says nothing, and a refusal stands alone.
+func TestTheQuestionsThatWritePages(t *testing.T) {
+	refused := &module.Refused{Said: "The page is locked."}
+	program := func(page module.WrittenPage, says error) module.Program {
+		return module.Program{Knowledge: module.Knowledge{
+			Write: func(_ context.Context, _ *module.Run, q module.KnowledgeWriteQuestion) (module.WrittenPage, error) {
+				got := fmt.Sprint(q.Connection, " ", q.ID, " ", q.Version, " ", q.Space, " ", q.Under, " ", q.Title, " ", q.Text, " ", q.Labels)
+				if want := "tracker-eu 7 3 ENG 5 Deploying Tag it. [ops]"; got != want {
+					t.Errorf("the handler has %s, want %s", got, want)
+				}
+				return page, says
+			},
+			Delete: func(_ context.Context, _ *module.Run, q module.KnowledgeDeleteQuestion) error {
+				if q.ID != "7" {
+					t.Errorf("the handler is to delete %q", q.ID)
+				}
+				return says
+			},
+			Pages: func(_ context.Context, _ *module.Run, q module.KnowledgePagesQuestion) (module.KnowledgePagesAnswer, error) {
+				if got := fmt.Sprint(q.Titles, q.Label); got != "[Deploying]ops" {
+					t.Errorf("the handler looks for %s", got)
+				}
+				return module.KnowledgePagesAnswer{}, says
+			},
+		}}
+	}
+	write := `{"do":"knowledge_write",` + base + `,"id":"7","version":"3","space":"ENG","under":"5","title":"Deploying","text":"Tag it.","labels":["ops"]}`
+	remove := `{"do":"knowledge_delete",` + base + `,"id":"7"}`
+	done := module.WrittenPage{ID: "7", Version: "4", URL: "https://wiki.example.com/7", Labels: []string{"ops"}}
+	asks(t, program(done, nil), write).ends(`{"answer":{"id":"7","version":"4","url":"https://wiki.example.com/7","labels":["ops"]}}`)
+	asks(t, program(done, fmt.Errorf("version 4: %w", module.ErrPageMoved)), write).ends(`{"answer":{"not_made":"moved"}}`)
+	asks(t, program(done, refused), write).ends(`{"answer":{"refused":{"said":"The page is locked."}}}`)
+	asks(t, program(done, nil), remove).ends(`{"answer":{}}`)
+	asks(t, program(done, refused), remove).ends(`{"answer":{"refused":{"said":"The page is locked."}}}`)
+	asks(t, program(done, nil), `{"do":"knowledge_pages",`+base+`,"space":"ENG","titles":["Deploying"],"label":"ops"}`).ends(`{"answer":{"pages":[]}}`)
+	for do, question := range map[string]string{"knowledge_write": write, "knowledge_delete": remove} {
+		asks(t, module.Program{}, question).ends(`{"failed":"the program has no answer to \"` + do + `\""}`)
+	}
+}
+
 // THE COMPANY'S CODE: each question reaches its handler whole, and what the handler says of
 // it is written as the engine reads it. A change that is not closed says no time.
 func TestTheQuestionsAboutCode(t *testing.T) {

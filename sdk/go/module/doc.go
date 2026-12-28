@@ -131,8 +131,9 @@
 //
 // A wiki says so under `jobs.knowledge`, and the company chooses it as its knowledge base or
 // doesn't. Its program has every handler of [Program.Knowledge]: a search, which an agent makes
-// with its own account where it has one, and the pages of the space that the company's tool
-// skills are in, as Markdown.
+// with its own account where it has one, the pages of the space that the company's tool skills
+// are in, as Markdown, and the pages that an administrator publishes from a folder, which are
+// written and taken away with the company's account.
 //
 // # What a program can reach
 //
