@@ -62,6 +62,11 @@ type atlassian struct {
 	comments map[string][]row // of a kind
 	versions map[string]row   // of pages and comments, such as pages/7@2
 	watchers map[string][]string
+	labels   map[string][]string // of pages, by their ids
+	lots     int                 // how many pages more the space TEAM has
+	search   []string            // each search, as "who: CQL"
+	found    []row               // what a search finds, in place of the one page
+	refuses  string              // a label that is not taken
 	admin    bool
 
 	deny   map[string]int // a status, by the beginning of "METHOD path"
@@ -81,7 +86,7 @@ func newAtlassian(t *testing.T) *atlassian {
 		actors: map[string]map[string][]string{"ENG": {"10002": {"ana"}, "10101": {}}, "OPS": {"10002": {}, "10101": {}}},
 		spaces: map[string]string{"DOCS": "1", "TEAM": "2"}, mode: "ROLES",
 		assigned: map[string]map[string]string{"1": {}, "2": {}}, granted: map[string]map[string]map[string]struct{}{"1": {}, "2": {}},
-		hooks: map[string][]row{}, pages: map[string]row{}, comments: map[string][]row{}, versions: map[string]row{}, watchers: map[string][]string{}, deny: map[string]int{}, bodies: map[string]string{}, made: 100,
+		hooks: map[string][]row{}, pages: map[string]row{}, comments: map[string][]row{}, versions: map[string]row{}, watchers: map[string][]string{}, labels: map[string][]string{}, deny: map[string]int{}, bodies: map[string]string{}, made: 100,
 	}
 }
 
@@ -383,9 +388,31 @@ func (a *atlassian) confluence(w http.ResponseWriter, r *http.Request, path []st
 			}
 			say(w, answer)
 		case path[3] == "search" && len(path) == 4:
+			who := "the company"
+			if one := a.whose(r.Header.Get("Authorization"), "confluence"); one != nil {
+				who = one.Name
+			}
+			a.search = append(a.search, who+": "+r.URL.Query().Get("cql"))
+			if a.found != nil {
+				say(w, row{"results": a.found})
+				return
+			}
 			say(w, row{"results": []row{{"content": row{"id": "7", "type": "page", "title": "@@@hl@@@Release@@@endhl@@@ &amp; more"}, "excerpt": "how we @@@hl@@@release@@@endhl@@@", "url": "/spaces/DOCS/pages/7"}}, "_links": row{"next": "/rest/api/search?cursor=more&cql=x"}})
 		case path[3] == "search":
 			say(w, row{"results": []row{{"user": row{"accountId": "ana", "displayName": "Ana"}}}})
+		case path[3] == "content":
+			var sent []struct{ Prefix, Name string }
+			_ = json.Unmarshal(body, &sent)
+			for _, l := range sent {
+				if l.Name == a.refuses {
+					no(http.StatusBadRequest, "it is no label")
+					return
+				}
+			}
+			for _, l := range sent {
+				a.labels[path[4]] = append(a.labels[path[4]], l.Name)
+			}
+			say(w, row{"results": sent})
 		case path[3] == "space":
 			a.permission(w, r, a.spaces[path[4]], path[6:], body, no)
 		}
@@ -407,17 +434,68 @@ func (a *atlassian) confluence(w http.ResponseWriter, r *http.Request, path []st
 		if len(path) == 1 {
 			rows := []row{}
 			for key, id := range a.spaces {
-				if key == r.URL.Query().Get("keys") {
+				if key == r.URL.Query().Get("keys") || slices.Contains(strings.Split(r.URL.Query().Get("ids"), ","), id) {
 					rows = append(rows, row{"id": id, "key": key, "name": "Space " + key})
 				}
 			}
 			say(w, row{"results": rows})
 			return
 		}
+		if path[2] == "pages" || path[2] == "content" {
+			a.listing(w, r, path[1], path[2])
+			return
+		}
 		a.space(w, r, path[1], path[2], body, no)
+	case "labels":
+		a.listing(w, r, r.URL.Query().Get("space-id"), path[1])
 	default:
 		a.content(w, r, path, body, no)
 	}
+}
+
+// listing is the pages of a space, two at a time, or its labels, or the pages with a label. One
+// in the trash is there for whoever does not say which pages they want.
+func (a *atlassian) listing(w http.ResponseWriter, r *http.Request, space, what string) {
+	q := r.URL.Query()
+	rows, labels := []row{}, map[string]bool{}
+	for _, key := range slices.Sorted(maps.Keys(a.pages)) {
+		p := a.pages[key]
+		id := p["id"].(string)
+		has := a.labels[id]
+		label, byLabel := strings.CutPrefix(what, "l-")
+		if !strings.HasPrefix(key, "pages/") || p["spaceId"] != space || byLabel && !slices.Contains(has, label) {
+			continue
+		}
+		for _, l := range has {
+			labels[l] = true
+		}
+		// It finds more than was asked for, and nothing says that it doesn't.
+		if q.Get("status") != "" && p["status"] != q.Get("status") || !strings.Contains(strings.ToLower(p["title"].(string)), strings.ToLower(q.Get("title"))) {
+			continue
+		}
+		rows = append(rows, row{"id": id, "title": p["title"], "status": p["status"], "version": p["version"]})
+	}
+	if what == "content" {
+		rows = nil
+		for l := range labels {
+			rows = append(rows, row{"id": "l-" + l, "name": l, "prefix": "global"})
+		}
+		say(w, row{"results": rows})
+		return
+	}
+	size := 2
+	if space == "2" {
+		size = 250
+		for i := range a.lots {
+			rows = append(rows, row{"id": fmt.Sprint(9000 + i), "title": fmt.Sprint("Page ", i), "status": "current", "version": row{"number": 1}})
+		}
+	}
+	from, _ := strconv.Atoi(q.Get("cursor"))
+	links := row{}
+	if from+size < len(rows) {
+		links["next"] = fmt.Sprintf("/wiki/api/v2/spaces/%s/pages?cursor=%d", space, from+size)
+	}
+	say(w, row{"results": rows[min(from, len(rows)):min(from+size, len(rows))], "_links": links})
 }
 
 func (a *atlassian) space(w http.ResponseWriter, r *http.Request, id, what string, body []byte, no func(int, string)) {
@@ -526,9 +604,17 @@ func (a *atlassian) content(w http.ResponseWriter, r *http.Request, path []strin
 			return
 		}
 		say(w, row{"results": rows})
+	case len(path) == 1 && r.Method == http.MethodGet:
+		rows := []row{}
+		for _, id := range strings.Split(r.URL.Query().Get("id"), ",") {
+			if p := a.pages[kind+"/"+id]; p != nil && p["status"] == r.URL.Query().Get("status") {
+				rows = append(rows, p)
+			}
+		}
+		say(w, row{"results": rows})
 	case len(path) == 1:
 		id := a.next()
-		a.pages[kind+"/"+id] = row{"id": id, "title": sent["title"], "version": row{"number": 1}, "body": row{"storage": sent["body"]}, "_links": row{"webui": "/spaces/DOCS/pages/" + id}}
+		a.pages[kind+"/"+id] = row{"id": id, "title": sent["title"], "spaceId": sent["spaceId"], "parentId": sent["parentId"], "status": "current", "version": row{"number": 1}, "body": row{"storage": sent["body"]}, "_links": row{"webui": "/spaces/DOCS/pages/" + id}}
 		say(w, a.pages[kind+"/"+id])
 	case a.pages[kind+"/"+path[1]] == nil:
 		no(http.StatusNotFound, "no such page")
@@ -540,13 +626,26 @@ func (a *atlassian) content(w http.ResponseWriter, r *http.Request, path []strin
 			}
 		}
 		say(w, row{"results": rows})
+	case r.Method == http.MethodDelete:
+		a.pages[kind+"/"+path[1]]["status"] = "trashed"
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPut:
 		p := a.pages[kind+"/"+path[1]]
+		if fmt.Sprint(sent["version"].(row)["number"]) != fmt.Sprint(numberOf(p)+1) {
+			no(http.StatusConflict, "Version must be incremented")
+			return
+		}
 		p["title"], p["version"], p["body"] = sent["title"], sent["version"], row{"storage": sent["body"]}
 		say(w, p)
 	default:
 		say(w, a.pages[kind+"/"+path[1]])
 	}
+}
+
+// numberOf is the version of a page, which a test wrote as a number and a request as JSON.
+func numberOf(p row) int {
+	n, _ := strconv.Atoi(fmt.Sprint(p["version"].(row)["number"]))
+	return n
 }
 
 func (a *atlassian) hook(w http.ResponseWriter, r *http.Request, product string, path []string, body []byte, no func(int, string)) {

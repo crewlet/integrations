@@ -13,9 +13,12 @@ import (
 // a field that is there and empty, such as an assignee that is nobody.
 var issueTools = map[string]module.Tool{"create_issue": createIssue, "update_issue": updateIssue}
 
-// asAgent is the product as the agent that calls. A SERVICE ACCOUNT'S TOKEN WORKS HERE ALONE,
-// and not at the site's own address.
-func asAgent(run *module.Run, q module.ToolQuestion) api {
+// asAgent is the product as the agent that calls.
+func asAgent(run *module.Run, q module.ToolQuestion) api { return atGateway(run, q.Question) }
+
+// atGateway is the product as the agent that a question is about. A SERVICE ACCOUNT'S TOKEN
+// WORKS HERE ALONE, and not at the site's own address.
+func atGateway(run *module.Run, q module.Question) api {
 	p := catalog[q.Product]
 	return api{http: run.HTTP("agent"), name: p.title, root: admin + "/ex/" + p.word + "/" + url.PathEscape(q.Base.Text("cloud_id"))}
 }

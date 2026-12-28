@@ -46,23 +46,26 @@ func (c *confluence) byRoles(ctx context.Context) (bool, error) {
 // rows reads a listing of version 2 to its end. THE CURSOR IS TAKEN OUT OF THE LINK, which is
 // relative to the site at one address and to something else at another.
 func rows[T any](ctx context.Context, a api, path, query string) ([]T, error) {
-	return pages(func(cursor string) ([]T, string, error) {
-		at := path + "?limit=250" + query
-		if cursor != "" {
-			at += "&cursor=" + url.QueryEscape(cursor)
-		}
-		var page struct {
-			Results []T `json:"results"`
-			Links   struct {
-				Next string `json:"next"`
-			} `json:"_links"`
-		}
-		if err := a.get(ctx, at, &page); err != nil {
-			return nil, "", err
-		}
-		next, err := cursorIn(page.Links.Next)
-		return page.Results, next, err
-	})
+	return pages(func(cursor string) ([]T, string, error) { return rowsAt[T](ctx, a, path, query, cursor) })
+}
+
+// rowsAt reads the part of a listing at a cursor, and says where the next one is.
+func rowsAt[T any](ctx context.Context, a api, path, query, cursor string) (some []T, next string, err error) {
+	at := path + "?limit=250" + query
+	if cursor != "" {
+		at += "&cursor=" + url.QueryEscape(cursor)
+	}
+	var page struct {
+		Results []T `json:"results"`
+		Links   struct {
+			Next string `json:"next"`
+		} `json:"_links"`
+	}
+	if err := a.get(ctx, at, &page); err != nil {
+		return nil, "", err
+	}
+	next, err = cursorIn(page.Links.Next)
+	return page.Results, next, err
 }
 
 // permission is what somebody may do in a space.

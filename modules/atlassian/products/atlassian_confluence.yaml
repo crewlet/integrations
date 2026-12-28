@@ -62,6 +62,11 @@ agent:
     token: {label: API token, secret: true, by: program}
     email: {label: Address of its account, by: program}
 
+jobs:
+  knowledge:
+    by: program
+    pages: "{base.site}/wiki/spaces/{space}/pages/{id}"
+
 people:
   label: Atlassian account ID
   hint: "Open the person's profile in Jira or Confluence. The ID is the end of its address, after **/people/**."
@@ -169,6 +174,7 @@ webhook:
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
       text: fetched.text
+      tells: {page: {id: page.id, space: page.spaceKey}}
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_updated}
       fetch: {by: program}
@@ -185,6 +191,7 @@ webhook:
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
       text: fetched.text
+      tells: {page: {id: page.id, space: page.spaceKey}}
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_trashed}
       did: A Confluence page was put in the trash
@@ -197,6 +204,7 @@ webhook:
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      tells: {page: {id: page.id, space: page.spaceKey}}
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_removed}
       did: A Confluence page was deleted for good
@@ -209,7 +217,15 @@ webhook:
       about: page.id
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
+      tells: {page: {id: page.id, space: page.spaceKey}}
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
+    # Both are news to the engine alone, which looks again at a page that may be a tool skill.
+    - when: {query.event: page_moved}
+      did: A Confluence page was moved
+      tells: {page: {id: page.id, space: page.spaceKey}}
+    - when: {query.event: page_restored}
+      did: A Confluence page came back from the trash
+      tells: {page: {id: page.id, space: page.spaceKey}}
     - when: {query.event: blog_created}
       fetch: {by: program}
       did: A Confluence blog post was written
