@@ -240,6 +240,8 @@ In `company` and `base`, and in an agent's `settings`, **a secret is `true`**, a
 
 **Each agent has a `short`** beside its `handle` and its `name`: the front of the handle and a part of its hash, 27 characters at the most, such as `ada-fdee43`. It is what `{agent.short}` stands for in the definition, for a vendor that allows few characters. No two agents share one, so name what you make for an agent by it, and never cut a handle yourself.
 
+**`{agent.scope.first}` stands for the entry of its scope that a person named first**, for what takes a single one, such as a tool's default project. It can stand in a box, a request or a header, but not in a host. Every agent has to name an entry then (`agent.access.scope` with `required: true`), and no group in the scope's pattern can have the name `first`. The kit fills it in where a request has it, and draws no box.
+
 The definition decides what is asked:
 
 | `do` | Asked where the definition has | May write | `until` is |
@@ -636,7 +638,7 @@ The answer `{}` says that the step is done. It can have more:
 | `off`, `gone` | `true` where the account can't be used any more, and where there is none any more |
 | `dead` | The names under `agent.keeps` (`by: program`) whose value works no longer. The engine forgets them, as it does after a `revoke` all secrets but one [given out once](#a-secret-given-out-once) |
 | `did` | What was done, where the step's sentence does not say it |
-| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most |
+| `settles` | How long the vendor takes until the change holds, in `s`, `m` or `h`, such as `"90s"`. An hour at the most. Until then an answer of [`accounts`](#accounts) that says otherwise counts as one from before the change, and nobody is told of a change by hand. A `refused` and a `failed` count as they are |
 | `waits` | What a person has to do first: `{"for":"Approve the app.","url":"https://example.com/apps"}`. Where that is a [trip](#trip), its name stands under `trip` in place of the `url`, and the agent's row has its button. It never stands beside a `refused` |
 
 - **A credential is in no answer.** The request that makes one [`keeps`](#requests) it, and a change that was to make one and has kept none by its last step has failed. One that a [trip](#trip_back) has brought by then counts too, but for a `rotate`. Where a result has `unkept`, delete what was made, and answer `failed`.
