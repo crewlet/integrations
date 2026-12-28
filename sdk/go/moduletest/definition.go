@@ -63,9 +63,14 @@ type webhook struct {
 	Address  texts // "company", "agent" where each has one of its own, or both
 	Steps    byHand
 	Register struct{ By string }
-	Proof    struct{ Secret byAddress }
-	Missed   struct{ By string }
-	Events   []yaml.Node
+	Proof    struct {
+		Header string
+		Secret byAddress
+	}
+	Missed struct{ By string }
+	Events []event
+
+	reads []string // the headers that the definition reads
 }
 
 // byAddress is what proves an event, by whose address it comes to. One for all is under "".

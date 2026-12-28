@@ -81,6 +81,12 @@
 //		return module.TripBackAnswer{}, token.Err()
 //	}
 //
+// # What an event leaves out
+//
+// Where the vendor tells that a comment was written and not what it says, the event has
+// `fetch: {by: program}` in the definition, and [Program.Fetch] looks up the rest. What the
+// event then wakes, shows and links to can be read from `fetched.<path>`.
+//
 // # The company's chat
 //
 // An app that the company's people and agents talk in says so under `jobs.chat`, and its
