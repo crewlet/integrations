@@ -73,6 +73,11 @@ type Program struct {
 	// `jobs.chat.thread`. The agent that is shown it waits meanwhile, five seconds at the most.
 	ChatThread func(ctx context.Context, run *Run, q ChatThreadQuestion) (ChatThreadAnswer, error)
 
+	// TrackerProjects says which of these projects the tracker has, by their keys, for
+	// `jobs.tracker: {by: program}`. One that it leaves out is a problem that a person puts
+	// right, so an error is better than a list that may lack some.
+	TrackerProjects func(ctx context.Context, run *Run, q ProjectsQuestion) ([]string, error)
+
 	// Code answers for the company's code, for `jobs.code_host`.
 	Code Code
 
@@ -234,6 +239,11 @@ func (p Program) ask(ctx context.Context, run *Run, do string, question json.Raw
 		return ask(ctx, run, do, question, orRefuses(p.Fetch))
 	case "chat_thread":
 		return ask(ctx, run, do, question, orRefuses(p.ChatThread))
+	case "tracker_projects":
+		if p.TrackerProjects == nil {
+			break
+		}
+		return ask(ctx, run, do, question, p.projects)
 	}
 	return p.Code.ask(ctx, run, do, question)
 }

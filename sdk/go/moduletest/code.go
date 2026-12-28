@@ -37,6 +37,7 @@ var (
 type jobs struct {
 	Chat     *chat
 	CodeHost *codeHost `yaml:"code_host"`
+	Tracker  *tracker
 }
 
 // codeHost is an app that has the company's code.

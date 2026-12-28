@@ -120,6 +120,9 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 			Undo   *planWrite  `json:"undo"`
 		}{}},
 		"chat_thread": {module.ChatThreadQuestion{}, module.ChatThreadAnswer{}},
+		"tracker_projects": {module.ProjectsQuestion{}, struct {
+			Projects []string `json:"projects"`
+		}{}},
 		"code_change": {module.CodeChangeQuestion{}, module.CodeChangeAnswer{}},
 		"code_checks": {module.CodeChecksQuestion{}, module.CodeChecksAnswer{}},
 		"code_contains": {module.CodeContainsQuestion{}, struct {

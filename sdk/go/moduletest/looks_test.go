@@ -659,6 +659,7 @@ func TestEachQuestionHasItsHandler(t *testing.T) {
 			"the program has Code.Files, and jobs.code_host does not say files: true",
 			"the program has Code.File, and jobs.code_host does not say files: true",
 		}},
+		"none about projects": {tracks(t), module.Program{}, []string{"jobs.tracker is by: program, and the program has no TrackerProjects"}},
 		"none about an event": {fetchingBoard(t), fetching(nil), []string{"an event's fetch is by: program, and the program has no Fetch"}},
 		"one about an event that asks for none": {board, fetching(has[module.FetchQuestion](module.FetchAnswer{})), []string{
 			"the program has Fetch, and an event's fetch is not by: program",
