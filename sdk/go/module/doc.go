@@ -123,6 +123,13 @@
 // projects there are has [Program.TrackerProjects]: a key with a typo in it, on a unit of the
 // company's, is then said to somebody.
 //
+// # The company's pages
+//
+// A wiki says so under `jobs.knowledge`, and the company chooses it as its knowledge base or
+// doesn't. Its program has every handler of [Program.Knowledge]: a search, which an agent makes
+// with its own account where it has one, and the pages of the space that the company's tool
+// skills are in, as Markdown.
+//
 // # What a program can reach
 //
 // It is a WebAssembly command for WASI preview 1, which Go builds by itself:

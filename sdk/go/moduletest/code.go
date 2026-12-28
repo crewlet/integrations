@@ -38,6 +38,8 @@ type jobs struct {
 	Chat     *chat
 	CodeHost *codeHost `yaml:"code_host"`
 	Tracker  *tracker
+
+	Knowledge *wiki
 }
 
 // codeHost is an app that has the company's code.

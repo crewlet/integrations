@@ -406,6 +406,9 @@ func (t *turn) allows(q request) (*outgoing, error) {
 	if o.writes && t.own && (a == nil || !a.ofAgent()) {
 		return nil, refuse("the question %q changes things in the name of its agent alone, and %q signs with nothing of an agent's", t.do, q.As)
 	}
+	if t.alone && a != nil && !a.ofAgent() {
+		return nil, refuse("the question %q is about what this agent may see, and %q signs with nothing of the agent's", t.do, q.As)
+	}
 	if a != nil {
 		if err := t.signs(o, a, q.As); err != nil {
 			return nil, err
