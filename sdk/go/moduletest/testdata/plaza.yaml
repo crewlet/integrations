@@ -24,12 +24,13 @@ company:
         - {value: south, label: South, with: {host: south}}
   keeps:
     owner: {label: Owner, by: program}
+  check: {by: program}
 
 agent:
   keeps:
     token: {label: Token, secret: true, by: program}
     app: {label: App ID, by: program}
-    proof: {label: What proves the app's events, secret: true, make: token}
+    proof: {label: What proves the app's events, secret: true, by: program}
   access:
     by: program
     levels:
