@@ -66,6 +66,14 @@ func eithers(t *testing.T, definition, sign string) (engine *moduletest.Engine, 
 		Change: func(context.Context, *module.Run, module.ChangeQuestion) (module.ChangeAnswer, error) {
 			return module.ChangeAnswer{}, nil
 		},
+		Knowledge: bound(module.Knowledge{Search: func(_ context.Context, _ *module.Run, q module.KnowledgeSearchQuestion) ([]module.FoundPage, error) {
+			whose := "the company's"
+			if q.Agent != nil {
+				whose = q.Agent.Handle
+			}
+			*heard = append(*heard, whose)
+			return nil, nil
+		}}).Knowledge,
 		Tools: map[string]module.Tool{"list": func(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"sales", nil)
 			if err != nil {
@@ -86,6 +94,9 @@ func eithers(t *testing.T, definition, sign string) (engine *moduletest.Engine, 
 	}
 	if strings.Contains(definition, "access: {by: program}") {
 		p.Options = nil // there is nothing to choose from
+	}
+	if !strings.Contains(definition, "jobs:") {
+		p.Knowledge = module.Knowledge{}
 	}
 	engine = moduletest.New(t, at, p, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		*heard = append(*heard, r.Method+" "+r.Header.Get("Authorization"))
@@ -197,6 +208,28 @@ func TestTheProgramSaysThatItCanMakeNone(t *testing.T) {
 		}()
 		if why := <-failed; !strings.Contains(why, "agent.access.company") {
 			t.Errorf("%s is taken: %q", not, why)
+		}
+	}
+}
+
+// TestAWikiIsSearchedForWhoHasNoAccountThere as the company, in the spaces that it named: what the
+// company's account can read is not for every agent.
+func TestAWikiIsSearchedForWhoHasNoAccountThere(t *testing.T) {
+	engine, heard := eithers(t, either+"jobs: {knowledge: {by: program}}\n", "")
+	for name, c := range map[string]struct {
+		agent *moduletest.Agent
+		want  string
+	}{
+		"nobody chose":           {hasOwn(""), "the company's"},
+		"its own":                {hasOwn(module.AsOwn), "ada"},
+		"its own, not there yet": {&moduletest.Agent{As: module.AsOwn, Given: module.Values{"desk": "d-1"}}, "the company's"},
+	} {
+		*heard, engine.Agents["ada"] = nil, c.agent
+		if _, err := engine.SearchPages("ada", "deploying", "ENG"); err != nil || !slices.Equal(*heard, []string{c.want}) {
+			t.Errorf("%s: searched as %q, %v, want %q", name, *heard, err, c.want)
+		}
+		if _, err := engine.SearchPages("ada", "deploying"); (err == nil) != (c.want == "ada") {
+			t.Errorf("%s: everywhere: %v", name, err)
 		}
 	}
 }
