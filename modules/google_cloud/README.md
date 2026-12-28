@@ -6,7 +6,7 @@ Each agent has a **service account of its own**, at the level you choose, on the
 
 **Nobody has tried this version with a real account yet.** It is tested against what Google documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
 
-Your agents can work in Google's [other products](#googles-other-products) too: Google Analytics or Search Console. They rest on the same setup.
+Your agents can work in Google's [other products](#googles-other-products) too: Google Ads, Google Analytics or Search Console. They rest on the same setup.
 
 ## Connect
 
@@ -204,6 +204,22 @@ An agent signs in to all of them as one Google account, `cg-` and its short name
 **A person adds the account at Google**, since none of the products lets an app do that with what Crewlet has. The **Agents** tab says which account, where, and as what. Crewlet looks again by itself.
 
 Crewlet turns the products' APIs on in the identity project, and makes one more account there, `crewlet-reader`, which says `Made by Crewlet to read for the company.` Add it as well and the form lists what there is to choose from. Without it you type that.
+
+### Google Ads
+
+| Level | At Google | What the agent can do |
+|---|---|---|
+| Read | Read-only | Run every query and report, forecasts and keyword ideas among them |
+| Operate | Standard | All that, pause and lower at once, and ask before anything costs more or customers see it |
+| Administer | Standard, or Admin to change users, links and billing | All that, and ask you to remove things and to change who has access |
+
+- **What a change comes to is judged by what is there now.** Crewlet reads it first. A pause, a lower bid or budget and a new negative keyword are made at once. A higher budget or bid, a wider target and whatever is turned on can cost more, so an administrator is asked, with what there is now and what there would be. What Google won't show counts as the highest it can be.
+- **What can cost more is held to your spending limits**, which you set for each ad account under **Spending limits**: what one change may add to a day, and what a day may come to. The day is the ad account's own, by its time zone. A budget that two campaigns share counts once, and what is left of a campaign's total is spread over the days to its end. An ad account without limits spends nothing more.
+- **An agent reaches its own ad accounts and no others**, even where somebody added its account to a manager above more. All that a call names in its body has to be in the ad account that it acts in.
+- **A manager account is found by itself.** Add the agent's account to the manager once, and it reaches the ad accounts below. Crewlet finds the way and remembers it for an hour. No manager's number is typed anywhere.
+- **A removal can't be undone at Google**, and the question says so. One call can't both remove something and cost more: the agent makes two of it, so that the limits hold for the second.
+- **No developer token is needed.** Google counts the calls of your identity project, with the access that you apply for there: 2,880 operations a day with Explorer and 15,000 with Basic.
+- **A video can't be uploaded**, and a call that only tries a change is refused, since a change is looked at first anyway.
 
 ### Google Analytics
 
