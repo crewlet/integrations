@@ -41,6 +41,8 @@ type ads struct {
 	bodies map[string][]obj // of the reads that have one
 	writes []string
 	forms  []*http.Request // the uploads
+
+	unissued string // what Apple says to the engine where it gives out tokens
 }
 
 func newAds(t *testing.T) *ads {
@@ -105,6 +107,11 @@ func (s *ads) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fail := func(status int, code, message string) {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(obj{"error": obj{"code": code, "message": message}})
+	}
+	if s.unissued != "" {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(obj{"error": s.unissued})
+		return
 	}
 	op, id := s.operation(r)
 	account, named := strings.CutPrefix(r.Header.Get("X-AP-Context"), "adAccountId=")
