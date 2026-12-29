@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -310,8 +311,72 @@ func TestTheOrganizationToken(t *testing.T) {
 	}
 }
 
+// TestTheOrganizationsName holds what a person's test says of the name where no token does: only
+// what GitHub said, and nothing where it did not. Nobody else asks, and no other server.
+func TestTheOrganizationsName(t *testing.T) {
+	const (
+		org    = "https://api.github.com/orgs/acme"
+		person = "https://api.github.com/users/acme"
+	)
+	for name, c := range map[string]struct {
+		has         map[string]no
+		api         string
+		pass        bool
+		asked       []string
+		fact, found string
+	}{
+		"there":            {has: map[string]no{org: {200, `{"login": "acme", "name": "Acme Inc"}`, nil}}, asked: []string{org}, fact: "Acme Inc"},
+		"without a name":   {has: map[string]no{org: {200, `{"login": "Acme", "name": null}`, nil}}, asked: []string{org}, fact: "Acme"},
+		"made up":          {asked: []string{org, person}, found: "GitHub shows no organization called acme."},
+		"a person's":       {has: map[string]no{person: {200, `{"login": "acme"}`, nil}}, asked: []string{org, person}, found: "acme is a person's account at GitHub, and no organization."},
+		"asked too often":  {has: map[string]no{org: {403, `{}`, map[string]string{"X-RateLimit-Remaining": "0"}}}, asked: []string{org}, fact: "Not checked, because GitHub did not say"},
+		"out of order":     {has: map[string]no{org: {502, "", nil}}, asked: []string{org}, fact: "Not checked, because GitHub did not say"},
+		"a pass":           {pass: true},
+		"their own server": {api: base},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked []string
+			e := company(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "" {
+					t.Errorf("%s was signed", r.URL)
+				}
+				if at := r.URL.String(); !slices.Contains(asked, at) { // The engine tries again what is out of order.
+					asked = append(asked, at)
+				}
+				answer, ok := c.has[r.URL.String()]
+				if !ok {
+					answer.status = http.StatusNotFound
+				}
+				for name, value := range answer.header {
+					w.Header().Set(name, value)
+				}
+				w.WriteHeader(answer.status)
+				_, _ = w.Write([]byte(answer.said))
+			}))
+			e.Given["url"], e.Given["api"] = "https://github.com", cmp.Or(c.api, "https://api.github.com")
+			got, err := e.Company(!c.pass)
+			if err != nil || !slices.Equal(asked, c.asked) {
+				t.Fatalf("GitHub was asked for %q, want %q: %v", asked, c.asked, err)
+			}
+			var fact, found string
+			for _, f := range got.Facts {
+				fact += f.Label + ": " + f.Value
+			}
+			for _, f := range got.Found {
+				found += f.Said
+				if f.About != "org" || f.Remedy == "" || f.Title == "" {
+					t.Errorf("%+v does not say what to change", f)
+				}
+			}
+			if fact != strings.Repeat("Organization: ", min(len(c.fact), 1))+c.fact || found != c.found {
+				t.Errorf("it says %q and finds %q, want %q and %q", fact, found, c.fact, c.found)
+			}
+		})
+	}
+}
+
 // TestWithoutTheWholeOrganization holds that a company whose agents hear through their own
-// apps has nothing asked in its name.
+// apps has nothing asked of its own server in its name.
 func TestWithoutTheWholeOrganization(t *testing.T) {
 	gh := newHooks(t)
 	e := company(t, gh)

@@ -6,7 +6,7 @@ Each agent is a **GitHub App of its own** in your organization. It reads, pushes
 
 ## Connect
 
-You need the **organization**, as in `github.com/acme`. Leave both addresses as they are, unless you host GitHub yourself: then give your server's, such as `https://github.example.com`, and its API's, `https://github.example.com/api/v3`.
+You need the **organization**, as in `github.com/acme`. Leave both addresses as they are, unless you host GitHub yourself: then give your server's, such as `https://github.example.com`, and its API's, `https://github.example.com/api/v3`. On github.com the form's **Test** says whether there is such an organization.
 
 Then choose **which GitHub activity should reach your agents**:
 
