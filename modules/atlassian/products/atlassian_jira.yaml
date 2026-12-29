@@ -177,16 +177,19 @@ webhook:
   id: header.X-Atlassian-Webhook-Identifier
   at: timestamp
   # Jira sends a text as wiki markup or as a tree of nodes, and its documentation shows both.
-  # So a mention is looked for in each. In a tree it stands in a paragraph, or in one of a list.
+  # The engine reads the markup, and the program the tree, wherever a mention stands in it. The
+  # two places where one mostly does are named as well, for when the program can't answer.
   # Who watches the issue it never says, so the program asks.
   events:
     - when: {webhookEvent: "jira:issue_created"}
+      fetch: {by: program}
       did: A Jira issue was created
       do: >-
         If it is assigned to you, the work is yours. If it is not, reassign it to whoever it belongs to. If you take the issue on, assign it to yourself and move it to a status that says so. Write one summary when you are done, and no running commentary. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
       for:
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you, waits: true}
         - {mention: issue.fields.description, as: "[~accountid:{account}]", because: The description mentions you, waits: true}
+        - {account: "fetched.mentions[]", because: The description mentions you, waits: true}
         - {account: "issue.fields.description.content[].content[].attrs.id", because: The description mentions you, waits: true}
         - {account: "issue.fields.description.content[].content[].content[].content[].attrs.id", because: The description mentions you, waits: true}
         - {project: issue.fields.project.key, because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
@@ -195,7 +198,7 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: issue.fields.description
+      text: [issue.fields.description, fetched.text]
       whole: true
       writer: issue.fields.creator.accountId
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
@@ -215,7 +218,7 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: issue.fields.description
+      text: [issue.fields.description, fetched.text]
       whole: true
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
     - when: {webhookEvent: "jira:issue_updated"}
@@ -233,7 +236,7 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: [fetched.changed, issue.fields.description]
+      text: [fetched.changed, issue.fields.description, fetched.text]
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
     - when: {webhookEvent: "jira:issue_deleted"}
       did: A Jira issue was deleted
@@ -254,6 +257,7 @@ webhook:
         If the comment asks you something, answer it in a comment on the issue. If you only take part, stay out of it unless you know something that blocks the work. If nobody here has it: assign it to the right teammate, take it if it clearly falls to you, or mention your own manager in a comment.
       for:
         - {mention: comment.body, as: "[~accountid:{account}]", because: The comment mentions you, waits: true}
+        - {account: "fetched.mentions[]", because: The comment mentions you, waits: true}
         - {account: "comment.body.content[].content[].attrs.id", because: The comment mentions you, waits: true}
         - {account: "comment.body.content[].content[].content[].content[].attrs.id", because: The comment mentions you, waits: true}
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
@@ -265,7 +269,7 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: comment.body
+      text: [comment.body, fetched.text]
       writer: comment.author.accountId
       comment: true
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
@@ -276,6 +280,7 @@ webhook:
         If the comment asks you something, answer it in a comment on the issue. If you only take part, stay out of it unless you know something that blocks the work.
       for:
         - {mention: comment.body, as: "[~accountid:{account}]", because: The comment mentions you, waits: true}
+        - {account: "fetched.mentions[]", because: The comment mentions you, waits: true}
         - {account: "comment.body.content[].content[].attrs.id", because: The comment mentions you, waits: true}
         - {account: "comment.body.content[].content[].content[].content[].attrs.id", because: The comment mentions you, waits: true}
         - {account: issue.fields.assignee.accountId, because: The issue is assigned to you}
@@ -286,7 +291,7 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: comment.body
+      text: [comment.body, fetched.text]
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
     - when: {webhookEvent: comment_deleted}
       fetch: {by: program}
@@ -302,6 +307,6 @@ webhook:
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
-      text: comment.body
+      text: [comment.body, fetched.text]
       writer: comment.author.accountId
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}

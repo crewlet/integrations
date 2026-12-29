@@ -9,7 +9,7 @@ It takes the place of the MCP servers `mcp-atlassian` and `mcp.atlassian.com`. C
 > **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
 >
 > - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
-> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and mentions are looked for in both.
+> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and both are read.
 > - A search says which space a page is in, and which pages it is under. Where Confluence leaves that out, the space is read from the page's address.
 > - Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
 
