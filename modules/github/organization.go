@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -68,12 +69,12 @@ func (o owner) no(err error) error {
 	return err
 }
 
-// companysToken is whether the organization's token does what it is for. Without one the
-// company gave nothing that could fail.
+// companysToken is whether the organization's token does what it is for. Without one only the
+// organization's name can be wrong.
 func companysToken(ctx context.Context, run *module.Run, q module.CompanyQuestion) (module.CompanyAnswer, error) {
 	var none, answer module.CompanyAnswer
 	if q.Company.Text("coverage") != everywhere {
-		return none, nil
+		return named(ctx, run, q), nil
 	}
 	o := ownerOf(run, q.Question)
 	resp, err := o.open(ctx, http.MethodGet, o.hooks(), url.Values{"per_page": {"1"}}, nil, inJSON)
@@ -94,6 +95,40 @@ func companysToken(ctx context.Context, run *module.Run, q module.CompanyQuestio
 		return none, o.no(err)
 	}
 	return answer, nil
+}
+
+// public is github.com's API, which tells anybody whether there is an organization. A server of
+// the company's own may ask who wants to know.
+const public = "https://api.github.com"
+
+// named is whether GitHub has the organization, for a company that gave no token. A wrong name
+// showed only with the first agent's app before, as a page that GitHub does not have.
+//
+// ONLY A PERSON'S TEST ASKS. GitHub answers 60 such requests an hour for all who share an
+// address, and to make an agent's app takes one of them. So where it does not say, the test
+// says that; and a no refuses nothing, since GitHub hides some accounts from strangers.
+func named(ctx context.Context, run *module.Run, q module.CompanyQuestion) module.CompanyAnswer {
+	o := owner{api: apiOf(run, q.Question, module.Nobody), org: q.Company.Text("org")}
+	if !q.Test || o.base != public {
+		return module.CompanyAnswer{}
+	}
+	is := func(value string) module.CompanyAnswer {
+		return module.CompanyAnswer{Facts: []module.Fact{{Label: "Organization", Value: value}}}
+	}
+	var there struct{ Login, Name string }
+	switch err := o.get(ctx, o.itself(), nil, &there); {
+	case err == nil:
+		return is(cmp.Or(there.Name, there.Login))
+	case !came(err, module.OutcomeGone):
+		return is("Not checked, because GitHub did not say")
+	}
+	found := module.Found{Kind: module.GrantShort, Title: "Organization not found", About: "org",
+		Said: "GitHub shows no organization called " + o.org + ".", Remedy: "Enter the name that its address on GitHub ends with"}
+	if o.get(ctx, "/users/"+url.PathEscape(o.org), nil, nil) == nil {
+		found.Title, found.Said = "Not an organization", o.org+" is a person's account at GitHub, and no organization."
+		found.Remedy = "Enter an organization, which a person can create at GitHub"
+	}
+	return module.CompanyAnswer{Found: []module.Found{found}}
 }
 
 // endOf is when the token that GitHub answered stops working, and zero where it says none.

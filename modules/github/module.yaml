@@ -2,7 +2,7 @@
 # which a person creates with a click and Crewlet looks after from there.
 format: 1
 name: github
-version: 0.1.1
+version: 0.1.2
 title: GitHub
 summary: Each agent gets a GitHub App of its own, so it reads, reviews and comments as itself.
 category: code
