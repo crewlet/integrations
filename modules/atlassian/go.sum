@@ -1,5 +1,5 @@
-github.com/crewlet/integrations/sdk/go v0.12.0 h1:tKfcVU+DF+sxoLm4ehiITcIaGcl6oa+l/tOHoVrpt1Q=
-github.com/crewlet/integrations/sdk/go v0.12.0/go.mod h1:J72RQOIZll8qvKmKk6AzV/0UA5DvQ7NO67TGPYH5+yI=
+github.com/crewlet/integrations/sdk/go v0.13.0 h1:h2tts51GxqLCLOw3xfoRt6+CK19S/SlHTg4vme56ycs=
+github.com/crewlet/integrations/sdk/go v0.13.0/go.mod h1:J72RQOIZll8qvKmKk6AzV/0UA5DvQ7NO67TGPYH5+yI=
 github.com/yuin/goldmark v1.8.8 h1:3d904NfCeRD2QNSLf6VB0NRJlQTiYQZG5rBdaiaA5CI=
 github.com/yuin/goldmark v1.8.8/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
