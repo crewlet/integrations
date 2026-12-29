@@ -254,6 +254,43 @@ func TestAPersonsOwnSpace(t *testing.T) {
 	}
 }
 
+// TestAnAgentThatTheProductTurnsAway: somebody took the product from its account, which no
+// listing shows. It is told once a new token had its time, and never of one that is turned
+// off: the engine takes no step on an account that it was refused.
+func TestAnAgentThatTheProductTurnsAway(t *testing.T) {
+	a := newAtlassian(t)
+	_, jira, wiki := connected(t, a)
+	for word, e := range map[string]*moduletest.Engine{"Jira": jira, "Confluence": wiki} {
+		e.Agents["ada"] = with(productOnly)
+		changed(t, e, "create")
+		one, ada := a.accounts[1], e.Agents["ada"]
+		one.Has = nil
+		if at := seen(t, e); at.Credential != module.Good {
+			t.Errorf("%s: a token made just now reads %+v", word, at)
+		}
+		ada.Credential.Since = ada.Credential.Since.Add(-settling)
+		all, err := e.Accounts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		no := all["ada"].Refused
+		if no == nil || !strings.HasPrefix(no.Said, word+" does not let this agent in") || !strings.Contains(no.Remedy, "still has "+word) || no.URL == "" {
+			t.Fatalf("%s: with the product taken away it reads %+v", word, all["ada"])
+		}
+		ada.Off = true
+		if at := seen(t, e); !at.There {
+			t.Errorf("%s: turned off it reads %+v", word, at)
+		}
+		changed(t, e, "disable")
+		ada.Off = false
+		changed(t, e, "enable")
+		ada.Credential.Since = ada.Credential.Since.Add(-settling)
+		if at := seen(t, e); !at.On || at.Credential != module.Good {
+			t.Errorf("%s: turned on again it reads %+v", word, at)
+		}
+	}
+}
+
 // TestPermissionsOfASiteWithoutRoles: reading comes first and goes last, and nothing is left
 // of a set that was changed.
 func TestPermissionsOfASiteWithoutRoles(t *testing.T) {

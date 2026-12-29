@@ -126,7 +126,8 @@ func (a *atlassian) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case at == admin && isGateway:
 		product, rest, _ := strings.Cut(gateway, "/"+cloudID)
-		if a.whose(signed, product) == nil {
+		one := a.whose(signed, product)
+		if one == nil || !slices.ContainsFunc(one.Has, func(has string) bool { return strings.HasPrefix(has, product) }) {
 			no(http.StatusUnauthorized, "Unauthorized; scope does not match")
 			return
 		}

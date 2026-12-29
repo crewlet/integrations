@@ -25,6 +25,8 @@ type product struct {
 	// places is the setting that names them, and one what each is.
 	places, one string
 
+	me string // where the product says who asks
+
 	opens func(site) ground
 }
 
@@ -50,12 +52,12 @@ type ground interface {
 
 var catalog = map[string]product{
 	"atlassian_jira": {
-		title: "Jira", word: "jira", grants: "jira-software", places: "projects", one: "project",
+		title: "Jira", word: "jira", grants: "jira-software", places: "projects", one: "project", me: "/rest/api/3/myself",
 		scopes: []string{"read:jira-work", "write:jira-work", "read:jira-user"},
 		opens:  func(s site) ground { return jira{s.api} },
 	},
 	"atlassian_confluence": {
-		title: "Confluence", word: "confluence", grants: "confluence", places: "spaces", one: "space",
+		title: "Confluence", word: "confluence", grants: "confluence", places: "spaces", one: "space", me: "/wiki/rest/api/user/current",
 		scopes: []string{
 			"read:page:confluence", "write:page:confluence", "read:comment:confluence", "write:comment:confluence",
 			"read:space:confluence", "read:content-details:confluence", "search:confluence",
@@ -141,10 +143,10 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 	if err := o.get(ctx, o.accountsPath()+"?limit=1", nil); err != nil {
 		return module.CompanyAnswer{}, o.refused(err)
 	}
-	var names []string
+	var names, me []string
 	for _, word := range []string{"jira", "confluence"} {
-		if slices.Contains(has, word) {
-			names = append(names, catalog["atlassian_"+word].title)
+		if p := catalog["atlassian_"+word]; slices.Contains(has, word) {
+			names, me = append(names, p.title), append(me, p.me)
 		}
 	}
 	if len(names) == 0 {
@@ -152,22 +154,18 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 			Said: "The site " + address + " has neither Jira nor Confluence.", Remedy: "Correct the site's address", URL: o.console("products"),
 		}
 	}
-	me := struct {
+	var who struct {
 		Name string `json:"displayName"`
-	}{}
-	path := "/rest/api/3/myself"
-	if names[0] == "Confluence" {
-		path = "/wiki/rest/api/user/current"
 	}
 	at := api{http: run.HTTP("company"), name: names[0], root: address}
-	if err := at.get(ctx, path, &me); err != nil {
+	if err := at.get(ctx, me[0], &who); err != nil {
 		if no := denied(err); no != nil {
 			return module.CompanyAnswer{}, notSignedIn(no)
 		}
 		return module.CompanyAnswer{}, err
 	}
 	answer := module.CompanyAnswer{Facts: []module.Fact{
-		{Label: "Signed in as", Value: me.Name}, {Label: "On the site", Value: strings.Join(names, " and ")},
+		{Label: "Signed in as", Value: who.Name}, {Label: "On the site", Value: strings.Join(names, " and ")},
 	}}
 	if !q.Test {
 		answer.Keep = map[string]string{"cloud_id": cloud}

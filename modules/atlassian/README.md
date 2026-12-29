@@ -48,6 +48,8 @@ At each product, choose a role and the projects or spaces the agent may work in,
 
 A role that somebody changes at Atlassian is put back, and one that somebody adds is taken away. Only the agent's own account is touched. Tokens last 300 days, and a new one comes before the old one ends.
 
+If somebody takes Jira or Confluence away from an agent's account at Atlassian, Crewlet says so on the agent. To give it back, turn the agent off and on again.
+
 ## What wakes an agent
 
 | What happens in Jira | Who hears of it |
