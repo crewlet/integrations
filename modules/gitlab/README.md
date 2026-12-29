@@ -4,6 +4,8 @@ Each agent works at [GitLab](https://about.gitlab.com) as a **service account of
 
 It works with GitLab.com and with a GitLab of your own, from version 19.1.
 
+**Nobody has tried this version with a real group yet.** It is tested against what GitLab documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 You need:
