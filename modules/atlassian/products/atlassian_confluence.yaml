@@ -216,6 +216,7 @@ webhook:
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
       text: fetched.text
+      writer: userAccountId
       tells: {page: {id: page.id, space: page.spaceKey}}
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_updated}
@@ -282,6 +283,7 @@ webhook:
       title: [blog.title, page.title]
       link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
       text: fetched.text
+      writer: userAccountId
       facts: {Space: [blog.spaceKey, page.spaceKey], Page: [blog.id, page.id], Version: [blog.version, page.version]}
     - when: {query.event: blog_updated}
       fetch: {by: program}
@@ -314,7 +316,7 @@ webhook:
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
       text: fetched.text
-      comment: {part: fetched.on}
+      comment: {part: fetched.on, unnamed: {fetched.somewhere: true}}
       facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
     - when: {query.event: comment_created, comment.parent.contentType: comment}
       fetch: {by: program}
@@ -327,12 +329,12 @@ webhook:
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       follows: false
-      about: [comment.parent.parent.id, fetched.page]
+      about: [fetched.page, comment.parent.parent.id]
       title: [comment.parent.parent.title, comment.title]
-      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
+      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"]
       text: fetched.text
-      comment: {part: fetched.on}
-      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id}
+      comment: {part: fetched.on, unnamed: {fetched.somewhere: true}}
+      facts: {Space: comment.spaceKey, Page: [fetched.page, comment.parent.parent.id], Comment: comment.id, Replies to: comment.parent.id}
     - when: {query.event: comment_updated, comment.parent.contentType: {not: comment}}
       fetch: {by: program}
       did: A comment on a Confluence page was changed
@@ -360,8 +362,8 @@ webhook:
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       follows: false
-      about: [comment.parent.parent.id, fetched.page]
+      about: [fetched.page, comment.parent.parent.id]
       title: [comment.parent.parent.title, comment.title]
-      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
+      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"]
       text: fetched.text
-      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}
+      facts: {Space: comment.spaceKey, Page: [fetched.page, comment.parent.parent.id], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}

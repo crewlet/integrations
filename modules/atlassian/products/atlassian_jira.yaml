@@ -247,7 +247,7 @@ webhook:
         - {account: "fetched.mentions[]", because: The description mentions you, waits: true}
         - {account: "issue.fields.description.content[].content[].attrs.id", because: The description mentions you, waits: true}
         - {account: "issue.fields.description.content[].content[].content[].content[].attrs.id", because: The description mentions you, waits: true}
-        - {project: issue.fields.project.key, because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
+        - {project: [fetched.project, issue.fields.project.key], because: "You lead the unit of this project, and nobody here is on the issue", otherwise: true}
       by: user.accountId
       about: issue.id
       work: {id: issue.id, key: issue.key, project: issue.fields.project.key}
@@ -275,7 +275,7 @@ webhook:
       link: "{base.site}/browse/{issue.key}"
       text: [issue.fields.description, fetched.text]
       whole: true
-      facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
+      facts: {Given: fetched.given, Changed with it: fetched.also, Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}
     - when: {webhookEvent: "jira:issue_updated"}
       fetch: {by: program}
       did: A Jira issue was changed
@@ -363,5 +363,5 @@ webhook:
       title: "{issue.key} {issue.fields.summary}"
       link: "{base.site}/browse/{issue.key}"
       text: [comment.body, fetched.text]
-      writer: comment.author.accountId
+      writer: fetched.writer
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Type: issue.fields.issuetype.name, Priority: issue.fields.priority.name}

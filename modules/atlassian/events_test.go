@@ -33,8 +33,12 @@ func TestWhatJirasEventsLeaveOut(t *testing.T) {
 	looksUp(t, jira, "an update", "", update("bo", `{"field":"status","from":"1","fromString":"To do","to":"3","toString":"Done"},{"field":"duedate","from":null,"fromString":null,"to":"2027-01-31"},`+
 		`{"field":"description","fromString":"old","toString":"new"},{"field":"Rank"}`),
 		`{"watchers":["ada-1","ana"],"project":"ENG","changed":"status: To do → Done\nduedate: none → 2027-01-31\ndescription was changed"}`)
+	looksUp(t, jira, "a hand-over", "", update("bo", `{"field":"status","fromString":"To do","toString":"Done"},{"field":"assignee","from":"ana","fromString":"Ana","to":"ada-1","toString":"Ada"},{"field":"description","fromString":"old","toString":"new"}`),
+		`{"watchers":["ada-1","ana"],"project":"ENG","changed":"status: To do → Done\nassignee: Ana → Ada\ndescription was changed","given":"Ana → Ada","also":"status: To do → Done; description was changed"}`)
+	looksUp(t, jira, "one that is taken from somebody", "", update("bo", `{"field":"assignee","from":"ana","to":null}`), `{"watchers":["ada-1","ana"],"project":"ENG","changed":"assignee: ana → none","given":"ana → none"}`)
 	looksUp(t, jira, "the assignee's own", "", update("ana", ``), `{"watchers":["ada-1"],"project":"-"}`)
 	looksUp(t, jira, "the assignee's own comment", "", `{"webhookEvent":"comment_created","comment":{"id":"9","updateAuthor":{"accountId":"ana"}},`+issue+`}`, `{"watchers":["ada-1"],"project":"-"}`)
+	looksUp(t, jira, "the assignee's own new issue", "", `{"webhookEvent":"jira:issue_created","user":{"accountId":"ana"},`+issue+`}`, `{"project":"-"}`)
 	looksUp(t, jira, "one that nobody has", "", `{"webhookEvent":"jira:issue_updated","user":{},"issue":{"id":8,"fields":{"assignee":null,"project":{"key":"OPS"}}}}`, `{"project":"OPS"}`)
 
 	a.deny["GET /rest/api/2/issue/7/watchers"] = http.StatusNotFound
@@ -53,12 +57,23 @@ func TestATextThatIsATree(t *testing.T) {
 	const tree = `{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Look, "},{"type":"mention","attrs":{"id":"ada-1","text":"@Ada"}},{"type":"hardBreak"},{"type":"inlineCard","attrs":{"url":"https://example.com/a"}}]},` +
 		`{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"bo-1"}},{"type":"text","text":" too "},{"type":"emoji","attrs":{"shortName":":smile:"}}]}]}]}]},` +
 		`{"type":"codeBlock","content":[{"type":"text","text":"run()"}]}]}`
-	const words = `"text":"Look, [~accountid:ada-1]\nhttps://example.com/a\n[~accountid:bo-1] too :smile:\nrun()","mentions":["ada-1","bo-1"]`
+	const words = `"text":"Look, [~accountid:ada-1] (Ada)\nhttps://example.com/a\n[~accountid:bo-1] too :smile:\nrun()","mentions":["ada-1","bo-1"]`
 	const project = `"project":{"key":"ENG"}`
 	looksUp(t, jira, "a comment", "", `{"webhookEvent":"comment_created","comment":{"body":`+tree+`},"issue":{"id":"7","fields":{`+project+`}}}`, `{"project":"ENG",`+words+`}`)
 	a.watchers["8"] = []string{"ana"} // whoever filed it, so nobody asks
 	looksUp(t, jira, "a new issue", "", `{"webhookEvent":"jira:issue_created","issue":{"id":"8","fields":{`+project+`,"description":`+tree+`}}}`, `{"project":"ENG",`+words+`}`)
 	looksUp(t, jira, "markup", "", `{"webhookEvent":"comment_created","comment":{"body":"[~accountid:ada-1] look"},"issue":{"id":"7","fields":{`+project+`,"description":`+tree+`}}}`, `{"project":"ENG"}`)
+}
+
+// TestWhoseWordsACommentHas: its author's, and nobody's by name once somebody else changed it.
+func TestWhoseWordsACommentHas(t *testing.T) {
+	a := newAtlassian(t)
+	_, jira, _ := connected(t, a)
+	deleted := func(last string) string {
+		return `{"webhookEvent":"comment_deleted","comment":{"id":"9","author":{"accountId":"ana"},"updateAuthor":` + last + `},"issue":{"id":"7","fields":{"project":{"key":"ENG"}}}}`
+	}
+	looksUp(t, jira, "its author's", "", deleted(`{"accountId":"ana"}`), `{"project":"ENG","writer":"ana"}`)
+	looksUp(t, jira, "one that somebody else changed", "", deleted(`{"accountId":"bo"}`), `{"project":"ENG"}`)
 }
 
 // TestWhoeverActedIsNoWatcher: who files an issue watches it from then on. If that made them
@@ -111,6 +126,11 @@ func TestWhatConfluencesEventsLeaveOut(t *testing.T) {
 	a.versions["inline-comments/21@1"] = saying("21", 1, `<p>Hello</p><p>`+names("ada-1")+`: why?</p>`)
 	looksUp(t, wiki, "a comment on words", "comment_created", reply, `{"text":"Hello\n\n[~accountid:ada-1] and [~accountid:bo-1]: why?","mentions":["ada-1","bo-1"],"page":"7","on":"owns it"}`)
 	looksUp(t, wiki, "a comment that was changed", "comment_updated", reply, `{"text":"Hello\n\n[~accountid:ada-1] and [~accountid:bo-1]: why?","mentions":["bo-1"],"page":"7","on":"owns it"}`)
+	delete(inline, "properties")
+	looksUp(t, wiki, "a comment on words that are not said", "comment_created", reply, `{"text":"Hello\n\n[~accountid:ada-1] and [~accountid:bo-1]: why?","mentions":["ada-1","bo-1"],"page":"7","somewhere":true}`)
+	a.comments["inline-comments"], a.comments["footer-comments"] = nil, []row{inline}
+	looksUp(t, wiki, "a comment on the whole page", "comment_created", reply, `{"text":"Hello\n\n[~accountid:ada-1] and [~accountid:bo-1]: why?","mentions":["ada-1","bo-1"],"page":"7"}`)
+	a.comments["inline-comments"], a.comments["footer-comments"] = []row{inline}, nil
 
 	_, err = wiki.Fetch(module.Delivery{Query: map[string]string{"event": "comment_created"}, Body: json.RawMessage(`{"comment":{"id":99,"parent":{"id":7,"contentType":"page"}}}`)})
 	if no := refusal(t, err); !strings.Contains(no.Said, "no such comment") {

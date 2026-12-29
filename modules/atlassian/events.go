@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -43,6 +42,14 @@ type issueLooked struct {
 	// Changed is what an update changed, a line for each field.
 	Changed string `json:"changed,omitempty"`
 
+	// Given is from whom the issue went to whom, and Also what else the same save changed.
+	Given string `json:"given,omitempty"`
+	Also  string `json:"also,omitempty"`
+
+	// Writer is whose words a comment has, and nobody WHERE SOMEBODY ELSE CHANGED IT LAST: Jira
+	// doesn't say which of them are whose.
+	Writer string `json:"writer,omitempty"`
+
 	// Text is what was written, and Mentions whom it names, WHERE JIRA SENT IT AS A TREE: the
 	// engine reads a text from a delivery, and nothing of a tree.
 	Text     string   `json:"text,omitempty"`
@@ -70,13 +77,18 @@ func treeIn(text json.RawMessage) (root node, is bool) {
 // inline are the nodes that stand within a line. Each other is one of its own.
 var inline = []string{"text", "mention", "emoji", "hardBreak", "inlineCard", "status", "date"}
 
-// words are what the node says, with whom it names as Jira's markup has them.
+// words are what the node says, with whom it names as Jira's markup has them, and by name: the
+// markup alone says who that is to Jira only.
 func (n node) words() string {
 	switch n.Type {
 	case "text":
 		return n.Text
 	case "mention":
-		return mentionOpens + n.Attrs.ID + mentionCloses
+		who := mentionOpens + n.Attrs.ID + mentionCloses
+		if name := strings.TrimPrefix(n.Attrs.Text, "@"); name != "" {
+			who += " (" + name + ")"
+		}
+		return who
 	case "hardBreak":
 		return "\n"
 	case "inlineCard", "blockCard", "embedCard":
@@ -117,8 +129,9 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 		Event   string `json:"webhookEvent"`
 		User    user   `json:"user"`
 		Comment struct {
-			By   user            `json:"updateAuthor"`
-			Body json.RawMessage `json:"body"`
+			Author user            `json:"author"`
+			By     user            `json:"updateAuthor"`
+			Body   json.RawMessage `json:"body"`
 		} `json:"comment"`
 		Issue struct {
 			ID     json.Number `json:"id"`
@@ -137,7 +150,14 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 	if err := json.Unmarshal(q.Delivery.Body, &d); err != nil {
 		return module.FetchAnswer{}, err
 	}
-	out := issueLooked{Project: d.Issue.Fields.Project.Key, Changed: changesIn(d.Log.Items)}
+	out := issueLooked{Project: d.Issue.Fields.Project.Key, Changed: strings.Join(changesIn(d.Log.Items), "\n")}
+	if i := slices.IndexFunc(d.Log.Items, isHandover); i >= 0 {
+		out.Given = d.Log.Items[i].fromTo()
+		out.Also = shortened(strings.Join(changesIn(slices.Delete(slices.Clone(d.Log.Items), i, i+1)), "; "), 500)
+	}
+	if d.Comment.By == (user{}) || d.Comment.By == d.Comment.Author {
+		out.Writer = d.Comment.Author.ID
+	}
 	actor := cmp.Or(d.User.ID, d.Comment.By.ID)
 	if owner := d.Issue.Fields.Assignee.ID; owner != "" && owner == actor {
 		out.Project = nobodysProject
@@ -179,19 +199,36 @@ type fieldChange struct {
 // longFields hold a text, which would be there twice.
 var longFields = []string{"description", "environment", "Comment"}
 
-// changesIn is a line for each.
-func changesIn(all []fieldChange) string {
-	var lines []string
-	for _, c := range all {
-		before, after := cmp.Or(c.Before, c.From), cmp.Or(c.After, c.To)
-		switch {
-		case slices.Contains(longFields, c.Field):
-			lines = append(lines, c.Field+" was changed")
-		case before != "" || after != "":
-			lines = append(lines, fmt.Sprintf("%s: %s → %s", c.Field, shortened(cmp.Or(before, "none"), 200), shortened(cmp.Or(after, "none"), 200)))
-		}
+// isHandover is whether the change gave the issue to somebody, or took it from them.
+func isHandover(c fieldChange) bool { return c.Field == "assignee" }
+
+// fromTo is what the field had and has, and nothing where Jira says neither.
+func (c fieldChange) fromTo() string {
+	before, after := cmp.Or(c.Before, c.From), cmp.Or(c.After, c.To)
+	if before == "" && after == "" {
+		return ""
 	}
-	return shortened(strings.Join(lines, "\n"), mostTold)
+	return shortened(cmp.Or(before, "none"), 200) + " → " + shortened(cmp.Or(after, "none"), 200)
+}
+
+// changesIn is a line for each, as many as an event has room for.
+func changesIn(all []fieldChange) (lines []string) {
+	left := mostTold
+	for _, c := range all {
+		line := c.Field + " was changed"
+		if !slices.Contains(longFields, c.Field) {
+			what := c.fromTo()
+			if what == "" {
+				continue
+			}
+			line = c.Field + ": " + what
+		}
+		if left -= len(line); left < 0 {
+			return append(lines, "…")
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // mostTold is how many characters of a text an event has. The rest is there to be read.
@@ -203,6 +240,9 @@ type pageLooked struct {
 	Mentions []string `json:"mentions,omitempty"`
 	Page     string   `json:"page,omitempty"` // that a comment is on: a reply doesn't always say
 	On       string   `json:"on,omitempty"`   // the words of the page that a comment is about
+
+	// Somewhere is whether a comment is about words of the page THAT CONFLUENCE DID NOT SAY.
+	Somewhere bool `json:"somewhere,omitempty"`
 }
 
 // wording is a page, a blog post or a comment in one of its versions.
@@ -291,11 +331,13 @@ func pageEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (mo
 		kinds = []string{"blogposts"}
 	}
 	var w wording
+	var inline bool
 	err := error(&module.Refused{Said: "Confluence's delivery names nothing to look up."})
 	for i, kind := range kinds {
 		if of.ID == "" {
 			break
 		}
+		inline = kind == commentKinds[1]
 		w, err = wordingOf(ctx, a, "/"+kind+"/"+url.PathEscape(of.ID.String()), of.Version)
 		if i == len(kinds)-1 || !gone(err) {
 			break
@@ -308,6 +350,7 @@ func pageEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (mo
 		return module.FetchAnswer{}, err
 	}
 	out := pageLooked{Page: cmp.Or(w.Page, w.Post), On: shortened(w.About.On, 200)}
+	out.Somewhere = inline && out.On == ""
 	if changed {
 		was, err := w.before(ctx, a)
 		if err != nil {
