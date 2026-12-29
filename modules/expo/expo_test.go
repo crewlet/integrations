@@ -245,16 +245,16 @@ func TestTheCompanysLookIsAtTheAtlassRobotAlone(t *testing.T) {
 
 // unfits are tokens the atlas does not read with.
 var unfits = map[string]struct {
-	change     func(*expo)
-	kind, said string
+	change func(*expo)
+	said   string
 }{
-	"dead":             {func(e *expo) { delete(e.actors, "atlas-token") }, "coverage_partial", "did not accept the atlas's token"},
-	"a person's":       {func(e *expo) { e.actors["atlas-token"] = e.actors["ana-token"] }, "grant_excess", "belongs to the person Ana Torres"},
-	"with no role":     {func(e *expo) { e.roles["atlas-token"] = "" }, "grant_short", "Robot crewlet-atlas has no role on acme."},
-	"a runner's":       {func(e *expo) { e.roles["atlas-token"] = "RUNNER" }, "grant_excess", "has the role Runner on acme"},
-	"an administrator": {func(e *expo) { e.roles["atlas-token"] = "ADMIN" }, "grant_excess", "has the role Admin on acme"},
+	"dead":             {func(e *expo) { delete(e.actors, "atlas-token") }, "did not accept the atlas's token"},
+	"a person's":       {func(e *expo) { e.actors["atlas-token"] = e.actors["ana-token"] }, "belongs to the person Ana Torres"},
+	"with no role":     {func(e *expo) { e.roles["atlas-token"] = "" }, "Robot crewlet-atlas has no role on acme."},
+	"a runner's":       {func(e *expo) { e.roles["atlas-token"] = "RUNNER" }, "has the role Runner on acme"},
+	"an administrator": {func(e *expo) { e.roles["atlas-token"] = "ADMIN" }, "has the role Admin on acme"},
 	"of an unsaid role": {func(e *expo) { e.answers["Role"] = `{"data":{"account":{"byName":{"viewerUserPermission":{}}}}}` },
-		"coverage_partial", "did not say the role"},
+		"did not say the role"},
 }
 
 // TestAnUnfitTokenReadsNothingForTheAtlas, a robot's that can change something above all.
@@ -269,7 +269,7 @@ func TestAnUnfitTokenReadsNothingForTheAtlas(t *testing.T) {
 			if err != nil || len(got.Found) != 1 {
 				t.Fatalf("it says %+v, %v", got, err)
 			}
-			if f := got.Found[0]; string(f.Kind) != tc.kind || !strings.Contains(f.Said, tc.said) || f.About != "atlas_token" || f.Remedy == "" {
+			if f := got.Found[0]; f.Kind != module.GrantShort || !strings.Contains(f.Said, tc.said) || f.About != "atlas_token" || f.Remedy == "" {
 				t.Errorf("it finds %+v", f)
 			}
 			if all, err := engine.Atlas("projects"); err == nil || !strings.Contains(err.Error(), tc.said) {
