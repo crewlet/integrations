@@ -120,7 +120,7 @@ func TestWhatNeedsAPermissionOfItsOwn(t *testing.T) {
 		}
 		d.c.answers["GET "+c.path] = refusal(http.StatusForbidden, 10000, "Authentication error")
 		_, err = d.Atlas(part)
-		refusedWith(t, err, "Add "+c.needs)
+		refusedWith(t, err, "Add the permission "+c.needs)
 	}
 }
 
