@@ -101,6 +101,11 @@
 //			return module.WebhookAnswer{}, err
 //		}
 //		// A test only looks: it says what it finds. With module.WantGone the webhook is deleted.
+//		if hook != nil { // Nobody kept its secret, and the app won't show it again.
+//			if err := api.DeleteWebhook(ctx, hook.ID); err != nil {
+//				return module.WebhookAnswer{}, err
+//			}
+//		}
 //		ctx, secret := module.Keep(ctx, "company.hook_secret", "webhook.secret")
 //		if err := api.AddWebhook(ctx, q.Address); err != nil {
 //			return module.WebhookAnswer{}, err
