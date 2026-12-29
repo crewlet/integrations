@@ -2,7 +2,7 @@
 # which a person creates with a click and Crewlet looks after from there.
 format: 1
 name: github
-version: 0.1.0
+version: 0.1.1
 title: GitHub
 summary: Each agent gets a GitHub App of its own, so it reads, reviews and comments as itself.
 category: code
@@ -488,7 +488,8 @@ webhook:
       text: review.body
       writer: review.user.login
       facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
-    - when: {header.x-github-event: pull_request_review, action: submitted, review.body: {present: true}}
+    # What a review says without a verdict is a comment, and its comments on lines come by themselves.
+    - when: {header.x-github-event: pull_request_review, action: submitted, review.state: commented, review.body: {present: true}}
       did: A GitHub pull request was reviewed, without a verdict
       do: >-
         If the review asks you something, answer it on the pull request. If you only take part, this is news and needs
@@ -505,6 +506,7 @@ webhook:
       link: review.html_url
       text: review.body
       writer: review.user.login
+      comment: true
       facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
     - when: {header.x-github-event: [issue_comment, pull_request_review_comment], action: created}
       did: Somebody wrote a comment at GitHub
@@ -525,7 +527,8 @@ webhook:
       link: comment.html_url
       text: comment.body
       writer: comment.user.login
-      facts: {Repository: repository.full_name, File: comment.path, Line: [comment.line, comment.original_line]}
+      comment: {part: ["{comment.path}:{comment.line}", "{comment.path}:{comment.original_line}", comment.path]}
+      facts: {Repository: repository.full_name}
     - when: {header.x-github-event: [issue_comment, pull_request_review_comment], action: edited, changes.body: {present: true}}
       did: A comment at GitHub was changed and now names you
       do: >-
@@ -555,7 +558,8 @@ webhook:
       work: {id: "{repository.id}#{workflow_run.pull_requests[0].number}", key: "{repository.full_name}#{workflow_run.pull_requests[0].number}", project: repository.full_name}
       title: ["{workflow_run.name} on {workflow_run.head_branch}", workflow_run.name]
       link: workflow_run.html_url
-      facts: {Repository: repository.full_name, Branch: workflow_run.head_branch, Commit: workflow_run.head_sha}
+      facts: {Repository: repository.full_name, Branch: workflow_run.head_branch}
+      commit: workflow_run.head_sha
 
 jobs:
   code_host:
