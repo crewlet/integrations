@@ -267,6 +267,7 @@ webhook:
       link: "{base.site}/browse/{issue.key}"
       text: comment.body
       writer: comment.author.accountId
+      comment: true
       facts: {Project: issue.fields.project.key, Status: issue.fields.status.name, Comment: comment.id}
     - when: {webhookEvent: comment_updated}
       fetch: {by: program}

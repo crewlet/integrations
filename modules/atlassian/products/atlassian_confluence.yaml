@@ -267,7 +267,8 @@ webhook:
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
       text: fetched.text
-      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id, On the words: fetched.on}
+      comment: {part: fetched.on}
+      facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
     - when: {query.event: comment_created, comment.parent.contentType: comment}
       fetch: {by: program}
       did: Somebody replied to a comment on a Confluence page
@@ -283,7 +284,8 @@ webhook:
       title: [comment.parent.parent.title, comment.title]
       link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
       text: fetched.text
-      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}
+      comment: {part: fetched.on}
+      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id}
     - when: {query.event: comment_updated, comment.parent.contentType: {not: comment}}
       fetch: {by: program}
       did: A comment on a Confluence page was changed
