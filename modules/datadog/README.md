@@ -2,6 +2,8 @@
 
 A monitor's alert wakes the agent the monitor is tagged with. Each agent reads [Datadog](https://www.datadoghq.com) as a **service account of its own**, with the Datadog role you choose for it.
 
+**Nobody has tried this version with a real organization yet.** It is tested against a stand-in for Datadog. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 You need two keys of the same organization, and the region it is in:
