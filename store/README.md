@@ -25,6 +25,8 @@ The title, the logo, the README, the licence and what the module asks for are re
 2. Add its file here, or the new version to it, in a pull request. Never change a listed version's digest: publish a new version.
 3. The `store` check fetches every version listed and reads it as an engine does. Run the same check yourself with `scripts/crewlet.sh module store store`.
 
+**A module whose app is still part of the engine isn't listed.** Crewlet would offer it and then refuse to install it, because its own integration has the name.
+
 A listed module is one we looked at once. It is still its author's: an engine shows what it asks for before a company installs it, and asks again when an update wants more.
 
 ## How it reaches an engine

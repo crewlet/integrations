@@ -14,7 +14,7 @@ The name is its folder's in [`modules/`](modules), and the version stands in its
 
 - **Read the module's README first.** It says what your agents can do and what you do at the app. Where nobody has tried the module with a real account yet, it says so.
 - **No release of Crewlet has modules yet.** They work with its `main`, and the format can still change.
-- **Some apps are still part of the engine too.** Crewlet refuses their modules until its own integration is gone, which happens one by one ([crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722)). Today these are Apple Ads, Atlassian, Google and Meta Ads.
+- **Some apps are still part of the engine too.** Crewlet refuses their modules until its own integration is gone, which happens one by one ([crewlet/crewlet#3722](https://github.com/crewlet/crewlet/issues/3722)). Today these are Atlassian and Google Cloud.
 
 ## Write one
 
