@@ -4,7 +4,7 @@
 # agent is turned off.
 format: 1
 name: digitalocean
-version: 0.1.0
+version: 0.1.1
 title: DigitalOcean
 summary: Each agent works on your team's resources with a personal access token of its own.
 category: cloud

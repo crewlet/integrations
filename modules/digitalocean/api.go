@@ -150,7 +150,6 @@ func (t team) is(named string) bool {
 
 // flaw is why a token can't be worked with, and what a person does about it.
 type flaw struct {
-	kind         module.Kind // as the company's look finds it
 	said, remedy string
 }
 
@@ -170,17 +169,17 @@ func (a api) ownerOf(ctx context.Context, named string) (owner, error) {
 	o := got.Account
 	switch {
 	case came(err, module.OutcomeForbidden):
-		return o, &flaw{module.GrantShort, "This token lacks account:read, which says whose it is.", remake("account:read among them")}
+		return o, &flaw{"This token lacks account:read, which says whose it is.", remake("account:read among them")}
 	case err != nil:
 		return o, err
 	case o.UUID == "":
 		return o, errors.New("DigitalOcean's answer to GET /v2/account names nobody")
 	case o.Status == "locked":
-		return o, &flaw{module.CoveragePartial, "DigitalOcean has locked the account of " + o.String() + ".", "Have it unlocked at DigitalOcean"}
+		return o, &flaw{"DigitalOcean has locked the account of " + o.String() + ".", "Have it unlocked at DigitalOcean"}
 	case o.Team.is(named):
 		return o, nil
 	}
-	return o, &flaw{module.CoveragePartial, "This token was made in " + cmp.Or(o.Team.Name, "no team") + ", and Crewlet is connected to " + named + ".",
+	return o, &flaw{"This token was made in " + cmp.Or(o.Team.Name, "no team") + ", and Crewlet is connected to " + named + ".",
 		"Switch to " + named + " in the control panel's team menu, make the token there, and delete this one"}
 }
 

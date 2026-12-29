@@ -48,11 +48,11 @@ func accountOf(ctx context.Context, do api, team, wanted string) (module.Account
 // may have is said first, then what is missing, then what is too much.
 func (s scopes) level(wanted string) (string, error) {
 	lacks := func(p *proof, level string) error {
-		return &flaw{module.GrantShort, "This token lacks " + p.scope + ", which " + shown[level] + " needs. " +
+		return &flaw{"This token lacks " + p.scope + ", which " + shown[level] + " needs. " +
 			"Its maker's role in the team may have been narrowed since.", remake("every one of them ticked")}
 	}
 	if p := s.holds(neverProofs); p != nil {
-		return "", &flaw{module.GrantExcess, "This token can " + p.can + " (" + p.scope + "). No agent may.", remake("and no other")}
+		return "", &flaw{"This token can " + p.can + " (" + p.scope + "). No agent may.", remake("and no other")}
 	}
 	if p := s.missing(readProofs); p != nil {
 		return "", lacks(p, read)
@@ -67,7 +67,7 @@ func (s scopes) level(wanted string) (string, error) {
 		if writes == nil {
 			writes = opens
 		}
-		return "", &flaw{module.GrantExcess, "This token can " + writes.can + " (" + writes.scope + "), which Read can't.", remake("and no other")}
+		return "", &flaw{"This token can " + writes.can + " (" + writes.scope + "), which Read can't.", remake("and no other")}
 	case opens == nil:
 		return operate, nil
 	}
@@ -75,7 +75,7 @@ func (s scopes) level(wanted string) (string, error) {
 		if wanted == administer {
 			return "", lacks(p, administer)
 		}
-		return "", &flaw{module.GrantExcess, "This token can " + opens.can + " (" + opens.scope + "), which only Administer can.", remake("and no other")}
+		return "", &flaw{"This token can " + opens.can + " (" + opens.scope + "), which only Administer can.", remake("and no other")}
 	}
 	return administer, nil
 }
