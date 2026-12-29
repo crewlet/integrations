@@ -216,6 +216,18 @@ func TestAnAccountOfAnEarlierTime(t *testing.T) {
 	}
 }
 
+// TestAPersonsOwnSpace has a key that Confluence knows as it is written alone.
+func TestAPersonsOwnSpace(t *testing.T) {
+	a := newAtlassian(t)
+	a.spaces["~712020ab-cd"], a.assigned["9"] = "9", map[string]string{}
+	_, _, wiki := connected(t, a)
+	wiki.Agents["ada"] = with("role_r-writes", "~712020ab-cd", "docs")
+	changed(t, wiki, "create")
+	if id := a.accounts[1].ID; a.assigned["9"][id] != "r-writes" || a.assigned["1"][id] != "r-writes" {
+		t.Errorf("the roles are %v", a.assigned)
+	}
+}
+
 // TestPermissionsOfASiteWithoutRoles: reading comes first and goes last, and nothing is left
 // of a set that was changed.
 func TestPermissionsOfASiteWithoutRoles(t *testing.T) {

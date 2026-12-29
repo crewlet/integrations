@@ -271,12 +271,16 @@ func hidden(err error) bool {
 func listed(q module.Question) []string { return keys(q.Company.List(catalog[q.Product].places)) }
 
 // keys are these in one order, each once. Atlassian writes them in capital letters and takes
-// them as anybody does.
+// them as anybody does, BUT FOR A PERSON'S OWN SPACE: its key begins with ~, and in capitals it
+// is no space's.
 func keys(all ...[]string) []string {
 	var out []string
 	for _, some := range all {
 		for _, key := range some {
-			if key = strings.ToUpper(strings.TrimSpace(key)); key != "" {
+			if key = strings.TrimSpace(key); !strings.HasPrefix(key, "~") {
+				key = strings.ToUpper(key)
+			}
+			if key != "" {
 				out = append(out, key)
 			}
 		}
