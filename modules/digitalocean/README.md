@@ -4,6 +4,8 @@ Each agent has a **personal access token of its own** in your team at [DigitalOc
 
 DigitalOcean lets only a person make a token, so you make each one and paste it. The module proves what the token may do before it is saved, and on every pass after that. Crewlet ends it at DigitalOcean when you turn the agent off or give it another.
 
+**Nobody has tried this version with a real team yet.** It is tested against a stand-in for DigitalOcean. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 You need the **team**: its name as the control panel's team menu shows it. Where two of your teams have one name, take the **Team ID** from **Settings > Team**. The first agent's token proves it.
