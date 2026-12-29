@@ -81,15 +81,24 @@ func (a api) look(ctx context.Context) (catalogue, error) {
 	return newCatalogue(sets), nil
 }
 
-// reading is err as a person is told it, where the company's key is what is wrong.
-func reading(err error, what, needs string) error {
+// give is what to do about a key whose application lacks these permission sets.
+func give(sets ...string) string {
+	named := "the permission set "
+	if len(sets) > 1 {
+		named = "the permission sets "
+	}
+	return "Add " + named + and(sets) + " to the policy of the key's application, in the rule whose scope is the Organization, with no condition on the resource"
+}
+
+// reading is err as a person is told it, where the company's key is what is wrong. needs are
+// the permission sets that reading takes.
+func reading(err error, what string, needs ...string) error {
 	switch {
 	case came(err, module.OutcomeRefused):
 		return &module.Refused{Said: "Scaleway did not accept the company's API key.",
 			Remedy: "Generate a new key for the application, and paste both halves of it", URL: keysPage}
 	case came(err, module.OutcomeForbidden):
-		return &module.Refused{Said: "The company's API key may not read " + what + ".",
-			Remedy: "Give its application " + needs + " in the Organization, with no condition on the resource", URL: policiesPage}
+		return &module.Refused{Said: "Scaleway does not let the company's API key read " + what + ".", Remedy: give(needs...), URL: policiesPage}
 	}
 	return fmt.Errorf("reading %s: %w", what, err)
 }
@@ -105,7 +114,7 @@ func accounts(ctx context.Context, run *module.Run, q module.AccountsQuestion) (
 	return module.EachAgent(ctx, run, q.Agents, func(ctx context.Context, _ *module.Run, m module.Member) (module.Account, error) {
 		out, err := a.account(ctx, has, m, q.Now)
 		if err != nil {
-			return module.Account{}, reading(err, "this agent's application", "IAMApplicationManager and IAMPolicyManager")
+			return module.Account{}, reading(err, "this agent's application", "IAMApplicationManager", "IAMPolicyManager")
 		}
 		return out, nil
 	}), nil
@@ -460,10 +469,9 @@ func changing(err error) error {
 		return &module.Refused{Said: said, URL: securityPage,
 			Remedy: "The Organization's security settings let an API key live less than 90 days. Let it live for 90"}
 	case f.outcome == module.OutcomeRefused:
-		return reading(err, "", "")
+		return reading(err, "")
 	case f.outcome == module.OutcomeForbidden:
-		return &module.Refused{Said: said, URL: policiesPage,
-			Remedy: "Give the application of the company's key " + and(needed) + " in the Organization, with no condition on the resource"}
+		return &module.Refused{Said: said, Remedy: give(needed...), URL: policiesPage}
 	case f.outcome == module.OutcomeWrong:
 		return &module.Refused{Said: said, URL: applicationsPage, Remedy: "Settle what Scaleway names there, then try again"}
 	}

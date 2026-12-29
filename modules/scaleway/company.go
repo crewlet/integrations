@@ -79,7 +79,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 	}
 	strangers, err := a.strangers(ctx, app.ID)
 	if err != nil {
-		return module.CompanyAnswer{}, reading(err, "the agents' applications", "IAMApplicationManager and IAMPolicyManager")
+		return module.CompanyAnswer{}, reading(err, "the agents' applications", "IAMApplicationManager", "IAMPolicyManager")
 	}
 	if len(strangers) > 0 {
 		out.Found = append(out.Found, module.Found{Kind: module.GrantExcess, Title: "Agents hold what Crewlet did not give",
@@ -105,7 +105,7 @@ func (a api) own(ctx context.Context, access string) (apiKey, application, error
 	case came(err, module.OutcomeGone):
 		return key, application{}, &module.Refused{Said: "Scaleway has no API key with this access key.", Remedy: "Paste both halves of one key", URL: keysPage}
 	case err != nil:
-		return key, application{}, reading(err, "itself", "IAMApplicationManager")
+		return key, application{}, reading(err, "its own details", "IAMApplicationManager")
 	case key.Application == "":
 		// A user's holds all that the user may do, and ends when they leave.
 		return key, application{}, &module.Refused{Said: "This API key is a user's.", Remedy: "Generate one for an application of its own, as the steps say", URL: keysPage}
@@ -113,7 +113,7 @@ func (a api) own(ctx context.Context, access string) (apiKey, application, error
 	app, there, err := a.application(ctx, key.Application)
 	switch {
 	case err != nil:
-		return key, app, reading(err, "its own application", "IAMApplicationManager")
+		return key, app, reading(err, "the application it belongs to", "IAMApplicationManager")
 	case !there || app.Organization != a.org:
 		return key, app, &module.Refused{Said: "This API key belongs to another Organization.", Remedy: "Correct the Organization ID, or generate a key in that Organization", URL: organizationPage}
 	}
