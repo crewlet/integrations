@@ -196,7 +196,7 @@ func (c *confluence) permissions(ctx context.Context, space string) (map[string]
 	return out, err
 }
 
-func (c *confluence) holders(ctx context.Context, key string, _ []string) (map[string][]string, error) {
+func (c *confluence) holders(ctx context.Context, key string) (map[string][]string, error) {
 	byRoles, err := c.byRoles(ctx)
 	if err != nil {
 		return nil, err

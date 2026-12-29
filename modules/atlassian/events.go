@@ -42,24 +42,90 @@ type issueLooked struct {
 
 	// Changed is what an update changed, a line for each field.
 	Changed string `json:"changed,omitempty"`
+
+	// Text is what was written, and Mentions whom it names, WHERE JIRA SENT IT AS A TREE: the
+	// engine reads a text from a delivery, and nothing of a tree.
+	Text     string   `json:"text,omitempty"`
+	Mentions []string `json:"mentions,omitempty"`
+}
+
+// node is a part of a text in Atlassian's own format, which holds others.
+type node struct {
+	Type  string `json:"type"`
+	Text  string `json:"text"`
+	Attrs struct {
+		ID        string `json:"id"`
+		Text      string `json:"text"`
+		ShortName string `json:"shortName"`
+		URL       string `json:"url"`
+	} `json:"attrs"`
+	Content []node `json:"content"`
+}
+
+// treeIn is the tree of nodes that a text is, and false for one that is markup, or nothing.
+func treeIn(text json.RawMessage) (root node, is bool) {
+	return root, json.Unmarshal(text, &root) == nil && root.Type != ""
+}
+
+// inline are the nodes that stand within a line. Each other is one of its own.
+var inline = []string{"text", "mention", "emoji", "hardBreak", "inlineCard", "status", "date"}
+
+// words are what the node says, with whom it names as Jira's markup has them.
+func (n node) words() string {
+	switch n.Type {
+	case "text":
+		return n.Text
+	case "mention":
+		return mentionOpens + n.Attrs.ID + mentionCloses
+	case "hardBreak":
+		return "\n"
+	case "inlineCard", "blockCard", "embedCard":
+		return n.Attrs.URL
+	case "emoji", "status":
+		return cmp.Or(n.Attrs.Text, n.Attrs.ShortName)
+	}
+	var out strings.Builder
+	for _, c := range n.Content {
+		said := c.words()
+		if !slices.Contains(inline, c.Type) {
+			said = strings.TrimRight(said, "\n") + "\n"
+		}
+		out.WriteString(said)
+	}
+	return out.String()
+}
+
+// mentions are the accounts that the node names, at any depth, each once.
+func (n node) mentions() (out []string) {
+	if n.Type == "mention" && n.Attrs.ID != "" {
+		return []string{n.Attrs.ID}
+	}
+	for _, c := range n.Content {
+		out = append(out, without(c.mentions(), out)...)
+	}
+	return out
 }
 
 type user struct {
 	ID string `json:"accountId"`
 }
 
-// issueEvent looks up who watches the issue, and puts into words what was changed.
+// issueEvent looks up who watches the issue, and puts into words what was changed, and what was
+// written where that is a tree. Nobody has a new issue yet, so nobody is looked up for it.
 func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (module.FetchAnswer, error) {
 	var d struct {
-		User    user `json:"user"`
+		Event   string `json:"webhookEvent"`
+		User    user   `json:"user"`
 		Comment struct {
-			By user `json:"updateAuthor"`
+			By   user            `json:"updateAuthor"`
+			Body json.RawMessage `json:"body"`
 		} `json:"comment"`
 		Issue struct {
 			ID     json.Number `json:"id"`
 			Fields struct {
-				Assignee user `json:"assignee"`
-				Project  struct {
+				Assignee    user            `json:"assignee"`
+				Description json.RawMessage `json:"description"`
+				Project     struct {
 					Key string `json:"key"`
 				} `json:"project"`
 			} `json:"fields"`
@@ -76,7 +142,14 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 	if owner := d.Issue.Fields.Assignee.ID; owner != "" && owner == actor {
 		out.Project = nobodysProject
 	}
-	if d.Issue.ID != "" {
+	text := d.Issue.Fields.Description
+	if strings.HasPrefix(d.Event, "comment_") {
+		text = d.Comment.Body
+	}
+	if root, is := treeIn(text); is {
+		out.Text, out.Mentions = shortened(strings.TrimSpace(root.words()), mostTold), root.mentions()
+	}
+	if d.Issue.ID != "" && d.Event != "jira:issue_created" {
 		var found struct {
 			Watchers []user `json:"watchers"`
 		}

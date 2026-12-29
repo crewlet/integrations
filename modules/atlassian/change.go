@@ -127,8 +127,8 @@ func (c *changing) settle(ctx context.Context) (module.ChangeAnswer, error) {
 		}
 		return module.ChangeAnswer{}, c.refused(err)
 	}
-	places, levels := near(c.q.Question, c.q.Agent, c.q.Have), levelsOf(c.q.Agent, c.q.Have)
-	r, err := rosterOf(ctx, c.at, places, levels)
+	places := near(c.q.Question, c.q.Agent, c.q.Have)
+	r, err := rosterOf(ctx, c.at, places)
 	if err != nil {
 		return module.ChangeAnswer{}, c.refused(err)
 	}
@@ -295,7 +295,7 @@ func (c *changing) revokeBut(ctx context.Context, account, keep string) (revoked
 // strip takes the roles in the product and the tokens for it from the account, and says so.
 func (c *changing) strip(ctx context.Context, a *account) (did string, err error) {
 	places := near(c.q.Question, c.q.Agent, c.q.Have)
-	r, err := rosterOf(ctx, c.at, places, levelsOf(c.q.Agent, c.q.Have))
+	r, err := rosterOf(ctx, c.at, places)
 	if err != nil {
 		return "", c.refused(err)
 	}

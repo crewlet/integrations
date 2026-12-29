@@ -25,6 +25,8 @@ type product struct {
 	// places is the setting that names them, and one what each is.
 	places, one string
 
+	me string // where the product says who asks
+
 	opens func(site) ground
 }
 
@@ -36,9 +38,9 @@ type ground interface {
 	// called is the name of a place. One that the product doesn't show is gone.
 	called(ctx context.Context, place string) (string, error)
 
-	// holders is who has which of these levels in a place, by the account's id. A level that
-	// is none of the product's stands there too, where the product tells of it.
-	holders(ctx context.Context, place string, levels []string) (map[string][]string, error)
+	// holders is who has which levels in a place, by the account's id. One that nobody can
+	// choose stands there too.
+	holders(ctx context.Context, place string) (map[string][]string, error)
 
 	// give makes level the only one of these that the account has in the place. An empty one
 	// takes all away.
@@ -50,15 +52,17 @@ type ground interface {
 
 var catalog = map[string]product{
 	"atlassian_jira": {
-		title: "Jira", word: "jira", grants: "jira-software", places: "projects", one: "project",
+		title: "Jira", word: "jira", grants: "jira-software", places: "projects", one: "project", me: "/rest/api/3/myself",
 		scopes: []string{"read:jira-work", "write:jira-work", "read:jira-user"},
 		opens:  func(s site) ground { return jira{s.api} },
 	},
 	"atlassian_confluence": {
-		title: "Confluence", word: "confluence", grants: "confluence", places: "spaces", one: "space",
+		title: "Confluence", word: "confluence", grants: "confluence", places: "spaces", one: "space", me: "/wiki/rest/api/user/current",
 		scopes: []string{
 			"read:page:confluence", "write:page:confluence", "read:comment:confluence", "write:comment:confluence",
 			"read:space:confluence", "read:content-details:confluence", "search:confluence",
+			"delete:page:confluence", "read:label:confluence", "write:label:confluence",
+			"read:attachment:confluence", "write:attachment:confluence",
 		},
 		opens: func(s site) ground { return &confluence{api: s.api} },
 	},
@@ -141,10 +145,10 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 	if err := o.get(ctx, o.accountsPath()+"?limit=1", nil); err != nil {
 		return module.CompanyAnswer{}, o.refused(err)
 	}
-	var names []string
+	var names, me []string
 	for _, word := range []string{"jira", "confluence"} {
-		if slices.Contains(has, word) {
-			names = append(names, catalog["atlassian_"+word].title)
+		if p := catalog["atlassian_"+word]; slices.Contains(has, word) {
+			names, me = append(names, p.title), append(me, p.me)
 		}
 	}
 	if len(names) == 0 {
@@ -152,22 +156,18 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 			Said: "The site " + address + " has neither Jira nor Confluence.", Remedy: "Correct the site's address", URL: o.console("products"),
 		}
 	}
-	me := struct {
+	var who struct {
 		Name string `json:"displayName"`
-	}{}
-	path := "/rest/api/3/myself"
-	if names[0] == "Confluence" {
-		path = "/wiki/rest/api/user/current"
 	}
 	at := api{http: run.HTTP("company"), name: names[0], root: address}
-	if err := at.get(ctx, path, &me); err != nil {
+	if err := at.get(ctx, me[0], &who); err != nil {
 		if no := denied(err); no != nil {
 			return module.CompanyAnswer{}, notSignedIn(no)
 		}
 		return module.CompanyAnswer{}, err
 	}
 	answer := module.CompanyAnswer{Facts: []module.Fact{
-		{Label: "Signed in as", Value: me.Name}, {Label: "On the site", Value: strings.Join(names, " and ")},
+		{Label: "Signed in as", Value: who.Name}, {Label: "On the site", Value: strings.Join(names, " and ")},
 	}}
 	if !q.Test {
 		answer.Keep = map[string]string{"cloud_id": cloud}
@@ -271,12 +271,16 @@ func hidden(err error) bool {
 func listed(q module.Question) []string { return keys(q.Company.List(catalog[q.Product].places)) }
 
 // keys are these in one order, each once. Atlassian writes them in capital letters and takes
-// them as anybody does.
+// them as anybody does, BUT FOR A PERSON'S OWN SPACE: its key begins with ~, and in capitals it
+// is no space's.
 func keys(all ...[]string) []string {
 	var out []string
 	for _, some := range all {
 		for _, key := range some {
-			if key = strings.ToUpper(strings.TrimSpace(key)); key != "" {
+			if key = strings.TrimSpace(key); !strings.HasPrefix(key, "~") {
+				key = strings.ToUpper(key)
+			}
+			if key != "" {
 				out = append(out, key)
 			}
 		}

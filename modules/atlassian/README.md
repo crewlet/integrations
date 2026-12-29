@@ -9,7 +9,7 @@ It takes the place of the MCP servers `mcp-atlassian` and `mcp.atlassian.com`. C
 > **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
 >
 > - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
-> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and mentions are looked for in both.
+> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and both are read.
 > - A search says which space a page is in, and which pages it is under. Where Confluence leaves that out, the space is read from the page's address.
 > - Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
 
@@ -46,7 +46,9 @@ At each product, choose a role and the projects or spaces the agent may work in,
 | Turn it on again | The same account, with a new token |
 | Remove it | The account is deleted once no product uses it. Atlassian keeps what it wrote |
 
-A role that somebody changes at Atlassian is put back. Tokens last 300 days, and a new one comes before the old one ends.
+A role that somebody changes at Atlassian is put back, and one that somebody adds is taken away. Only the agent's own account is touched. Tokens last 300 days, and a new one comes before the old one ends.
+
+If somebody takes Jira or Confluence away from an agent's account at Atlassian, Crewlet says so on the agent. To give it back, turn the agent off and on again.
 
 ## What wakes an agent
 
@@ -92,7 +94,7 @@ With Confluence as the knowledge base:
 
 ## People
 
-Give each person's Atlassian account ID on their seat. Agents then know who wrote and who asked, and how to mention them.
+Give each person's Atlassian account ID on their seat, once for Jira and Confluence. Agents then know who wrote and who asked, and how to mention them.
 
 ## Calls that Atlassian does not document
 

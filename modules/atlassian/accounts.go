@@ -63,27 +63,14 @@ func near(q module.Question, m module.Member, have *module.Account) []string {
 	return keys(all...)
 }
 
-// levelsOf are the levels it may have from here.
-func levelsOf(m module.Member, have *module.Account) []string {
-	all := []string{m.Level}
-	if m.Applied != nil {
-		all = append(all, m.Applied.Level)
-	}
-	if have != nil {
-		all = append(all, have.Level)
-	}
-	slices.Sort(all)
-	return slices.DeleteFunc(slices.Compact(all), func(level string) bool { return level == "" || level == productOnly })
-}
-
 // roster is who has which levels, by the place and the account's id. A place that the product
 // doesn't show is not in it.
 type roster map[string]map[string][]string
 
-func rosterOf(ctx context.Context, at ground, places, levels []string) (roster, error) {
+func rosterOf(ctx context.Context, at ground, places []string) (roster, error) {
 	found := make([]map[string][]string, len(places))
 	err := each(places, func(i int, place string) error {
-		all, err := at.holders(ctx, place, levels)
+		all, err := at.holders(ctx, place)
 		if hidden(err) {
 			return nil
 		}
@@ -148,17 +135,15 @@ func accounts(ctx context.Context, run *module.Run, q module.AccountsQuestion) (
 	if err != nil {
 		return module.AccountsAnswer{}, s.refused(err)
 	}
-	var places, levels []string
+	var places []string
 	for _, m := range q.Agents {
 		places = keys(places, near(q.Question, m, nil))
-		levels = append(levels, levelsOf(m, nil)...)
 	}
-	slices.Sort(levels)
-	r, err := rosterOf(ctx, at, places, slices.Compact(levels))
+	r, err := rosterOf(ctx, at, places)
 	if err != nil {
 		return module.AccountsAnswer{}, s.refused(err)
 	}
-	return module.EachAgent(ctx, run, q.Agents, func(ctx context.Context, _ *module.Run, m module.Member) (module.Account, error) {
+	return module.EachAgent(ctx, run, q.Agents, func(ctx context.Context, run *module.Run, m module.Member) (module.Account, error) {
 		a, err := s.accountOf(ctx, all, m)
 		if err != nil || a == nil {
 			return module.Account{}, s.refused(err)
@@ -170,8 +155,32 @@ func accounts(ctx context.Context, run *module.Run, q module.AccountsQuestion) (
 		if err != nil {
 			return module.Account{}, s.refused(err)
 		}
-		return stands(*a, q.Question, m, r, tokens), nil
+		is := stands(*a, q.Question, m, r, tokens)
+		return is, s.lets(ctx, run, q.Question, m, is)
 	}), nil
+}
+
+// lets is why the product no longer lets an agent in whose account and token are both there.
+// Atlassian tells of no account which products it has, so the product is asked as the agent.
+//
+// ONLY OF ONE THAT IS TO BE ON: the engine takes no step on an account that it was refused,
+// and one that is turned off has to come to its end. A NEW TOKEN IS LEFT ALONE while the
+// product may not know it yet.
+func (s *site) lets(ctx context.Context, run *module.Run, q module.Question, m module.Member, is module.Account) error {
+	if !m.On || !is.On || is.Credential != module.Good || !m.Settings.Has("token") ||
+		m.Credential == nil || q.Now.Sub(m.Credential.Since) < settling {
+		return nil
+	}
+	err := atGateway(run, q).get(ctx, s.me, nil)
+	no := faultOf(err, module.OutcomeRefused, module.OutcomeForbidden)
+	if no == nil {
+		return err
+	}
+	return &module.Refused{
+		Said:   s.name + " does not let this agent in, though its service account and its API token are there" + no.reason(),
+		Remedy: "Check at Atlassian that the account still has " + s.name + ". To give it " + s.name + " again, turn the agent off here, and on again once that is done",
+		URL:    s.org.console("service-accounts"),
+	}
 }
 
 // accountOf is the agent's account: the one the engine recorded, or the one with the agent's

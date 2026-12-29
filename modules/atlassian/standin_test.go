@@ -126,7 +126,8 @@ func (a *atlassian) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case at == admin && isGateway:
 		product, rest, _ := strings.Cut(gateway, "/"+cloudID)
-		if a.whose(signed, product) == nil {
+		one := a.whose(signed, product)
+		if one == nil || !slices.ContainsFunc(one.Has, func(has string) bool { return strings.HasPrefix(has, product) }) {
 			no(http.StatusUnauthorized, "Unauthorized; scope does not match")
 			return
 		}
@@ -344,6 +345,16 @@ func (a *atlassian) jira(w http.ResponseWriter, r *http.Request, path []string, 
 		}
 		if len(path) == 2 {
 			say(w, row{"key": path[1], "name": "Project " + path[1]})
+			return
+		}
+		if len(path) == 3 {
+			all := map[string]string{}
+			for _, r := range a.roles {
+				if id := fmt.Sprint(r["id"]); roles[id] != nil {
+					all[r["name"].(string)] = siteAt + "/rest/api/3/project/10000/role/" + id
+				}
+			}
+			say(w, all)
 			return
 		}
 		role := path[3]

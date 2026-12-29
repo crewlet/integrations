@@ -2,7 +2,7 @@
 # with agents, tools and events of its own. An agent works in both as one service account.
 format: 1
 name: atlassian
-version: 0.3.1
+version: 0.4.0
 title: Atlassian
 summary: The company's Atlassian site, on which Jira and Confluence rest.
 category: work
@@ -55,6 +55,13 @@ company:
   keeps:
     cloud_id: {label: Cloud ID, by: program}
   check: {by: program}
+
+# A person has one account for both products, so they are asked for its ID once.
+people:
+  label: Atlassian account ID
+  hint: "Open the person's profile in Jira or Confluence. The ID is the end of its address, after **/people/**."
+  shape: {pattern: "[A-Za-z0-9:_-]+", says: "letters, digits and : _ -"}
+  mention: "[~accountid:{id}]"
 
 auth:
   organization:

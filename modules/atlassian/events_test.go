@@ -45,6 +45,22 @@ func TestWhatJirasEventsLeaveOut(t *testing.T) {
 	}
 }
 
+// TestATextThatIsATree: the engine reads nothing of one, so its words and whom it names come
+// from here, however deep they stand. One that is markup is there already.
+func TestATextThatIsATree(t *testing.T) {
+	a := newAtlassian(t)
+	_, jira, _ := connected(t, a)
+	const tree = `{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Look, "},{"type":"mention","attrs":{"id":"ada-1","text":"@Ada"}},{"type":"hardBreak"},{"type":"inlineCard","attrs":{"url":"https://example.com/a"}}]},` +
+		`{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"bo-1"}},{"type":"text","text":" too "},{"type":"emoji","attrs":{"shortName":":smile:"}}]}]}]}]},` +
+		`{"type":"codeBlock","content":[{"type":"text","text":"run()"}]}]}`
+	const words = `"text":"Look, [~accountid:ada-1]\nhttps://example.com/a\n[~accountid:bo-1] too :smile:\nrun()","mentions":["ada-1","bo-1"]`
+	const project = `"project":{"key":"ENG"}`
+	looksUp(t, jira, "a comment", "", `{"webhookEvent":"comment_created","comment":{"body":`+tree+`},"issue":{"id":"7","fields":{`+project+`}}}`, `{"project":"ENG",`+words+`}`)
+	a.watchers["8"] = []string{"ana"} // whoever filed it, so nobody asks
+	looksUp(t, jira, "a new issue", "", `{"webhookEvent":"jira:issue_created","issue":{"id":"8","fields":{`+project+`,"description":`+tree+`}}}`, `{"project":"ENG",`+words+`}`)
+	looksUp(t, jira, "markup", "", `{"webhookEvent":"comment_created","comment":{"body":"[~accountid:ada-1] look"},"issue":{"id":"7","fields":{`+project+`,"description":`+tree+`}}}`, `{"project":"ENG"}`)
+}
+
 // TestWhoeverActedIsNoWatcher: who files an issue watches it from then on. If that made them
 // somebody who has it, the lead of its unit would never hear of an issue that is nobody's.
 func TestWhoeverActedIsNoWatcher(t *testing.T) {

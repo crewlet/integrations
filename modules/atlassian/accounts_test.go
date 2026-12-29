@@ -216,6 +216,81 @@ func TestAnAccountOfAnEarlierTime(t *testing.T) {
 	}
 }
 
+// TestARoleGivenByHand is seen whatever role it is, and the next sync takes it away: from the
+// agent alone, and from nobody else who has it.
+func TestARoleGivenByHand(t *testing.T) {
+	for what, own := range map[string]bool{"beside its own": true, "in place of its own": false} {
+		a := newAtlassian(t)
+		_, jira, _ := connected(t, a)
+		jira.Agents["ada"] = with("role_10101")
+		changed(t, jira, "create")
+		id := a.accounts[1].ID
+		a.actors["ENG"]["10002"] = []string{"ana", id}
+		if !own {
+			a.actors["ENG"]["10101"] = nil
+		}
+		if at := seen(t, jira); at.Level != "role_10002" {
+			t.Errorf("%s it reads %+v", what, at.Access)
+		}
+		changed(t, jira, "level")
+		if !slices.Equal(a.of("10002", "ENG"), []string{"ana"}) || !slices.Equal(a.of("10101", "ENG"), []string{id}) {
+			t.Errorf("%s, and put back, the roles are %v", what, a.actors["ENG"])
+		}
+		if at := seen(t, jira); at.Level != "role_10101" || at.Scope != nil {
+			t.Errorf("%s, and put back, it reads %+v", what, at.Access)
+		}
+	}
+}
+
+// TestAPersonsOwnSpace has a key that Confluence knows as it is written alone.
+func TestAPersonsOwnSpace(t *testing.T) {
+	a := newAtlassian(t)
+	a.spaces["~712020ab-cd"], a.assigned["9"] = "9", map[string]string{}
+	_, _, wiki := connected(t, a)
+	wiki.Agents["ada"] = with("role_r-writes", "~712020ab-cd", "docs")
+	changed(t, wiki, "create")
+	if id := a.accounts[1].ID; a.assigned["9"][id] != "r-writes" || a.assigned["1"][id] != "r-writes" {
+		t.Errorf("the roles are %v", a.assigned)
+	}
+}
+
+// TestAnAgentThatTheProductTurnsAway: somebody took the product from its account, which no
+// listing shows. It is told once a new token had its time, and never of one that is turned
+// off: the engine takes no step on an account that it was refused.
+func TestAnAgentThatTheProductTurnsAway(t *testing.T) {
+	a := newAtlassian(t)
+	_, jira, wiki := connected(t, a)
+	for word, e := range map[string]*moduletest.Engine{"Jira": jira, "Confluence": wiki} {
+		e.Agents["ada"] = with(productOnly)
+		changed(t, e, "create")
+		one, ada := a.accounts[1], e.Agents["ada"]
+		one.Has = nil
+		if at := seen(t, e); at.Credential != module.Good {
+			t.Errorf("%s: a token made just now reads %+v", word, at)
+		}
+		ada.Credential.Since = ada.Credential.Since.Add(-settling)
+		all, err := e.Accounts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		no := all["ada"].Refused
+		if no == nil || !strings.HasPrefix(no.Said, word+" does not let this agent in") || !strings.Contains(no.Remedy, "still has "+word) || no.URL == "" {
+			t.Fatalf("%s: with the product taken away it reads %+v", word, all["ada"])
+		}
+		ada.Off = true
+		if at := seen(t, e); !at.There {
+			t.Errorf("%s: turned off it reads %+v", word, at)
+		}
+		changed(t, e, "disable")
+		ada.Off = false
+		changed(t, e, "enable")
+		ada.Credential.Since = ada.Credential.Since.Add(-settling)
+		if at := seen(t, e); !at.On || at.Credential != module.Good {
+			t.Errorf("%s: turned on again it reads %+v", word, at)
+		}
+	}
+}
+
 // TestPermissionsOfASiteWithoutRoles: reading comes first and goes last, and nothing is left
 // of a set that was changed.
 func TestPermissionsOfASiteWithoutRoles(t *testing.T) {
