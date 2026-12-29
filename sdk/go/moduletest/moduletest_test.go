@@ -201,8 +201,8 @@ func TestAToolsArguments(t *testing.T) {
 		{"look", map[string]any{"teams": []any{1}}, "the engine does not make this call: teams is [1], which the definition does not take"},
 		{"look", map[string]any{"title": "a"}, "the engine does not make this call: title is none of its arguments"},
 		{"change", nil, "the engine does not make this call: name is missing"},
-		{"open", map[string]any{"id": "7"}, `the definition has no tool "open" by: program`},
-		{"gone", nil, `the definition has no tool "gone" by: program`},
+		{"open", map[string]any{"id": "7"}, `the tool "open" is a request of the definition's, so the engine does not ask the program for it. ` + tries},
+		{"gone", nil, `the definition has no tool "gone"`},
 	} {
 		args = ""
 		if _, err := engine.Tool("ada", c.tool, c.args); err != nil {
@@ -258,15 +258,15 @@ func TestAnAnswerAboutTheCompany(t *testing.T) {
 	}
 	for want, given := range map[string]module.CompanyAnswer{
 		`the engine keeps no "workspace" for the program: write by: program where the definition keeps it`: {Keep: map[string]string{"workspace": "x"}},
-		`"session" is a secret, which the request that brings it has kept`:                                 {Keep: map[string]string{"session": "x"}},
-		`"org" is no id or name to keep: ""`:                                                               {Keep: map[string]string{"org": ""}},
-		`"org" is no id or name to keep: "two\nlines"`:                                                     {Keep: map[string]string{"org": "two\nlines"}},
-		"the engine takes 8 facts, and these are 9":                                                        {Facts: make([]module.Fact, 9)},
-		"the engine takes 20 things found, and these are 21":                                               {Found: make([]module.Found, 21)},
-		`"bad" is no kind of thing that this answer finds`:                                                 found(func(f *module.Found) { f.Kind = "bad" }),
-		`"ingress_pending" is no kind of thing that this answer finds`:                                     found(func(f *module.Found) { f.Kind = module.IngressPending }),
-		`it finds something about "org", which is no setting of the company's`:                             found(func(f *module.Found) { f.About = "org" }),
-		"it finds something without a title, or without a sentence about it":                               found(func(f *module.Found) { f.Said = " " }),
+		`"session" is a secret, which the engine kept as the request brought it: leave it out of keep`:     {Keep: map[string]string{"session": "x"}},
+		`"org" is no id or name to keep: ""`:                 {Keep: map[string]string{"org": ""}},
+		`"org" is no id or name to keep: "two\nlines"`:       {Keep: map[string]string{"org": "two\nlines"}},
+		"the engine takes 8 facts, and these are 9":          {Facts: make([]module.Fact, 9)},
+		"the engine takes 20 things found, and these are 21": {Found: make([]module.Found, 21)},
+		`"bad" is no kind of thing that this answer finds: it finds ["approval_required" "grant_short" "grant_excess" "level_unavailable" "registration_orphaned" "coverage_partial"]`:             found(func(f *module.Found) { f.Kind = "bad" }),
+		`"ingress_pending" is no kind of thing that this answer finds: it finds ["approval_required" "grant_short" "grant_excess" "level_unavailable" "registration_orphaned" "coverage_partial"]`: found(func(f *module.Found) { f.Kind = module.IngressPending }),
+		`it finds something about "org", which is no setting of the company's`:                 found(func(f *module.Found) { f.About = "org" }),
+		"the grant_short that it finds (found[0]) needs a title and said, a sentence about it": found(func(f *module.Found) { f.Said = " " }),
 	} {
 		answer = given
 		if _, err := engine.Company(false); err == nil || err.Error() != want {
@@ -308,7 +308,7 @@ func TestHowARunEnds(t *testing.T) {
 		"it refuses without a word": {fails(&module.Refused{Said: " "}), "the engine does not take the answer: it refuses without a word about why"},
 		"it stops":                  {stops(errors.New("exit status 2")), "the program ended without an answer: exit status 2"},
 		"it stops well":             {stops(nil), "the program ended without an answer: it wrote nothing more"},
-		"it answers something else": {script(`{"answer":{"ouptut":"x"}}`), `: unknown object member name "ouptut"`},
+		"it answers something else": {script(`{"answer":{"ouptut":"x"}}`), `: the engine knows no key ouptut here`},
 	} {
 		engine := plays(t, c.program, nobody)
 		_, asTool := engine.Tool("ada", "look", nil)

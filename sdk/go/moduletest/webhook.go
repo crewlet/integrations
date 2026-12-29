@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -76,6 +77,11 @@ func (e *Engine) Webhook(agent string, want module.Want, address string, test bo
 	}
 	if r.keeping {
 		maps.Copy(given, asValues(answer.Keep))
+	}
+	if _, name := e.def.half(place); r.keeping && answer.Refused == nil && len(answer.Found) == 0 &&
+		of.Keeps[name].By == byProgram && given.Text(name) == "" {
+		return module.WebhookAnswer{}, fmt.Errorf("the answer says that all is as wanted, and nobody has kept %s, which webhook.proof reads, "+
+			"so the engine would refuse every delivery: have the request that brings it keep it (module.Keep)", place)
 	}
 	if answer.Refused != nil {
 		return answer.WebhookAnswer, e.refused(answer.Refused)

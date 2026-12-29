@@ -226,7 +226,7 @@ func TestALogThatTheEngineDoesNotTake(t *testing.T) {
 		"sent, with an answer": {resend: `{"status":99,"keep":{"switched_on":"today"}}`, says: untaken + "its status is 99"},
 		"a no without a word":  {resend: `{"refused":{"said":""},"keep":{"switched_on":"today"}}`, says: untaken + "it refuses without a word about why"},
 		"the company's kept":   {resend: `{"keep":{"hook_secret":"today"}}`, says: `the engine keeps no "hook_secret" for the program`},
-		"a secret kept":        {resend: `{"keep":{"token":"today"}}`, says: `"token" is a secret, which the request that brings it has kept`},
+		"a secret kept":        {resend: `{"keep":{"token":"today"}}`, says: `"token" is a secret, which the engine kept as the request brought it: leave it out of keep`},
 		"sent":                 {resend: `{}`},
 		"sent, and no answer":  {resend: `{"status":0}`},
 	} {

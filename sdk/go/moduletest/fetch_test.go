@@ -114,8 +114,8 @@ func TestTheEngineAsksForNothingElseThatAnEventLeavesOut(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{none, `{"type":"card.late"}`, "no event has fetch: {by: program}, so the engine does not ask for it"},
-		{fetches, `{"type":"card.given"}`, "the delivery is webhook.events[0], which has no fetch: {by: program}, so the engine does not ask for it"},
+		{none, `{"type":"card.late"}`, "no event has fetch: {by: program}, so the engine does not ask for it. " + tries},
+		{fetches, `{"type":"card.given"}`, "the delivery is webhook.events[0], which has no fetch: {by: program}, so the engine does not ask for it. " + tries},
 		{fetches, `{"type":"card.lost"}`, "the delivery is none of webhook.events, so the engine does nothing with it"},
 		{fetches, `card=7`, "the engine takes no delivery whose body is not JSON"},
 	} {

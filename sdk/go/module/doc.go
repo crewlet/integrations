@@ -85,6 +85,31 @@
 //		return module.TripBackAnswer{}, token.Err()
 //	}
 //
+// # The webhook
+//
+// Where the app lets a program set its webhook, the definition says `register: {by: program}`,
+// and [Program.Webhook] sees to it that the app sends its events to the address in the
+// question. It is asked again and again, so it looks for the webhook first. Many apps make
+// the secret that proves the events, and show it once, in the answer to the request that
+// makes the webhook. The definition then has it under `keeps` (`secret: true, by: program`),
+// and that request keeps it:
+//
+//	func webhook(ctx context.Context, run *module.Run, q module.WebhookQuestion) (module.WebhookAnswer, error) {
+//		api := tracker.New(run.HTTP("company"))
+//		hook, err := api.WebhookAt(ctx, q.Address)
+//		if err != nil || hook != nil && q.Company.Has("hook_secret") {
+//			return module.WebhookAnswer{}, err
+//		}
+//		// A test only looks: it says what it finds. With module.WantGone the webhook is deleted.
+//		ctx, secret := module.Keep(ctx, "company.hook_secret", "webhook.secret")
+//		if err := api.AddWebhook(ctx, q.Address); err != nil {
+//			return module.WebhookAnswer{}, err
+//		}
+//		return module.WebhookAnswer{}, secret.Err()
+//	}
+//
+// Where the engine makes the secret (`make`), the request says it to the app with [Secret].
+//
 // # What an event leaves out
 //
 // Where the vendor tells that a comment was written and not what it says, the event has

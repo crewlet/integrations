@@ -56,12 +56,12 @@ func (h *webhook) UnmarshalYAML(n *yaml.Node) error {
 // first whose `when` holds, and gives what `fetched.<path>` then reads. Of d's headers the
 // program gets those that the definition reads, and never the one that proves a delivery.
 //
-// What the event wakes and tells is the definition's alone, and nothing here plays it.
+// What the event wakes and tells is the definition's alone, and `crewlet module try` shows it.
 func (e *Engine) Fetch(d module.Delivery) (json.RawMessage, error) {
 	e.t.Helper()
 	hook, body := &e.def.Webhook, decoded(d.Body)
 	if !hook.fetches() {
-		return nil, errors.New("no event has fetch: {by: program}, so the engine does not ask for it")
+		return nil, errors.New("no event has fetch: {by: program}, so the engine does not ask for it. " + tries)
 	}
 	if body == nil {
 		return nil, errors.New("the engine takes no delivery whose body is not JSON")
@@ -81,7 +81,7 @@ func (e *Engine) Fetch(d module.Delivery) (json.RawMessage, error) {
 	case i < 0:
 		return nil, errors.New("the delivery is none of webhook.events, so the engine does nothing with it")
 	case hook.Events[i].Fetch.By != byProgram:
-		return nil, fmt.Errorf("the delivery is webhook.events[%d], which has no fetch: {by: program}, so the engine does not ask for it", i)
+		return nil, fmt.Errorf("the delivery is webhook.events[%d], which has no fetch: {by: program}, so the engine does not ask for it. "+tries, i)
 	}
 	asked := module.Delivery{Headers: map[string]string{}, Query: d.Query, Body: d.Body}
 	for _, name := range hook.reads {

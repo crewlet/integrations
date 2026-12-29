@@ -320,16 +320,16 @@ func TestWhatNoPlanHolds(t *testing.T) {
 	}{
 		"nothing more":     {},
 		"a body of pieces": {write: `,"body":["a",{"bytes":"/w=="}]`},
-		"what to keep":     {write: `,"keeps":{"company.org":"id"}`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "keeps" within "/0"`},
-		"another agent":    {write: `,"agent":"bob"`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "agent" within "/0"`},
-		"a secret's place": {write: `,"body":[{"secret":"company.key","in":"json"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no secret to write into a body`},
+		"what to keep":     {write: `,"keeps":{"company.org":"id"}`, begins: untaken + "writes of the answer: ", ends: `: the engine knows no key 0.keeps here`},
+		"another agent":    {write: `,"agent":"bob"`, begins: untaken + "writes of the answer: ", ends: `: the engine knows no key 0.agent here`},
+		"a secret's place": {write: `,"body":[{"secret":"company.key","in":"json"}]`, begins: untaken + "plan: ", ends: `writes[0]: the question "plan" has no secret to write into a body` + makes},
 		"a file of none":   {write: `,"body":[{"file":"args.version"}]`, begins: untaken + "plan: ", ends: `writes[0]: "args.version" is no file of this call, and a body names one by its argument, such as args.picture, or by its place in a list, such as args.shots[0]`},
-		"a part of a file": {write: `,"body":[{"file":"args.version","part":7}]`, begins: untaken + "writes of the answer: ", ends: `: unknown object member name "part" within "/0/body/0"`},
+		"a part of a file": {write: `,"body":[{"file":"args.version","part":7}]`, begins: untaken + "writes of the answer: ", ends: `: the engine knows no key 0.body.0.part here`},
 		"a nameless file":  {write: `,"body":[{"file":""}]`, begins: untaken + "writes of the answer: ", ends: `a piece of a body is a text, bytes, a file, a secret or from`},
 		"two at once":      {write: `,"body":[{"file":"args.picture","from":"edit.id"}]`, begins: untaken + "writes of the answer: ", ends: `a piece of a body is a text, bytes, a file, a secret or from`},
 		"a file as json": {write: `,"body":[{"file":"args.picture","in":"json"}]`, begins: untaken + "writes of the answer: ",
 			ends: `a piece of a body says what it is written in where it is a secret, and nowhere else`},
-		"another key":      {beside: `,"costs":1`, begins: untaken + "answer: ", ends: `: unknown object member name "costs"`},
+		"another key":      {beside: `,"costs":1`, begins: untaken + "answer: ", ends: `: the engine knows no key costs here`},
 		"64 KiB of spaces": {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-2) + `]`},
 		"one space more":   {beside: `,"judged":[` + strings.Repeat(" ", 64<<10-1) + `]`, begins: untaken + "plan: ", ends: "judged is 65537 bytes long, and the most is 65536"},
 	} {
@@ -437,7 +437,7 @@ func TestAPlanThatWrites(t *testing.T) {
 
 	at = "releases"
 	_, err := engine.Plan("ada", "publish", nil)
-	if err == nil || !strings.HasSuffix(err.Error(), `the question "plan" only looks, and this may change something. If it only reads, list it under program.reads`) || reached != nil {
+	if err == nil || !strings.HasSuffix(err.Error(), `the question "plan" only looks, and this request may change something at the app. A change belongs in a tool that says writes: true, in the writes of a plan, or in a question that asks for one. Only a request that changes nothing there goes under program.reads in the module's definition`) || reached != nil {
 		t.Errorf("a write goes to %v, and the program is told %v", reached, err)
 	}
 	at = "search"
@@ -470,7 +470,8 @@ func TestWhoCanCallATool(t *testing.T) {
 		{level: "operate", tool: "buy", called: asksFirst("buy"), planned: has + `"operate", and the tool "buy" is there from "manage" on`},
 		{level: "manage", tool: "buy", called: asksFirst("buy")},
 		{level: "manage", tool: "buy", off: true, called: asksFirst("buy"), planned: "the connection is turned off for ada, so nothing is done there as this agent"},
-		{level: "manage", tool: "close", called: `the definition has no tool "close" by: program`, planned: `the definition has no tool "close" by: program`},
+		{level: "manage", tool: "close", called: `the tool "close" is a request of the definition's, so the engine does not ask the program for it. ` + tries,
+			planned: `the tool "close" is a request of the definition's, so the engine does not ask the program for it. ` + tries},
 	} {
 		engine := opens(t, always(release()), func(http.ResponseWriter, *http.Request) {})
 		engine.Agents["ada"].Level, engine.Agents["ada"].Off = c.level, c.off

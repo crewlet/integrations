@@ -526,6 +526,13 @@ func TestTheSecretTheEngineMakes(t *testing.T) {
 	}
 }
 
+// tries ends what is said of the definition's own part.
+const tries = "`crewlet module try` shows what the definition does alone"
+
+// makes ends why there is no secret for a body.
+const makes = ": the engine writes one that it made itself (make: under keeps), for a webhook that is to be kept, and in no test. " +
+	"One that the vendor makes is kept from its answer, with Keep"
+
 // Where a request may have no secret, or asks for another one, nothing is sent.
 func TestNoOtherSecretIsWritten(t *testing.T) {
 	const at = "https://api.rack.example.com/v1/webhooks"
@@ -536,8 +543,8 @@ func TestNoOtherSecretIsWritten(t *testing.T) {
 		says  string
 	}{
 		"another one":       {module.WantKept, false, "company.key", `"company.key" is written into no body: only company.hook_secret is, which the engine made for the vendor`},
-		"in a test":         {module.WantKept, true, "company.hook_secret", `the question "webhook" has no secret to write into a body`},
-		"when it is to go":  {module.WantGone, false, "company.hook_secret", `the question "webhook" has no secret to write into a body`},
+		"in a test":         {module.WantKept, true, "company.hook_secret", `the question "webhook" has no secret to write into a body` + makes},
+		"when it is to go":  {module.WantGone, false, "company.hook_secret", `the question "webhook" has no secret to write into a body` + makes},
 		"to nowhere at all": {module.WantKept, false, "", `"" is written into no body: only company.hook_secret is, which the engine made for the vendor`},
 	} {
 		p := idle()
@@ -592,7 +599,7 @@ func TestAnAnswerAboutTheWebhook(t *testing.T) {
 	}
 
 	answer = module.WebhookAnswer{Found: []module.Found{{Kind: module.GrantShort, Title: "A title", Said: "A sentence."}}}
-	if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); err == nil || err.Error() != `"grant_short" is no kind of thing that this answer finds` {
+	if _, err := engine.Webhook("", module.WantKept, "https://example.com/w", false); err == nil || err.Error() != `"grant_short" is no kind of thing that this answer finds: it finds ["ingress_blocked" "ingress_pending" "deliveries_missed" "approval_required" "registration_orphaned" "coverage_partial"]` {
 		t.Errorf("a thing found that is another's: %v", err)
 	}
 	answer = module.WebhookAnswer{Found: []module.Found{{Kind: module.IngressBlocked, Title: "A title", Said: "A sentence.", About: "key"}}}

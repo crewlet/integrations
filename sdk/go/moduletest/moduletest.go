@@ -314,8 +314,10 @@ func (e *Engine) Tool(agent, tool string, args map[string]any) (string, error) {
 func (e *Engine) calls(agent, tool string, args map[string]any, plans bool) (question map[string]any, signs []string, files map[string]File, err error) {
 	def := e.def.Tools[tool]
 	switch {
-	case def == nil || def.By != byProgram:
-		return nil, nil, nil, fmt.Errorf("the definition has no tool %q by: program", tool)
+	case def == nil:
+		return nil, nil, nil, fmt.Errorf("the definition has no tool %q", tool)
+	case def.By != byProgram:
+		return nil, nil, nil, fmt.Errorf("the tool %q is a request of the definition's, so the engine does not ask the program for it. %s", tool, tries)
 	case def.Asks != nil && !plans:
 		return nil, nil, nil, fmt.Errorf("the tool %q has asks, so the program plans it and the engine makes it: Engine.Plan is what it would change, and Engine.Allow has it made", tool)
 	case def.Asks == nil && plans:
@@ -374,6 +376,9 @@ func (e *Engine) has(who *Agent, t *tool) bool {
 	levels := e.def.Agent.Access.Levels.all
 	return slices.Index(levels, e.wants(who).Level) >= slices.Index(levels, t.From)
 }
+
+// tries is where the definition's own part is seen, which this kit does not play.
+const tries = "`crewlet module try` shows what the definition does alone"
 
 const (
 	// maxOutput is how much an agent reads of what a tool says, in characters.

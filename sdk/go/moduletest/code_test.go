@@ -260,7 +260,7 @@ func TestAnAnswerAboutCodeThatIsNotTaken(t *testing.T) {
 		{"change", "the change has 501 labels, and the most is 500", change(func(a *module.CodeChangeAnswer) { a.Labels = many(501) })},
 		{"change", "a label or the base of the change is no name", change(func(a *module.CodeChangeAnswer) { a.Labels = []string{""} })},
 		{"change", "a label or the base of the change is no name", change(func(a *module.CodeChangeAnswer) { a.Base = strings.Repeat("a", 1001) })},
-		{"change", `unknown object member name "mergeable"`, script(`{"answer":{"state":"closed","mergeable":true}}`)},
+		{"change", `the engine knows no key mergeable here`, script(`{"answer":{"state":"closed","mergeable":true}}`)},
 		{"checks", "", checks(module.CodeChecksAnswer{Unsaid: true})},
 		{"checks", `a report of "build" says "green", and one is passed, failed, pending or skipped`,
 			checks(module.CodeChecksAnswer{Reports: []module.CodeReport{{Name: "build", Result: "green"}}})},
@@ -383,7 +383,7 @@ func TestAMergeIsTheAgentsOwn(t *testing.T) {
 	const (
 		sent    = `{"result":1,"status":200,"outcome":"yes"}`
 		foreign = `{"result":1,"refused":"the question \"code_merge\" changes things in the name of its agent alone, and \"company\" signs with nothing of an agent's"}`
-		looks   = `{"result":1,"refused":"the question \"code_change\" only looks, and this may change something. If it only reads, list it under program.reads"}`
+		looks   = `{"result":1,"refused":"the question \"code_change\" only looks, and this request may change something at the app. A change belongs in a tool that says writes: true, in the writes of a plan, or in a question that asks for one. Only a request that changes nothing there goes under program.reads in the module's definition"}`
 	)
 	for _, c := range []struct{ request, merge, change string }{
 		{`"method":"POST","url":"` + shelfAPI + `merges","as":"agent"`, sent, looks},

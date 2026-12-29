@@ -452,7 +452,7 @@ func TestATripOnlyLooks(t *testing.T) {
 	if _, err := engine.Trip("ada", "create"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{`the question "trip" only looks, and this may change something. If it only reads, list it under program.reads`,
+	want := []string{`the question "trip" only looks, and this request may change something at the app. A change belongs in a tool that says writes: true, in the writes of a plan, or in a question that asks for one. Only a request that changes nothing there goes under program.reads in the module's definition`,
 		`the question "trip" keeps nothing`, "hello"}
 	if !slices.Equal(said, want) || !ada.Tried.IsZero() {
 		t.Errorf("it is told %q, want %q; and a create may have gone out: %v", said, want, ada.Tried)

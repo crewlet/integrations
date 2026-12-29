@@ -221,18 +221,18 @@ func TestAProgramThatBreaksTheProtocol(t *testing.T) {
 		lines []string // written without a look at any result
 		want  string   // how the error ends
 	}{
-		"no JSON":                   {[]string{`hello`}, `"hello": jsontext: invalid character 'h' at start of value`},
-		"no object":                 {[]string{`[]`}, `"[]": json: cannot unmarshal JSON array`},
+		"no JSON":                   {[]string{`hello`}, `"hello": jsontext: invalid character 'h' at start of value. Standard output is the conversation with the engine and has nothing else: what is for people is a log line, or goes to standard error`},
+		"no object":                 {[]string{`[]`}, `"[]": it can't be a list`},
 		"nothing":                   {[]string{`{}`}, `"{}" says 0 things, and a line says one`},
 		"two things":                {[]string{`{"close":1,"log":"a"}`}, `"{\"close\":1,\"log\":\"a\"}" says 2 things, and a line says one`},
-		"one twice":                 {[]string{`{"log":"a","log":"b"}`}, `"{\"log\":\"a\",\"log\":\"b\"}": jsontext: duplicate object member name "log"`},
+		"one twice":                 {[]string{`{"log":"a","log":"b"}`}, `"{\"log\":\"a\",\"log\":\"b\"}": jsontext: duplicate object member name "log". Standard output is the conversation with the engine and has nothing else: what is for people is a log line, or goes to standard error`},
 		"what nobody knows":         {[]string{`{"sleep":1}`}, `it says "sleep", which is nothing the engine knows`},
 		"a send without a number":   {[]string{`{"send":` + get + `}`}, `: a send, a more, a read and a write have a number, and nothing else has`},
 		"a log with one":            {[]string{`{"call":1,"log":"a"}`}, `: a send, a more, a read and a write have a number, and nothing else has`},
 		"a level without a log":     {[]string{`{"call":1,"read":"a","level":"info"}`}, `: only a log line has a level`},
 		"no level":                  {[]string{`{"log":"a","level":"loud"}`}, `"loud" is no level: a line is debug, info, warn or error`},
-		"no number":                 {[]string{`{"call":"1","read":"a"}`}, `"\"1\"": json: cannot unmarshal JSON string`},
-		"a send with a word more":   {[]string{`{"call":1,"send":{"methd":"GET"}}`}, `: unknown object member name "methd"`},
+		"no number":                 {[]string{`{"call":"1","read":"a"}`}, `"\"1\"": it can't be a text`},
+		"a send with a word more":   {[]string{`{"call":1,"send":{"methd":"GET"}}`}, `: the engine knows no key methd here`},
 		"a body of something else":  {[]string{`{"call":1,"send":{"method":"POST","body":[{}]}}`}, `a piece of a body is a text, bytes, a file, a secret or from`},
 		"bytes as json":             {[]string{`{"call":1,"send":{"method":"POST","body":[{"bytes":"YQ==","in":"json"}]}}`}, `a piece of a body says what it is written in where it is a secret, and nowhere else`},
 		"a number twice":            {[]string{send(1), send(1)}, `it used the number 1 again before that call was over`},
