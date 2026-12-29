@@ -3,7 +3,7 @@
 # webhook, which the program keeps as well, brings what happens there.
 format: 1
 name: gitlab
-version: 0.1.1
+version: 0.1.2
 title: GitLab
 summary: Each agent gets a service account of its own in your group, so it owns what it builds.
 category: code
