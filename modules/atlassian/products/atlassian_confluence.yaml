@@ -61,6 +61,12 @@ agent:
   keeps:
     token: {label: API token, secret: true, by: program}
     email: {label: Address of its account, by: program}
+  box:
+    # The names that tools for Confluence look for. A service account signs in at this address alone.
+    env:
+      CONFLUENCE_URL: "https://api.atlassian.com/ex/confluence/{base.cloud_id}/wiki"
+      CONFLUENCE_USERNAME: "{agent.email}"
+      CONFLUENCE_API_TOKEN: "{agent.token}"
 
 jobs:
   knowledge:
@@ -76,7 +82,7 @@ tools:
     by: program
     writes: false
   read_page:
-    about: Read a page or a blog post as Markdown, with its version.
+    about: Read a page or a blog post as Markdown, with its version and its labels.
     args:
       page: {about: "The page's id, from search or from an event"}
     by: program
@@ -109,6 +115,47 @@ tools:
       why: {about: "What you added, in a line for the page's history", optional: true}
     by: program
     writes: true
+  move_page:
+    about: Move a page under another one, with all that is under it.
+    args:
+      page: {about: "The page's id"}
+      under: {about: "The id of the page it goes under"}
+    by: program
+    writes: true
+  trash_page:
+    about: Put a page in the trash. A person can bring it back from there.
+    args:
+      page: {about: "The page's id"}
+    by: program
+    writes: true
+  label_page:
+    about: Put labels on a page or a blog post, or take some off. The answer says which it then has.
+    args:
+      page: {about: "The page's id"}
+      add: {about: "Labels to put on it, without spaces", kind: list, optional: true}
+      remove: {about: Labels to take off, kind: list, optional: true}
+    by: program
+    writes: true
+  list_files:
+    about: List the files on a page or a blog post.
+    args:
+      page: {about: "The page's id"}
+    by: program
+    writes: false
+  read_file:
+    about: Read a file on a page, if it is text. Of any other, such as a picture, you read how to fetch it.
+    args:
+      attachment: {about: "The attachment's id, from list_files"}
+      from: {about: "How many characters to pass over, for more of a long one", kind: number, optional: true}
+    by: program
+    writes: false
+  attach:
+    about: Put a file on a page, beside its text. One of the same name becomes the older version of it.
+    args:
+      page: {about: "The page's id"}
+      file: {about: "The file, of up to 64 MiB", kind: file}
+    by: program
+    asks: {for: public}
   read_comments:
     about: Read the comments on a page, those at its end and those on words of it, with their replies.
     args:
@@ -169,6 +216,7 @@ webhook:
       title: page.title
       link: "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"
       text: fetched.text
+      writer: userAccountId
       tells: {page: {id: page.id, space: page.spaceKey}}
       facts: {Space: page.spaceKey, Page: page.id, Version: page.version}
     - when: {query.event: page_updated}
@@ -235,6 +283,7 @@ webhook:
       title: [blog.title, page.title]
       link: ["{base.site}/wiki/spaces/{blog.spaceKey}/pages/{blog.id}", "{base.site}/wiki/spaces/{page.spaceKey}/pages/{page.id}"]
       text: fetched.text
+      writer: userAccountId
       facts: {Space: [blog.spaceKey, page.spaceKey], Page: [blog.id, page.id], Version: [blog.version, page.version]}
     - when: {query.event: blog_updated}
       fetch: {by: program}
@@ -267,7 +316,7 @@ webhook:
       title: comment.parent.title
       link: "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.id}?focusedCommentId={comment.id}"
       text: fetched.text
-      comment: {part: fetched.on}
+      comment: {part: fetched.on, unnamed: {fetched.somewhere: true}}
       facts: {Space: comment.spaceKey, Page: comment.parent.id, Comment: comment.id}
     - when: {query.event: comment_created, comment.parent.contentType: comment}
       fetch: {by: program}
@@ -280,12 +329,12 @@ webhook:
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       follows: false
-      about: [comment.parent.parent.id, fetched.page]
+      about: [fetched.page, comment.parent.parent.id]
       title: [comment.parent.parent.title, comment.title]
-      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
+      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"]
       text: fetched.text
-      comment: {part: fetched.on}
-      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id}
+      comment: {part: fetched.on, unnamed: {fetched.somewhere: true}}
+      facts: {Space: comment.spaceKey, Page: [fetched.page, comment.parent.parent.id], Comment: comment.id, Replies to: comment.parent.id}
     - when: {query.event: comment_updated, comment.parent.contentType: {not: comment}}
       fetch: {by: program}
       did: A comment on a Confluence page was changed
@@ -313,8 +362,8 @@ webhook:
         - {space: comment.spaceKey, because: "You lead the unit of this space, and nobody here follows the page", otherwise: true}
       by: userAccountId
       follows: false
-      about: [comment.parent.parent.id, fetched.page]
+      about: [fetched.page, comment.parent.parent.id]
       title: [comment.parent.parent.title, comment.title]
-      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}"]
+      link: ["{base.site}/wiki/spaces/{comment.spaceKey}/pages/{fetched.page}?focusedCommentId={comment.id}", "{base.site}/wiki/spaces/{comment.spaceKey}/pages/{comment.parent.parent.id}?focusedCommentId={comment.id}"]
       text: fetched.text
-      facts: {Space: comment.spaceKey, Page: [comment.parent.parent.id, fetched.page], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}
+      facts: {Space: comment.spaceKey, Page: [fetched.page, comment.parent.parent.id], Comment: comment.id, Replies to: comment.parent.id, On the words: fetched.on}

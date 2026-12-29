@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"html"
 	"net/http"
@@ -17,12 +16,9 @@ import (
 // Confluence.
 var pageTools = map[string]module.Tool{
 	"search": search, "read_page": readPage, "create_page": createPage, "update_page": updatePage, "add_to_page": addToPage,
+	"move_page": movePage, "trash_page": trashPage, "label_page": labelPage,
 	"read_comments": readComments, "comment": comment, "find_user": findUser,
-}
-
-func argsOf[T any](q module.ToolQuestion) (args T, err error) {
-	err = json.Unmarshal(q.Args, &args)
-	return args, err
+	"list_files": listFiles, "read_file": readPageFile,
 }
 
 // kept is a text as Confluence keeps it.
@@ -62,7 +58,7 @@ func pageOf(ctx context.Context, a api, id string) (page, error) {
 		p := page{kind: kind}
 		err := a.get(ctx, confluenceAPI+"/"+kind+"/"+url.PathEscape(id)+"?body-format=storage", &p)
 		if err == nil || !gone(err) {
-			return p, answered(err)
+			return p, err
 		}
 	}
 	return page{}, &module.Refused{Said: "Confluence shows you no page with the id " + id + "."}
@@ -97,7 +93,7 @@ func search(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, e
 		} `json:"_links"`
 	}
 	if err := asAgent(run, q).get(ctx, path, &found); err != nil {
-		return nil, answered(err)
+		return nil, err
 	}
 	type row struct {
 		ID       string `json:"id,omitempty"`
@@ -134,7 +130,8 @@ func readPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any,
 	if err != nil {
 		return nil, err
 	}
-	p, err := pageOf(ctx, asAgent(run, q), args.Page)
+	a := asAgent(run, q)
+	p, err := pageOf(ctx, a, args.Page)
 	if err != nil {
 		return nil, err
 	}
@@ -142,8 +139,15 @@ func readPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any,
 	if err != nil {
 		return nil, err
 	}
+	labels, err := p.labels(ctx, a)
+	if err != nil {
+		return nil, err
+	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "# %s\n\nid: %s, version: %d, changed: %s by %s%s%s\n%s\n", p.Title, p.ID, p.Version.Number, p.Version.At, mentionOpens, p.Version.Author, mentionCloses, p.at(q))
+	if len(labels) > 0 {
+		fmt.Fprintf(&out, "labels: %s\n", strings.Join(labels, ", "))
+	}
 	if len(lost) > 0 {
 		fmt.Fprintf(&out, "\nThis text leaves out what Markdown can't hold: %s. update_page would delete that, so use add_to_page where it does.\n", strings.Join(lost, ", "))
 	}
@@ -166,7 +170,7 @@ func createPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (an
 	a := asAgent(run, q)
 	s, err := (&confluence{api: a}).space(ctx, args.Space)
 	if err != nil {
-		return nil, answered(err)
+		return nil, err
 	}
 	body, err := written(args.Text)
 	if err != nil {
@@ -178,7 +182,7 @@ func createPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (an
 	}
 	var made page
 	if err := a.call(ctx, http.MethodPost, confluenceAPI+"/pages", sent, &made); err != nil {
-		return nil, answered(err)
+		return nil, err
 	}
 	return map[string]any{"page": made.ID, "version": made.Version.Number, "url": made.at(q)}, nil
 }
@@ -194,7 +198,7 @@ func (p page) rewrite(ctx context.Context, a api, q module.ToolQuestion, title, 
 		"body": map[string]string{"representation": "storage", "value": storage},
 	}, nil)
 	if err != nil {
-		return nil, answered(err)
+		return nil, err
 	}
 	return map[string]any{"page": p.ID, "version": p.Version.Number + 1, "url": p.at(q)}, nil
 }
@@ -258,6 +262,85 @@ func addToPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any
 	return p.rewrite(ctx, a, q, "", body, args.Why)
 }
 
+// labels are those on the page, by their names. The page can bring them itself, and Atlassian
+// does not say what a token needs for that.
+func (p page) labels(ctx context.Context, a api) ([]string, error) {
+	all, err := rows[struct {
+		Name string `json:"name"`
+	}](ctx, a, confluenceAPI+"/"+p.kind+"/"+url.PathEscape(p.ID)+"/labels", "")
+	var names []string
+	for _, l := range all {
+		names = append(names, l.Name)
+	}
+	return names, err
+}
+
+// labelPage puts labels on a page and takes others off, and says which it then has.
+func labelPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
+	args, err := argsOf[struct {
+		Page        string
+		Add, Remove []string
+	}](q)
+	if err != nil {
+		return nil, err
+	}
+	if len(args.Add)+len(args.Remove) == 0 {
+		return nil, &module.Refused{Said: "Nothing was given to add or to remove."}
+	}
+	a := asAgent(run, q)
+	p, err := pageOf(ctx, a, args.Page)
+	if err != nil {
+		return nil, err
+	}
+	at := confluenceV1 + "/content/" + url.PathEscape(p.ID) + "/label"
+	if len(args.Add) > 0 {
+		if err = a.call(ctx, http.MethodPost, at, globals(args.Add), nil); err != nil {
+			return nil, err
+		}
+	}
+	for _, l := range args.Remove {
+		if err = a.call(ctx, http.MethodDelete, at+"?name="+url.QueryEscape(l), nil, nil); err != nil && !gone(err) {
+			return nil, err
+		}
+	}
+	labels, err := p.labels(ctx, a)
+	return map[string]any{"page": p.ID, "labels": append([]string{}, labels...)}, err
+}
+
+// globals are labels as Confluence takes them, those that everybody sees.
+func globals(labels []string) (all []map[string]string) {
+	for _, l := range labels {
+		all = append(all, map[string]string{"prefix": "global", "name": l})
+	}
+	return all
+}
+
+// movePage puts a page under another. BESIDE ONE IS NOT OFFERED: beside a space's topmost page
+// is where Confluence itself no longer shows it.
+func movePage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
+	args, err := argsOf[struct{ Page, Under string }](q)
+	if err != nil {
+		return nil, err
+	}
+	if err := asAgent(run, q).call(ctx, http.MethodPut, confluenceV1+"/content/"+url.PathEscape(args.Page)+"/move/append/"+url.PathEscape(args.Under), nil, nil); err != nil {
+		return nil, err
+	}
+	return "The page is moved.", nil
+}
+
+// trashPage puts a page in the trash, from where a person can bring it back. NOTHING HERE
+// DELETES ONE FOR GOOD: that takes a second call, with purge.
+func trashPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, error) {
+	args, err := argsOf[struct{ Page string }](q)
+	if err != nil {
+		return nil, err
+	}
+	if err := asAgent(run, q).call(ctx, http.MethodDelete, confluenceAPI+"/pages/"+url.PathEscape(args.Page), nil, nil); err != nil {
+		return nil, err
+	}
+	return "The page is in the trash of its space.", nil
+}
+
 // remark is a comment, of either kind.
 type remark struct {
 	ID      string `json:"id"`
@@ -312,7 +395,7 @@ func readComments(ctx context.Context, run *module.Run, q module.ToolQuestion) (
 		}
 		path := confluenceAPI + "/" + p.kind + "/" + url.PathEscape(p.ID) + "/" + kind
 		if err := a.get(ctx, fmt.Sprintf("%s?body-format=storage&sort=-created-date&limit=%d", path, most), &listing); err != nil {
-			return nil, answered(err)
+			return nil, err
 		}
 		all := make([]said, len(listing.Results))
 		err := each(listing.Results, func(i int, r remark) error {
@@ -335,7 +418,7 @@ func readComments(ctx context.Context, run *module.Run, q module.ToolQuestion) (
 			return nil
 		})
 		if err != nil {
-			return nil, answered(err)
+			return nil, err
 		}
 		out[strings.ReplaceAll(kind, "-", "_")] = all
 		if listing.Links.Next != "" {
@@ -368,7 +451,7 @@ func comment(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, 
 		if err := a.get(ctx, confluenceAPI+"/"+kind+"/"+url.PathEscape(args.ReplyTo), nil); gone(err) {
 			kind = commentKinds[1]
 		} else if err != nil {
-			return nil, answered(err)
+			return nil, err
 		}
 	} else {
 		p, err := pageOf(ctx, a, args.Page)
@@ -379,7 +462,7 @@ func comment(ctx context.Context, run *module.Run, q module.ToolQuestion) (any, 
 	}
 	var made remark
 	if err := a.call(ctx, http.MethodPost, confluenceAPI+"/"+kind, sent, &made); err != nil {
-		return nil, answered(err)
+		return nil, err
 	}
 	return map[string]string{"comment": made.ID}, nil
 }
@@ -399,7 +482,7 @@ func findUser(ctx context.Context, run *module.Run, q module.ToolQuestion) (any,
 		} `json:"results"`
 	}
 	if err := asAgent(run, q).get(ctx, confluenceV1+"/search/user?limit=10&cql="+url.QueryEscape(cql), &found); err != nil {
-		return nil, answered(err)
+		return nil, err
 	}
 	out := []map[string]string{}
 	for _, r := range found.Results {

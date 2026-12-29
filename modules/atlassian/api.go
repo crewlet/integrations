@@ -59,19 +59,18 @@ func denied(err error) *fault {
 	return faultOf(err, module.OutcomeRefused, module.OutcomeForbidden, module.OutcomeGone, module.OutcomeWrong)
 }
 
-// call sends one request and decodes its answer into out, which may be nil. An answer
-// without a body leaves out as it is: Atlassian answers several writes with none.
-func (a api) call(ctx context.Context, method, path string, body, out any) error {
+// send sends one request, and gives back what came of it, for the caller to close.
+func (a api) send(ctx context.Context, method, path string, body any) (*http.Response, error) {
 	var sent []byte
 	if body != nil {
 		var err error
 		if sent, err = json.Marshal(body); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, a.root+path, bytes.NewReader(sent))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
@@ -79,20 +78,35 @@ func (a api) call(ctx context.Context, method, path string, body, out any) error
 	}
 	resp, err := a.http.Do(req)
 	if err != nil {
+		return nil, err
+	}
+	if outcome := module.OutcomeOf(resp); outcome != module.OutcomeYes {
+		defer resp.Body.Close()
+		text, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return nil, &fault{name: a.name, what: asked(method, path), status: resp.StatusCode, outcome: outcome, said: reasonIn(text)}
+	}
+	return resp, nil
+}
+
+// asked is a request in an error. What follows its address may be somebody's words.
+func asked(method, path string) string {
+	route, _, _ := strings.Cut(path, "?")
+	return method + " " + route
+}
+
+// call sends one request and decodes its answer into out, which may be nil. An answer
+// without a body leaves out as it is: Atlassian answers several writes with none.
+func (a api) call(ctx context.Context, method, path string, body, out any) error {
+	resp, err := a.send(ctx, method, path, body)
+	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	route, _, _ := strings.Cut(path, "?")
-	what := method + " " + route
-	if outcome := module.OutcomeOf(resp); outcome != module.OutcomeYes {
-		text, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return &fault{name: a.name, what: what, status: resp.StatusCode, outcome: outcome, said: reasonIn(text)}
-	}
 	if out == nil {
 		return nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("reading %s's answer to %s: %w", a.name, what, err)
+		return fmt.Errorf("reading %s's answer to %s: %w", a.name, asked(method, path), err)
 	}
 	return nil
 }

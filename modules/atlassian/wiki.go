@@ -382,11 +382,7 @@ func (c *confluence) replace(ctx context.Context, id, version, title string, bod
 // and neither do the others with it: Confluence refuses all that come with it.
 func (c *confluence) label(ctx context.Context, id string, labels []string) []string {
 	give := func(some []string) error {
-		var sent []map[string]string
-		for _, l := range some {
-			sent = append(sent, map[string]string{"prefix": "global", "name": l})
-		}
-		return c.call(ctx, http.MethodPost, confluenceV1+"/content/"+url.PathEscape(id)+"/label", sent, nil)
+		return c.call(ctx, http.MethodPost, confluenceV1+"/content/"+url.PathEscape(id)+"/label", globals(some), nil)
 	}
 	if len(labels) == 0 || give(labels) == nil {
 		return labels

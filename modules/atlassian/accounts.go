@@ -20,13 +20,12 @@ func options(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 	if err != nil {
 		return module.OptionsAnswer{}, err
 	}
-	levels, err := at.levels(ctx)
+	levels, err := s.offers(ctx, at)
 	if err != nil {
 		return module.OptionsAnswer{}, s.refused(err)
 	}
-	first := module.LevelOffer{Value: productOnly, Label: "Product access only", Note: "No role of its own: what " + s.name + " lets everybody do who has it."}
 	answer := module.OptionsAnswer{
-		Levels: append([]module.LevelOffer{first}, levels...), Scope: &module.ScopeOffer{},
+		Levels: levels, Scope: &module.ScopeOffer{},
 		Where: s.org.console("service-accounts"), VendorAccount: hostOf(s.root),
 	}
 	for _, place := range listed(q.Question) {
@@ -41,6 +40,13 @@ func options(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 		return no
 	})
 	return answer, s.refused(err)
+}
+
+// offers are the levels that an agent can have, least first.
+func (s *site) offers(ctx context.Context, at ground) ([]module.LevelOffer, error) {
+	first := module.LevelOffer{Value: productOnly, Label: "Product access only", Note: "No role of its own: what " + s.name + " lets everybody do who has it."}
+	levels, err := at.levels(ctx)
+	return append([]module.LevelOffer{first}, levels...), err
 }
 
 // wanted are the places an agent is to have: its scope, or all that the company names.

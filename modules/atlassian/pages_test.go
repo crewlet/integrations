@@ -132,20 +132,3 @@ func TestAConversationOnAPage(t *testing.T) {
 		t.Errorf("a search answers %s", found)
 	}
 }
-
-// TestAnIssuesFields: only what was given is sent, since Jira refuses a field that is there
-// and empty.
-func TestAnIssuesFields(t *testing.T) {
-	a, jira, _ := working(t)
-	made := uses(t, jira, "create_issue", map[string]any{"project": "ENG", "type": "Task", "summary": "Do it"})
-	if !strings.Contains(made, siteAt+"/browse/ENG-7") {
-		t.Errorf("a new issue answers %s", made)
-	}
-	uses(t, jira, "update_issue", map[string]any{"issue": "ENG-7", "assignee": "ana", "labels": []string{}})
-	at := "/ex/jira/" + cloudID + "/rest/api/2/issue"
-	same(t, "the two sent", []string{a.bodies["POST "+at], a.bodies["PUT "+at+"/ENG-7"]},
-		`["{\"fields\":{\"issuetype\":{\"name\":\"Task\"},\"project\":{\"key\":\"ENG\"},\"summary\":\"Do it\"}}","{\"fields\":{\"assignee\":{\"accountId\":\"ana\"},\"labels\":[]}}"]`)
-	if _, err := jira.Tool("ada", "update_issue", map[string]any{"issue": "ENG-7"}); !strings.Contains(refusal(t, err).Said, "Nothing was given") {
-		t.Errorf("an empty change is told %v", err)
-	}
-}

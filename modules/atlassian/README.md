@@ -11,7 +11,9 @@ It takes the place of the MCP servers `mcp-atlassian` and `mcp.atlassian.com`. C
 > - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
 > - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and both are read.
 > - A search says which space a page is in, and which pages it is under. Where Confluence leaves that out, the space is read from the page's address.
-> - Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
+> - Which of two linked issues is which end of the link. The agent reads the link back after it makes one.
+- A sprint is set by its id, as Atlassian's help pages have it.
+- Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
 
 ## Connect
 
@@ -50,6 +52,8 @@ A role that somebody changes at Atlassian is put back, and one that somebody add
 
 If somebody takes Jira or Confluence away from an agent's account at Atlassian, Crewlet says so on the agent. To give it back, turn the agent off and on again.
 
+**The role is what holds an agent back, not its token.** Each token may read and write at its product, whatever the role, so that another role needs no new token. Atlassian checks both, so an agent whose role only reads can't write with it.
+
 ## What wakes an agent
 
 | What happens in Jira | Who hears of it |
@@ -77,10 +81,26 @@ Crewlet makes the webhooks itself. Jira signs what it sends. Confluence signs no
 
 ## What an agent can do
 
-- **Jira**: read and search issues, create and change them, assign them, move them to another status, and read and write comments.
-- **Confluence**: search, read pages as Markdown, create and change them, add to the end of one, and read and write comments. A page is not overwritten if somebody saved it since the agent read it. What Markdown can't hold, such as a picture or a macro, is named, and goes only if the agent says that it may.
+- **Jira**: read and search issues, create and change them, assign them, move them to another status and link them. Read and write comments, and correct one of its own. Read and add attachments.
+- **Confluence**: search, read pages as Markdown, create and change them, add to the end of one, move one under another, label it, and put it in the trash. Read and write comments. Read and add attachments. An agent deletes nothing for good.
 
-It does all of this with its own account.
+**Fields that you added to Jira**, such as a severity, and those of its boards, such as story points and the sprint, are read and set by the name that people see. If a project requires one for a new issue, or for a move to another status, the agent reads its name and what it takes.
+
+**A page is not overwritten** if somebody saved it since the agent read it. What Markdown can't hold, such as a picture or a macro, is named, and goes only if the agent says that it may.
+
+**An attachment** is shown to the agent if it is text of up to 8 MiB. For any other, such as a picture, it reads the command that fetches it, and where a person opens it. It can add files of up to 64 MiB.
+
+It does all of this with its own account. Where Atlassian refuses something for want of a permission, the agent reads which role it has, and that an administrator can choose another here.
+
+### In its box
+
+An agent with a shell of its own has its address and its token there, under the names that tools for Atlassian look for:
+
+| Variable | What it is |
+|---|---|
+| `JIRA_URL`, `CONFLUENCE_URL` | Atlassian's address for service accounts. The token does not work at your site's own |
+| `JIRA_USERNAME`, `CONFLUENCE_USERNAME` | The address of its account |
+| `JIRA_API_TOKEN`, `CONFLUENCE_API_TOKEN` | Its token |
 
 ## As the company's tracker and its wiki
 
