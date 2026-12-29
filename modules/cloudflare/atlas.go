@@ -262,5 +262,5 @@ func bucketsPart(ctx context.Context, run *module.Run, q module.AtlasQuestion) (
 		}
 		query.Set("cursor", of.Cursor)
 	}
-	return nil, unending("/r2/buckets")
+	return nil, unending("/r2/buckets", len(rows))
 }

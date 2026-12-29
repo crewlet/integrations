@@ -165,11 +165,12 @@ func list[T any](ctx context.Context, a api, path string, query url.Values, rows
 			return all, nil
 		}
 	}
-	return nil, unending(path)
+	return nil, unending(path, len(all))
 }
 
-func unending(path string) error {
-	return fmt.Errorf("the list %s at Cloudflare does not end within %d pages", path, maxPages)
+// unending is the error of a list that has more than the rows read.
+func unending(path string, read int) error {
+	return fmt.Errorf("the list %s at Cloudflare does not end within %d pages: %w", path, maxPages, module.TooMany(read))
 }
 
 func (a api) of(path string) string { return "/accounts/" + url.PathEscape(a.account) + path }

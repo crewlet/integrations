@@ -115,6 +115,10 @@ func TestAListWithoutAnEndIsAnError(t *testing.T) {
 	if got, err := connected(t, c).Company(true); err == nil || !strings.Contains(err.Error(), "does not end") {
 		t.Errorf("it comes to %+v, %v", got, err)
 	}
+	_, err := connected(t, c).Atlas("zones")
+	if many, ok := errors.AsType[module.TooMany](err); !ok || many != maxPages*aPage {
+		t.Errorf("the atlas is told %v", err)
+	}
 }
 
 // TestEveryPageOfAListIsRead: a zone on the last page is as much the company's.
