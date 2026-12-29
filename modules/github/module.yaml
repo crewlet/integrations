@@ -2,7 +2,7 @@
 # which a person creates with a click and Crewlet looks after from there.
 format: 1
 name: github
-version: 0.1.2
+version: 0.1.3
 title: GitHub
 summary: Each agent gets a GitHub App of its own, so it reads, reviews and comments as itself.
 category: code
@@ -203,6 +203,8 @@ webhook:
   at: [comment.updated_at, review.submitted_at, workflow_run.updated_at, pull_request.updated_at, issue.updated_at]
   # What an event is about goes by the repository's number, which outlives another name and a
   # move. Issues and pull requests are numbered in one row, so one mark tells of both.
+  # A text's writer is named only in the event that it was written with. One that brings the text
+  # again, as an edit or an assignment does, names none: anybody may have changed it by then.
   events:
     - when: {header.x-github-event: issues, action: opened}
       did: A GitHub issue was opened
@@ -235,7 +237,6 @@ webhook:
       title: issue.title
       link: issue.html_url
       text: issue.body
-      writer: issue.user.login
       whole: true
       facts: {Repository: repository.full_name}
     - when: {header.x-github-event: issues, action: unassigned}
@@ -262,7 +263,6 @@ webhook:
       title: issue.title
       link: issue.html_url
       text: issue.body
-      writer: issue.user.login
       whole: true
       facts: {Repository: repository.full_name}
     - when: {header.x-github-event: issues, action: closed}
@@ -294,7 +294,6 @@ webhook:
       title: issue.title
       link: issue.html_url
       text: issue.body
-      writer: issue.user.login
       whole: true
       facts: {Repository: repository.full_name}
     - when: {header.x-github-event: pull_request, action: opened}
@@ -328,7 +327,6 @@ webhook:
       title: pull_request.title
       link: pull_request.html_url
       text: pull_request.body
-      writer: pull_request.user.login
       whole: true
       facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
     - when: {header.x-github-event: pull_request, action: assigned}
@@ -343,7 +341,6 @@ webhook:
       title: pull_request.title
       link: pull_request.html_url
       text: pull_request.body
-      writer: pull_request.user.login
       whole: true
       facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
     - when: {header.x-github-event: pull_request, action: unassigned}
@@ -370,7 +367,6 @@ webhook:
       title: pull_request.title
       link: pull_request.html_url
       text: pull_request.body
-      writer: pull_request.user.login
       whole: true
       facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
     - when: {header.x-github-event: pull_request, action: closed, pull_request.merged: true}
@@ -435,7 +431,6 @@ webhook:
       title: pull_request.title
       link: pull_request.html_url
       text: pull_request.body
-      writer: pull_request.user.login
       whole: true
       facts: {Repository: repository.full_name, From: pull_request.head.ref, Into: pull_request.base.ref}
     - when: {header.x-github-event: pull_request, action: converted_to_draft}
@@ -544,7 +539,6 @@ webhook:
       title: [issue.title, pull_request.title]
       link: comment.html_url
       text: comment.body
-      writer: comment.user.login
       facts: {Repository: repository.full_name, File: comment.path, Line: [comment.line, comment.original_line]}
     - when: {header.x-github-event: workflow_run, action: completed, workflow_run.conclusion: failure}
       did: A GitHub workflow run that you started has failed
