@@ -305,27 +305,26 @@ func TestTheAtlassTokenChangesNothing(t *testing.T) {
 
 	for name, c := range map[string]struct {
 		change func(*ocean)
-		kind   module.Kind
 		said   string
 	}{
 		"one that writes": {func(o *ocean) {
 			o.tokens[atlasToken].scopes = append(o.tokens[atlasToken].scopes, "domain:update")
-		}, module.GrantExcess, "The atlas's token can change DNS records (domain:update)."},
+		}, "The atlas's token can change DNS records (domain:update)."},
 		"one that opens": {func(o *ocean) {
 			o.tokens[atlasToken].scopes = append(o.tokens[atlasToken].scopes, "database:view_credentials")
-		}, module.GrantExcess, "The atlas's token can read database passwords (database:view_credentials)."},
+		}, "The atlas's token can read database passwords (database:view_credentials)."},
 		"one with billing": {func(o *ocean) {
 			o.tokens[atlasToken].scopes = append(o.tokens[atlasToken].scopes, "billing:read")
-		}, module.GrantExcess, "The atlas's token can read billing"},
-		"another team's":     {func(o *ocean) { o.tokens[atlasToken].team = "Side Project" }, module.CoveragePartial, "This token was made in Side Project"},
-		"one that ended":     {func(o *ocean) { delete(o.tokens, atlasToken) }, module.CoveragePartial, "DigitalOcean did not accept the atlas's token."},
-		"one that ended now": {func(o *ocean) { o.answers["GET /v2/registry"] = http.StatusUnauthorized }, module.CoveragePartial, "DigitalOcean did not accept the atlas's token."},
+		}, "The atlas's token can read billing"},
+		"another team's":     {func(o *ocean) { o.tokens[atlasToken].team = "Side Project" }, "This token was made in Side Project"},
+		"one that ended":     {func(o *ocean) { delete(o.tokens, atlasToken) }, "DigitalOcean did not accept the atlas's token."},
+		"one that ended now": {func(o *ocean) { o.answers["GET /v2/registry"] = http.StatusUnauthorized }, "DigitalOcean did not accept the atlas's token."},
 	} {
 		o := newOcean(t)
 		c.change(o)
 		engine := connected(t, o)
 		got, err := engine.Company(false)
-		if err != nil || len(got.Found) != 1 || got.Found[0].Kind != c.kind || !strings.HasPrefix(got.Found[0].Said, c.said) || got.Found[0].About != "atlas_token" || got.Found[0].Remedy == "" {
+		if err != nil || len(got.Found) != 1 || got.Found[0].Kind != module.GrantShort || !strings.HasPrefix(got.Found[0].Said, c.said) || got.Found[0].About != "atlas_token" || got.Found[0].Remedy == "" {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 		if entries, err := engine.Atlas("droplets"); err == nil || !strings.Contains(err.Error(), strings.TrimSuffix(c.said, ".")) {

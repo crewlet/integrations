@@ -12,7 +12,9 @@ import (
 // company looks at the token the atlas reads with, where there is one. There is nothing else
 // of the company's to look at: the team's name is proven by the first agent's token.
 //
-// WHAT IS WRONG WITH IT IS FOUND, and refuses nothing: no agent waits for the atlas.
+// WHAT IS WRONG WITH IT IS FOUND, and refuses nothing: no agent waits for the atlas. It is
+// found as a token that is short of what it is for, whatever is wrong: the atlas reads
+// nothing with it until somebody pastes another.
 func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (module.CompanyAnswer, error) {
 	if !q.Company.Has("atlas_token") {
 		return module.CompanyAnswer{}, nil
@@ -20,7 +22,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 	reads, err := proveAtlas(ctx, run, q.Question)
 	if f, ok := errors.AsType[*flaw](err); ok {
 		return module.CompanyAnswer{Found: []module.Found{{
-			Kind: f.kind, Title: "Atlas token refused", Said: f.said, Remedy: f.remedy, URL: newToken, About: "atlas_token",
+			Kind: module.GrantShort, Title: "Atlas token refused", Said: f.said, Remedy: f.remedy, URL: newToken, About: "atlas_token",
 		}}}, nil
 	}
 	if err != nil {
@@ -46,7 +48,7 @@ func proveAtlas(ctx context.Context, run *module.Run, q module.Question) (team, 
 	do := api{run.HTTP("atlas")}
 	dead := func(err error) error {
 		if errors.Is(err, errDead) || came(err, module.OutcomeRefused) {
-			return &flaw{module.CoveragePartial, "DigitalOcean did not accept the atlas's token.", "Make a new one for the atlas, and paste it"}
+			return &flaw{"DigitalOcean did not accept the atlas's token.", "Make a new one for the atlas, and paste it"}
 		}
 		return err
 	}
@@ -59,7 +61,7 @@ func proveAtlas(ctx context.Context, run *module.Run, q module.Question) (team, 
 		return team{}, dead(err)
 	}
 	if p := has.holds(slices.Concat(neverProofs, writeProofs, administerProofs)); p != nil {
-		return team{}, &flaw{module.GrantExcess, "The atlas's token can " + p.can + " (" + p.scope + "). The atlas reads with one that changes nothing and reads no secret.",
+		return team{}, &flaw{"The atlas's token can " + p.can + " (" + p.scope + "). The atlas reads with one that changes nothing and reads no secret.",
 			"Delete it at DigitalOcean, and make another one with the eight scopes that the README lists, and no other"}
 	}
 	// What can't be remembered is proven again by the next part.
