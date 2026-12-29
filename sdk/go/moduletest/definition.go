@@ -168,8 +168,62 @@ func readDefinition(file []byte) (*definition, error) {
 	return &d, d.settled()
 }
 
+// maxListed is the most characters that a harness lists a tool with: the module's name twice,
+// and the tool's own. The engine bounds the name as an agent calls it too, which no tool
+// reaches first whose names are as [asChosen] has them.
+const maxListed = 56
+
+// misnamed is why the engine would not take a name that the definition chooses: for how it is
+// written, or for a tool's length beside the module's. THE KIT SAYS SO BEFORE `crewlet module
+// pack` DOES: by then the name stands in the program, in its tests and in what agents read.
+func (d *definition) misnamed() error {
+	if d.Name != "" { // `crewlet module pack` says that there is none
+		if err := asChosen("name", d.Name); err != nil {
+			return err
+		}
+	}
+	for _, name := range d.Products {
+		if err := asChosen("products", name); err != nil {
+			return err
+		}
+	}
+	at := map[string][]string{
+		"company.settings": names(d.Company.Settings), "company.keeps": names(d.Company.Keeps),
+		"agent.settings": names(d.Agent.Settings), "agent.keeps": names(d.Agent.Keeps),
+		"auth": names(d.Auth), "pages": names(d.Pages), "checks": names(d.Checks), "atlas.parts": names(d.Atlas.Parts), "tools": names(d.Tools),
+	}
+	for name, t := range d.Tools {
+		if t != nil {
+			at["tools."+name+".args"] = names(t.Args)
+		}
+	}
+	for name, c := range d.Checks {
+		if c != nil {
+			at["checks."+name+".args"] = names(c.Args)
+		}
+	}
+	for _, place := range names(at) {
+		for _, name := range at[place] {
+			if err := asChosen("a name under "+place, name); err != nil {
+				return err
+			}
+		}
+	}
+	for _, name := range names(d.Tools) {
+		if called := d.Name + "_" + name; len(d.Name)+len(called) > maxListed {
+			return fmt.Errorf("tools.%s is %s to an agent, which is too long beside a module called %s: give one of the two a shorter name", name, called, d.Name)
+		}
+	}
+	return nil
+}
+
+func names[T any](all map[string]T) []string { return slices.Sorted(maps.Keys(all)) }
+
 // settled is why a definition asks for what the engine would not take.
 func (d *definition) settled() error {
+	if err := d.misnamed(); err != nil {
+		return err
+	}
 	for _, name := range slices.Sorted(maps.Keys(d.Company.Settings)) {
 		if run := d.Company.Settings[name].Run; run != nil {
 			if err := run.settled(); err != nil {
