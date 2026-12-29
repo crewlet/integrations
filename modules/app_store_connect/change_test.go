@@ -302,6 +302,20 @@ func TestAPriceIsFoundBelowItsProduct(t *testing.T) {
 	refusal(t, err, "is in none of your apps")
 }
 
+func TestAPriceIsLookedForInTheTerritoriesOfEveryPage(t *testing.T) {
+	s := newStore(t)
+	s.sells("p1")
+	last := ""
+	for i := range apple.Page + 1 {
+		last = fmt.Sprintf("T%03d", i)
+		s.put("territories", last, nil, nil)
+	}
+	s.put("subscriptionPricePoints", "p1", nil, map[string]any{"territory": ref{"territories", last}})
+	if _, err := company(t, s, "operate").Plan("ada", "change", map[string]any{"operation": "subscriptionPrices_createInstance", "body": `{"data":{"type":"subscriptionPrices","relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"p1"}},"subscription":{"data":{"type":"subscriptions","id":"monthly"}}}}}`}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAPriceIsNotLookedForWhereAppleSaysNoTerritory(t *testing.T) {
 	s := newStore(t)
 	s.sells("p1")
