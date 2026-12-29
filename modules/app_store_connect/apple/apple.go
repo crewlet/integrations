@@ -122,7 +122,7 @@ func (o Operation) Can(c Class) bool {
 
 var byID = sync.OnceValue(func() map[string]Operation {
 	out := map[string]Operation{}
-	for _, o := range Operations() {
+	for _, o := range Operations {
 		out[o.ID] = o
 	}
 	return out
@@ -136,11 +136,11 @@ func Find(id string) (Operation, bool) {
 
 // Reads is the operation that reads a path, by its template.
 func Reads(path string) (Operation, bool) {
-	i := slices.IndexFunc(Operations(), func(o Operation) bool { return o.Method == "GET" && o.Path == path })
+	i := slices.IndexFunc(Operations, func(o Operation) bool { return o.Method == "GET" && o.Path == path })
 	if i < 0 {
 		return Operation{}, false
 	}
-	return Operations()[i], true
+	return Operations[i], true
 }
 
 // Tables are the ways between a resource and its app.

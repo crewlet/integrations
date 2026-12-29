@@ -85,7 +85,7 @@ func check(s *spec) error {
 		return err
 	}
 	have := map[string]bool{}
-	for _, op := range apple.Operations() {
+	for _, op := range apple.Operations {
 		have[op.Method+" "+op.Path] = true
 	}
 	seen := map[string]bool{}

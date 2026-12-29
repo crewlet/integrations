@@ -37,7 +37,7 @@ func operations(_ context.Context, _ *module.Run, q module.ToolQuestion) (any, e
 	words := strings.Fields(strings.ToLower(a.Text))
 	var out strings.Builder
 	found, shown := 0, 0
-	for _, op := range apple.Operations() {
+	for _, op := range apple.Operations {
 		in := strings.ToLower(op.ID + " " + op.Path)
 		if slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(in, w) }) || !isOf(op, a.Kind) {
 			continue

@@ -4,7 +4,7 @@
 # changes an administrator allows first.
 format: 1
 name: app_store_connect
-version: 0.1.0
+version: 0.1.1
 title: App Store Connect
 summary: Each agent works on its own apps with its own team key, and an administrator allows what customers will see.
 category: mobile
