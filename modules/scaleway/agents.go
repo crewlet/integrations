@@ -103,6 +103,14 @@ func reading(err error, what string, needs ...string) error {
 	return fmt.Errorf("reading %s: %w", what, err)
 }
 
+// unseen is err where the company's key was to read what it may do itself.
+func unseen(err error, what, needs string) error {
+	if came(err, module.OutcomeForbidden) {
+		return &module.Refused{Said: "Crewlet can't see what the company's API key may do: Scaleway does not let it read its own " + what + ".", Remedy: give(needs), URL: policiesPage}
+	}
+	return reading(err, "its own "+what, needs)
+}
+
 // accounts reads each agent's application, by the id the engine recorded. None is taken for an
 // agent's by its name.
 func accounts(ctx context.Context, run *module.Run, q module.AccountsQuestion) (module.AccountsAnswer, error) {

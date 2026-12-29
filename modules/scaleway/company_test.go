@@ -45,7 +45,9 @@ func companysKey(t *testing.T) {
 			s.holds(rule{Sets: needed[:2], Organization: org}, rule{Sets: needed[2:], Projects: []string{shop}})
 		}, refused: "does not hold ProjectReadOnly"},
 		"one that can't see itself": {is: func(s *scaleway) { s.holds(rule{Sets: needed[1:], Organization: org}) },
-			refused: "Scaleway does not let the company's API key read its own details. Add the permission set IAMApplicationManager to the policy of the key's application, in the rule whose scope is the Organization, with no condition on the resource"},
+			refused: "Crewlet can't see what the company's API key may do: Scaleway does not let it read its own details. Add the permission set IAMApplicationManager to the policy of the key's application, in the rule whose scope is the Organization, with no condition on the resource"},
+		"one that can't see its policies": {is: func(s *scaleway) { s.holds(rule{Sets: []string{needed[0], needed[2]}, Organization: org}) },
+			refused: "Crewlet can't see what the company's API key may do: Scaleway does not let it read its own policies. Add the permission set IAMPolicyManager to the policy of the key's application"},
 		"one no longer good": {is: func(s *scaleway) { delete(s.secrets, companySecret) }, refused: "does not accept this secret key"},
 		"halves of two keys": {is: func(s *scaleway) {
 			s.keys["SCWOTHER000000000000"] = &apiKey{Access: "SCWOTHER000000000000", Application: "app-company"}

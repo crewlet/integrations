@@ -45,7 +45,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 	}
 	rules, err := a.held(ctx, app.ID)
 	if err != nil {
-		return module.CompanyAnswer{}, reading(err, "its own policies", "IAMPolicyManager")
+		return module.CompanyAnswer{}, unseen(err, "policies", "IAMPolicyManager")
 	}
 	if missing := missing(rules); len(missing) > 0 {
 		return module.CompanyAnswer{}, &module.Refused{Said: "The application " + app.Name + " does not hold " + and(missing) + ", or holds " + them(len(missing)) + " under a condition on the resource.",
@@ -105,7 +105,7 @@ func (a api) own(ctx context.Context, access string) (apiKey, application, error
 	case came(err, module.OutcomeGone):
 		return key, application{}, &module.Refused{Said: "Scaleway has no API key with this access key.", Remedy: "Paste both halves of one key", URL: keysPage}
 	case err != nil:
-		return key, application{}, reading(err, "its own details", "IAMApplicationManager")
+		return key, application{}, unseen(err, "details", "IAMApplicationManager")
 	case key.Application == "":
 		// A user's holds all that the user may do, and ends when they leave.
 		return key, application{}, &module.Refused{Said: "This API key is a user's.", Remedy: "Generate one for an application of its own, as the steps say", URL: keysPage}
@@ -113,7 +113,7 @@ func (a api) own(ctx context.Context, access string) (apiKey, application, error
 	app, there, err := a.application(ctx, key.Application)
 	switch {
 	case err != nil:
-		return key, app, reading(err, "the application it belongs to", "IAMApplicationManager")
+		return key, app, unseen(err, "application", "IAMApplicationManager")
 	case !there || app.Organization != a.org:
 		return key, app, &module.Refused{Said: "This API key belongs to another Organization.", Remedy: "Correct the Organization ID, or generate a key in that Organization", URL: organizationPage}
 	}
