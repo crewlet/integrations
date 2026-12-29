@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/atlassian
+versions:
+  0.5.0:
+    published: 2026-12-29
+    digest: "sha256:416d6ba7e345cc53664ef920b377fe4188c2f95c38fe9223fa54040915090a5a"
