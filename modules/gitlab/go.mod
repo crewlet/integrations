@@ -2,6 +2,6 @@ module github.com/crewlet/integrations/modules/gitlab
 
 go 1.27.0
 
-require github.com/crewlet/integrations/sdk/go v0.5.0
+require github.com/crewlet/integrations/sdk/go v0.14.0
 
 require go.yaml.in/yaml/v3 v3.0.6 // indirect

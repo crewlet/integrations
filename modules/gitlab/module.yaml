@@ -325,6 +325,7 @@ webhook:
   # move. People read its path among the facts.
   events:
     - when: {object_kind: issue, object_attributes.action: open}
+      fetch: {by: program}
       did: A GitLab issue was opened
       do: >-
         If it is assigned to you, the work is yours. Make any code change it needs in your own checkout, and open the
@@ -339,7 +340,8 @@ webhook:
       title: object_attributes.title
       link: object_attributes.url
       text: object_attributes.description
-      writer: user.username
+      # An issue that somebody moves here opens too, and has what its first author wrote.
+      writer: fetched.writer
       whole: true
       facts: {Project: project.path_with_namespace}
     - when: {object_kind: issue, object_attributes.action: reopen}

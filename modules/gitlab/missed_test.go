@@ -137,7 +137,7 @@ func TestAStoppedWebhookIsWokenFirst(t *testing.T) {
 
 	for _, test := range []bool{true, false} {
 		g.wrote = nil
-		answer, err := e.Webhook(module.WantKept, hooksAddress, test)
+		answer, err := e.Webhook("", module.WantKept, hooksAddress, test)
 		if err != nil || len(answer.Found) != 1 || answer.Found[0].Kind != module.DeliveriesMissed || len(g.wrote) > 0 {
 			t.Errorf("a look (test %v) finds %+v (%v), and asks for %q", test, answer.Found, err, g.wrote)
 		}
@@ -152,7 +152,7 @@ func TestAStoppedWebhookIsWokenFirst(t *testing.T) {
 	// A week later nobody has to hear of it, and the note goes.
 	description, _, _ := strings.Cut(hook["description"].(string), noted)
 	hook["description"] = withNote(description, time.Now().Add(-logged-time.Hour))
-	if look, err := e.Webhook(module.WantKept, hooksAddress, true); err != nil || len(look.Found) > 0 {
+	if look, err := e.Webhook("", module.WantKept, hooksAddress, true); err != nil || len(look.Found) > 0 {
 		t.Errorf("a week later a look finds %+v (%v)", look.Found, err)
 	}
 	if found := kept(t, e).Found; len(found) > 0 || hook["description"] != description {
