@@ -3,7 +3,7 @@
 # One more robot that may only view shows the account's projects.
 format: 1
 name: expo
-version: 0.2.1
+version: 0.2.2
 title: Expo
 summary: Each agent builds, submits and updates your apps as a robot user of its own.
 category: mobile
