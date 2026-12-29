@@ -216,6 +216,32 @@ func TestAnAccountOfAnEarlierTime(t *testing.T) {
 	}
 }
 
+// TestARoleGivenByHand is seen whatever role it is, and the next sync takes it away: from the
+// agent alone, and from nobody else who has it.
+func TestARoleGivenByHand(t *testing.T) {
+	for what, own := range map[string]bool{"beside its own": true, "in place of its own": false} {
+		a := newAtlassian(t)
+		_, jira, _ := connected(t, a)
+		jira.Agents["ada"] = with("role_10101")
+		changed(t, jira, "create")
+		id := a.accounts[1].ID
+		a.actors["ENG"]["10002"] = []string{"ana", id}
+		if !own {
+			a.actors["ENG"]["10101"] = nil
+		}
+		if at := seen(t, jira); at.Level != "role_10002" {
+			t.Errorf("%s it reads %+v", what, at.Access)
+		}
+		changed(t, jira, "level")
+		if !slices.Equal(a.of("10002", "ENG"), []string{"ana"}) || !slices.Equal(a.of("10101", "ENG"), []string{id}) {
+			t.Errorf("%s, and put back, the roles are %v", what, a.actors["ENG"])
+		}
+		if at := seen(t, jira); at.Level != "role_10101" || at.Scope != nil {
+			t.Errorf("%s, and put back, it reads %+v", what, at.Access)
+		}
+	}
+}
+
 // TestAPersonsOwnSpace has a key that Confluence knows as it is written alone.
 func TestAPersonsOwnSpace(t *testing.T) {
 	a := newAtlassian(t)

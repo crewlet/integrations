@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -76,12 +77,17 @@ func rolePath(project, level string) string {
 
 // holders reads who has the roles THEMSELVES. A role that somebody has through a group is the
 // group's.
-func (j jira) holders(ctx context.Context, project string, levels []string) (map[string][]string, error) {
-	if _, err := j.called(ctx, project); err != nil {
+//
+// EVERY ROLE OF THE PROJECT IS READ, and not only those that agents were given from here: one
+// that somebody added by hand would never be seen, and never taken away.
+func (j jira) holders(ctx context.Context, project string) (map[string][]string, error) {
+	var roles map[string]string // each role's address, by its name
+	if err := j.get(ctx, jiraAPI+"/project/"+url.PathEscape(project)+"/role", &roles); err != nil {
 		return nil, err
 	}
 	out := map[string][]string{}
-	for _, level := range levels {
+	for _, name := range slices.Sorted(maps.Keys(roles)) {
+		level := aRole + roles[name][strings.LastIndex(roles[name], "/")+1:]
 		var role struct {
 			Actors []struct {
 				User struct {
@@ -91,7 +97,7 @@ func (j jira) holders(ctx context.Context, project string, levels []string) (map
 		}
 		err := j.get(ctx, rolePath(project, level), &role)
 		if gone(err) {
-			continue // a role that was deleted is nobody's
+			continue // a role that was deleted meanwhile is nobody's
 		}
 		if err != nil {
 			return nil, err

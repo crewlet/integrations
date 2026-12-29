@@ -63,27 +63,14 @@ func near(q module.Question, m module.Member, have *module.Account) []string {
 	return keys(all...)
 }
 
-// levelsOf are the levels it may have from here.
-func levelsOf(m module.Member, have *module.Account) []string {
-	all := []string{m.Level}
-	if m.Applied != nil {
-		all = append(all, m.Applied.Level)
-	}
-	if have != nil {
-		all = append(all, have.Level)
-	}
-	slices.Sort(all)
-	return slices.DeleteFunc(slices.Compact(all), func(level string) bool { return level == "" || level == productOnly })
-}
-
 // roster is who has which levels, by the place and the account's id. A place that the product
 // doesn't show is not in it.
 type roster map[string]map[string][]string
 
-func rosterOf(ctx context.Context, at ground, places, levels []string) (roster, error) {
+func rosterOf(ctx context.Context, at ground, places []string) (roster, error) {
 	found := make([]map[string][]string, len(places))
 	err := each(places, func(i int, place string) error {
-		all, err := at.holders(ctx, place, levels)
+		all, err := at.holders(ctx, place)
 		if hidden(err) {
 			return nil
 		}
@@ -148,13 +135,11 @@ func accounts(ctx context.Context, run *module.Run, q module.AccountsQuestion) (
 	if err != nil {
 		return module.AccountsAnswer{}, s.refused(err)
 	}
-	var places, levels []string
+	var places []string
 	for _, m := range q.Agents {
 		places = keys(places, near(q.Question, m, nil))
-		levels = append(levels, levelsOf(m, nil)...)
 	}
-	slices.Sort(levels)
-	r, err := rosterOf(ctx, at, places, slices.Compact(levels))
+	r, err := rosterOf(ctx, at, places)
 	if err != nil {
 		return module.AccountsAnswer{}, s.refused(err)
 	}

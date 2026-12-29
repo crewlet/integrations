@@ -46,7 +46,7 @@ At each product, choose a role and the projects or spaces the agent may work in,
 | Turn it on again | The same account, with a new token |
 | Remove it | The account is deleted once no product uses it. Atlassian keeps what it wrote |
 
-A role that somebody changes at Atlassian is put back. Tokens last 300 days, and a new one comes before the old one ends.
+A role that somebody changes at Atlassian is put back, and one that somebody adds is taken away. Only the agent's own account is touched. Tokens last 300 days, and a new one comes before the old one ends.
 
 ## What wakes an agent
 

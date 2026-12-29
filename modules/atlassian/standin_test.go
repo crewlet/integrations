@@ -346,6 +346,16 @@ func (a *atlassian) jira(w http.ResponseWriter, r *http.Request, path []string, 
 			say(w, row{"key": path[1], "name": "Project " + path[1]})
 			return
 		}
+		if len(path) == 3 {
+			all := map[string]string{}
+			for _, r := range a.roles {
+				if id := fmt.Sprint(r["id"]); roles[id] != nil {
+					all[r["name"].(string)] = siteAt + "/rest/api/3/project/10000/role/" + id
+				}
+			}
+			say(w, all)
+			return
+		}
 		role := path[3]
 		if _, there := roles[role]; !there {
 			no(http.StatusNotFound, "no such role")

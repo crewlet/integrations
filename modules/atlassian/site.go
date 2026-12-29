@@ -36,9 +36,9 @@ type ground interface {
 	// called is the name of a place. One that the product doesn't show is gone.
 	called(ctx context.Context, place string) (string, error)
 
-	// holders is who has which of these levels in a place, by the account's id. A level that
-	// is none of the product's stands there too, where the product tells of it.
-	holders(ctx context.Context, place string, levels []string) (map[string][]string, error)
+	// holders is who has which levels in a place, by the account's id. One that nobody can
+	// choose stands there too.
+	holders(ctx context.Context, place string) (map[string][]string, error)
 
 	// give makes level the only one of these that the account has in the place. An empty one
 	// takes all away.
