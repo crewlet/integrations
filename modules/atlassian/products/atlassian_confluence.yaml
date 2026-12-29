@@ -61,6 +61,12 @@ agent:
   keeps:
     token: {label: API token, secret: true, by: program}
     email: {label: Address of its account, by: program}
+  box:
+    # The names that tools for Confluence look for. A service account signs in at this address alone.
+    env:
+      CONFLUENCE_URL: "https://api.atlassian.com/ex/confluence/{base.cloud_id}/wiki"
+      CONFLUENCE_USERNAME: "{agent.email}"
+      CONFLUENCE_API_TOKEN: "{agent.token}"
 
 jobs:
   knowledge:

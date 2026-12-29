@@ -50,6 +50,8 @@ A role that somebody changes at Atlassian is put back, and one that somebody add
 
 If somebody takes Jira or Confluence away from an agent's account at Atlassian, Crewlet says so on the agent. To give it back, turn the agent off and on again.
 
+**The role is what holds an agent back, not its token.** Each token may read and write at its product, whatever the role, so that another role needs no new token. Atlassian checks both, so an agent whose role only reads can't write with it.
+
 ## What wakes an agent
 
 | What happens in Jira | Who hears of it |
@@ -81,6 +83,16 @@ Crewlet makes the webhooks itself. Jira signs what it sends. Confluence signs no
 - **Confluence**: search, read pages as Markdown, create and change them, add to the end of one, and read and write comments. A page is not overwritten if somebody saved it since the agent read it. What Markdown can't hold, such as a picture or a macro, is named, and goes only if the agent says that it may.
 
 It does all of this with its own account.
+
+### In its box
+
+An agent with a shell of its own has its address and its token there, under the names that tools for Atlassian look for:
+
+| Variable | What it is |
+|---|---|
+| `JIRA_URL`, `CONFLUENCE_URL` | Atlassian's address for service accounts. The token does not work at your site's own |
+| `JIRA_USERNAME`, `CONFLUENCE_USERNAME` | The address of its account |
+| `JIRA_API_TOKEN`, `CONFLUENCE_API_TOKEN` | Its token |
 
 ## As the company's tracker and its wiki
 

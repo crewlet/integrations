@@ -62,6 +62,12 @@ agent:
   keeps:
     token: {label: API token, secret: true, by: program}
     email: {label: Address of its account, by: program}
+  box:
+    # The names that tools for Jira look for. A service account signs in at this address alone.
+    env:
+      JIRA_URL: "https://api.atlassian.com/ex/jira/{base.cloud_id}"
+      JIRA_USERNAME: "{agent.email}"
+      JIRA_API_TOKEN: "{agent.token}"
 
 jobs:
   tracker:
