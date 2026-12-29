@@ -92,7 +92,9 @@ With Confluence as the knowledge base:
 
 ## People
 
-Give each person's Atlassian account ID on their seat. Agents then know who wrote and who asked, and how to mention them.
+Give each person's Atlassian account ID on their seat, once for Jira and Confluence. Agents then know who wrote and who asked, and how to mention them.
+
+Up to version 0.3 the ID was asked for at each product. From 0.4 on it is kept under Atlassian itself, so give it again there.
 
 ## Calls that Atlassian does not document
 

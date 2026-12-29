@@ -68,12 +68,6 @@ jobs:
     by: program
     items: "{base.site}/browse/{key}"
 
-people:
-  label: Atlassian account ID
-  hint: "Open the person's profile in Jira or Confluence. The ID is the end of its address, after **/people/**."
-  shape: {pattern: "[A-Za-z0-9:_-]+", says: "letters, digits and : _ -"}
-  mention: "[~accountid:{id}]"
-
 tools:
   read_issue:
     about: Read one issue, with its description, status, assignee and links.

@@ -67,12 +67,6 @@ jobs:
     by: program
     pages: "{base.site}/wiki/spaces/{space}/pages/{id}"
 
-people:
-  label: Atlassian account ID
-  hint: "Open the person's profile in Jira or Confluence. The ID is the end of its address, after **/people/**."
-  shape: {pattern: "[A-Za-z0-9:_-]+", says: "letters, digits and : _ -"}
-  mention: "[~accountid:{id}]"
-
 tools:
   search:
     about: Search pages, blog posts and comments with CQL, Confluence's own query language.
