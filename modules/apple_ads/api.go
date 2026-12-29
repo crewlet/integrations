@@ -175,7 +175,7 @@ func faultOf(resp *http.Response, op string, outcome module.Outcome) *fault {
 	if len(answer.Error) > 0 && json.Unmarshal(answer.Error, &in) != nil {
 		// Where Apple gives out tokens, the error is a word and not an object.
 		_ = json.Unmarshal(answer.Error, &f.code)
-		f.token = f.code != ""
+		f.token = outcome == module.OutcomeRefused
 		return f
 	}
 	f.code, f.said = in.Code, inLine(in.Message, 400)

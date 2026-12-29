@@ -4,7 +4,7 @@
 # change can spend, which the company's own limits hold.
 format: 1
 name: apple_ads
-version: 0.1.1
+version: 0.1.2
 title: Apple Ads
 summary: Agents run App Store and Maps campaigns within your spending limits, and an administrator allows what costs more.
 category: advertising
@@ -105,6 +105,10 @@ auth:
     headers: {Authorization: "Bearer {company.token}"}
 
 answers:
+  refused:
+    - {status: 401}
+    # Where Apple gives out tokens, a key or an ID that it does not know is a wrong request.
+    - {status: 400, when: {error: invalid_client}}
   says: [error.message]
 
 spend:

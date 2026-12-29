@@ -56,6 +56,18 @@ func TestTheCheckSaysWhoseUserItIs(t *testing.T) {
 	refusal(t, err, "does not know this API user any more")
 }
 
+// Apple says no to a key where it gives out tokens, and not where the program asks. A person
+// reads what to compare, and never a word of the protocol's.
+func TestAKeyThatAppleDoesNotTakeIsToldInWords(t *testing.T) {
+	s := newAds(t)
+	s.unissued = "invalid_client"
+	_, err := acmes(t, s, "read").Company(true)
+	refusal(t, err, "Apple does not take the key")
+	if strings.Contains(err.Error(), s.unissued) {
+		t.Errorf("it says %v", err)
+	}
+}
+
 func TestTheAdAccountsAreThereToChooseFrom(t *testing.T) {
 	s := newAds(t)
 	s.refuse["GET /v1/ad-accounts/"+other] = "500 DOWN No."
