@@ -2,6 +2,8 @@
 
 Each agent has an **account API token of its own** at [Cloudflare](https://www.cloudflare.com), at the level you choose. Crewlet makes it, renews it and deletes it, with one token that a person makes once. In its box the agent has Cloudflare's own MCP server, signed in with its token.
 
+**Nobody has tried this version with a real account yet.** It is tested against a stand-in for Cloudflare. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 You need the **account ID** from your account's [overview page](https://dash.cloudflare.com) and one **provisioner token**: an account API token that can make tokens. The connect form names each permission it takes. Leave out those of a level you never give, and that level is shown closed, with what to add.
