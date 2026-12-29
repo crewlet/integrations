@@ -213,6 +213,7 @@ func TestAnAppIsPutRightBeforeSomebodyApprovesIt(t *testing.T) {
 			if did, err = engine.Change("ada", change); err != nil || did[0].Waits != nil {
 				t.Errorf("once approved it comes to %+v (%v)", did, err)
 			}
+			same(t, "where its workspace is", engine.Agents["ada"].Given.Text("site"), "https://acme-team.slack.com/")
 			same(t, "asked", vendor.were(), []string{"xoxb-ada auth.test", "xoxb-ada auth.test"})
 		})
 	}
