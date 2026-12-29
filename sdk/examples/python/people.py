@@ -13,8 +13,18 @@ def hear():
     return json.loads(sys.stdin.buffer.readline())
 
 
+MOST = 32  # calls open at once, which the engine holds a program to
+
+
 def fetch(*requests):
-    """Sends the requests side by side, and gives their answers in the same order."""
+    """Sends the requests side by side, as many as may be, and gives their answers in order."""
+    answers = []
+    for at in range(0, len(requests), MOST):
+        answers += together(requests[at : at + MOST])
+    return answers
+
+
+def together(requests):
     answers, asked = [], {}
     for i, request in enumerate(requests):
         say({"call": i, "send": request})
