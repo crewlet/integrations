@@ -147,11 +147,12 @@ func list[T any](ctx context.Context, a api, path, key string, query url.Values)
 			return all, nil
 		}
 	}
-	return nil, unending(path)
+	return nil, unending(path, len(all))
 }
 
-func unending(path string) error {
-	return fmt.Errorf("the list %s at Scaleway does not end within %d pages", path, maxPages)
+// unending is the error of a list that has more than the rows read.
+func unending(path string, read int) error {
+	return fmt.Errorf("the list %s at Scaleway does not end within %d pages: %w", path, maxPages, module.TooMany(read))
 }
 
 // ours is the filter for what is this Organization's, with more beside it.

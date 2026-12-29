@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -193,7 +194,8 @@ func TestAPartIsReadWholeOrNotAtAll(t *testing.T) {
 	}
 	d.s.endless = true
 	for part := range paths {
-		if _, err := d.Atlas(part); err == nil || !strings.Contains(err.Error(), "does not end") {
+		_, err := d.Atlas(part)
+		if many, ok := errors.AsType[module.TooMany](err); !ok || many != maxPages*aPage {
 			t.Errorf("%s: a list without an end comes to %v", part, err)
 		}
 	}

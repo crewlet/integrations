@@ -148,7 +148,7 @@ func listServers(ctx context.Context, a api) ([]server, error) {
 				return all, nil
 			}
 		}
-		return nil, unending(path)
+		return nil, unending(path, len(all))
 	})
 }
 
