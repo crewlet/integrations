@@ -5,10 +5,13 @@
 # limits hold.
 format: 1
 name: meta_ads
-version: 0.2.1
+version: 0.2.2
 title: Meta Ads
 summary: Agents run Facebook and Instagram ads within your spending limits, and an administrator allows what costs more.
 category: advertising
+# An agent with Meta's own server goes around its ad accounts and the spending limits.
+replaces:
+  - {title: Meta's Ads MCP server, url: mcp.facebook.com/ads}
 hosts: [graph.facebook.com]
 
 program:

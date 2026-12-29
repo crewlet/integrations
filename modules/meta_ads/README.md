@@ -101,4 +101,4 @@ The administrator reads each value as it is now and as it will be, every text th
 - **Four changes of a budget in an hour** for each ad set. Meta refuses a fifth, and the agent reads why.
 - Amounts are in the ad account's currency. Meta counts eleven of them in whole units: CLP, COP, CRC, HUF, IDR, ISK, JPY, KRW, PYG, TWD and VND.
 - Not offered: what Meta grants companies one by one (marketing messages, Managed Partner Ads, reach and frequency buying, child businesses), organic publishing, and batches that one can't hold to an ad account.
-- The system user's tokens are Meta's Marketing API's alone. Meta's own Ads MCP server signs a person in, and what an agent does there passes your limits by, so don't give agents both.
+- **Meta's own Ads MCP server** (`mcp.facebook.com/ads`) reaches the same ad accounts, and what an agent does there passes your limits by. So Crewlet refuses to have it in the company beside this connection.
