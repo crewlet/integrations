@@ -4,6 +4,8 @@ Each agent works on the apps you give it at [App Store Connect](https://appstore
 
 A team key reaches every app of its team. So Crewlet holds each call to the agent's own apps, and **an administrator allows what customers will see** before it is sent.
 
+**Nobody has tried this version with a real team yet.** It is tested against what Apple documents. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 1. The Account Holder requests access to the API once, under [Users and Access > Integrations](https://appstoreconnect.apple.com/access/integrations/api).
