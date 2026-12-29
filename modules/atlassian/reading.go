@@ -79,7 +79,7 @@ func readIssue(ctx context.Context, run *module.Run, q module.ToolQuestion) (any
 		Schema map[string]kindOf          `json:"schema"`
 		Fields map[string]json.RawMessage `json:"fields"`
 	}
-	if err := asAgent(run, q).get(ctx, issueAt(args.Issue)+"?expand=names,schema&fields=*all,-comment,-worklog", &got); err != nil {
+	if err = asAgent(run, q).get(ctx, issueAt(args.Issue)+"?expand=names,schema&fields=*all,-comment,-worklog", &got); err != nil {
 		return nil, err
 	}
 	var own struct {

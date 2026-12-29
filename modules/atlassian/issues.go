@@ -74,11 +74,11 @@ func createIssue(ctx context.Context, run *module.Run, q module.ToolQuestion) (a
 	takes := func() ([]field, error) { return newIssueFields(ctx, a, *args.Project, *args.Type) }
 	fields := args.own()
 	if len(args.Fields) > 0 {
-		known, err := takes()
-		if err != nil {
-			return nil, err
+		known, lost := takes()
+		if lost != nil {
+			return nil, lost
 		}
-		if err := fieldsGiven(known, args.Fields, fields); err != nil {
+		if err = fieldsGiven(known, args.Fields, fields); err != nil {
 			return nil, err
 		}
 	}
@@ -140,21 +140,21 @@ func moveIssue(ctx context.Context, run *module.Run, q module.ToolQuestion) (any
 				Fields map[string]field `json:"fields"`
 			} `json:"transitions"`
 		}
-		err := a.get(ctx, issueAt(args.Issue)+"/transitions?expand=transitions.fields&transitionId="+url.QueryEscape(args.Transition), &all)
+		lost := a.get(ctx, issueAt(args.Issue)+"/transitions?expand=transitions.fields&transitionId="+url.QueryEscape(args.Transition), &all)
 		for _, t := range all.Transitions {
 			if t.ID == args.Transition {
-				return byID(t.Fields), err
+				return byID(t.Fields), lost
 			}
 		}
-		return nil, err
+		return nil, lost
 	}
 	sent, fields := map[string]any{"transition": map[string]string{"id": args.Transition}}, map[string]any{}
 	if len(args.Fields) > 0 {
-		known, err := takes()
-		if err != nil {
-			return nil, err
+		known, lost := takes()
+		if lost != nil {
+			return nil, lost
 		}
-		if err := fieldsGiven(known, args.Fields, fields); err != nil {
+		if err = fieldsGiven(known, args.Fields, fields); err != nil {
 			return nil, err
 		}
 		sent["fields"] = fields
@@ -191,7 +191,8 @@ func listFields(ctx context.Context, run *module.Run, q module.ToolQuestion) (an
 	if err != nil {
 		return nil, err
 	}
-	a, known := asAgent(run, q), []field(nil)
+	a := asAgent(run, q)
+	var known []field
 	switch {
 	case args.Issue != "":
 		known, err = issueFields(ctx, a, args.Issue)
@@ -270,7 +271,7 @@ func editComment(ctx context.Context, run *module.Run, q module.ToolQuestion) (a
 	var is struct {
 		Author person `json:"author"`
 	}
-	if err := a.get(ctx, at, &is); err != nil {
+	if err = a.get(ctx, at, &is); err != nil {
 		return nil, err
 	}
 	own, err := me(ctx, a, q)

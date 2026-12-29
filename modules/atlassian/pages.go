@@ -294,12 +294,12 @@ func labelPage(ctx context.Context, run *module.Run, q module.ToolQuestion) (any
 	}
 	at := confluenceV1 + "/content/" + url.PathEscape(p.ID) + "/label"
 	if len(args.Add) > 0 {
-		if err := a.call(ctx, http.MethodPost, at, globals(args.Add), nil); err != nil {
+		if err = a.call(ctx, http.MethodPost, at, globals(args.Add), nil); err != nil {
 			return nil, err
 		}
 	}
 	for _, l := range args.Remove {
-		if err := a.call(ctx, http.MethodDelete, at+"?name="+url.QueryEscape(l), nil, nil); err != nil && !gone(err) {
+		if err = a.call(ctx, http.MethodDelete, at+"?name="+url.QueryEscape(l), nil, nil); err != nil && !gone(err) {
 			return nil, err
 		}
 	}
