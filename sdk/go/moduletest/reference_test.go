@@ -182,7 +182,8 @@ func TestTheReferenceHasEveryKey(t *testing.T) {
 		}
 		for _, example := range all(examples, sections[do]) {
 			body := struct { // a part of a request
-				Body []any `json:"body"`
+				Body  []any             `json:"body"`
+				Keeps map[string]string `json:"keeps"`
 			}{}
 			if err := reads(example, is.question); err != nil && reads(example, is.answer) != nil && reads(example, body) != nil {
 				t.Errorf("%s: %v: neither a question nor an answer: %s", do, err, example)

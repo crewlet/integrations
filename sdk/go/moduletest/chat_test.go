@@ -89,7 +89,7 @@ func TestAThreadThatIsNotTaken(t *testing.T) {
 		{"the message 2.0 does not say who wrote it: by, the account, or name where none did", one(module.ChatMessage{ID: "2.0", By: "u\n7", Name: "Bo"})},
 		{"the message 2.0 has 65537 characters, and the most is 65536", one(module.ChatMessage{ID: "2.0", By: "u-7", Text: whole.Text + "é"})},
 		{"the message 2.0 has 501 files, and the most is 500", one(module.ChatMessage{ID: "2.0", By: "u-7", Files: slices.Repeat([]string{"a"}, 501)})},
-		{`unknown object member name "users"`, script(`{"answer":{"users":[]}}`)},
+		{`the engine knows no key users here`, script(`{"answer":{"users":[]}}`)},
 	} {
 		_, err := lounges(t, lounge, c.program, http.HandlerFunc(nobody)).ChatThread("ada", "C-1", "2.0")
 		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.HasPrefix(err.Error(), "the engine does not take the answer: ") || !strings.HasSuffix(err.Error(), c.want)) {

@@ -61,8 +61,17 @@ function hear(): any {
   }
 }
 
-// fetch sends the requests side by side, and gives their answers in the same order.
+const most = 32; // calls open at once, which the engine holds a program to
+
+// fetch sends the requests side by side, as many as may be, and gives their answers in the
+// same order.
 function fetch(...requests: Send[]): Result[] {
+  const answers: Result[] = [];
+  for (let at = 0; at < requests.length; at += most) answers.push(...together(requests.slice(at, at + most)));
+  return answers;
+}
+
+function together(requests: Send[]): Result[] {
   const answers = requests.map((_, i): Result => ({ result: i, body: "" }));
   const asked = new Map(requests.map((_, i) => [i, i]));
   requests.forEach((send, i) => say({ call: i, send }));

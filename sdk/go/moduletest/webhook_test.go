@@ -145,6 +145,7 @@ func TestWhichWebhooksTheEngineAsksFor(t *testing.T) {
 		address  string
 		change   func(ada *moduletest.Agent)
 		says     string
+		unproven bool // whether it is asked, and leaves the proof without its secret
 	}{
 		"an agent's":                        {agent: "ada"},
 		"the company's":                     {},
@@ -163,8 +164,10 @@ func TestWhichWebhooksTheEngineAsksFor(t *testing.T) {
 			says: "the connection is turned off for ada, so nothing is done there as this agent"},
 		"of an agent without an account": {agent: "ada", change: func(ada *moduletest.Agent) { delete(ada.Given, "token") },
 			says: "ada has no token yet, so nothing is done there as this agent"},
-		"of an agent with one of two tokens":  {agent: "ada", old: "    app_secret:", now: "    second: {label: Second, secret: true, by: program}\n    app_secret:"},
-		"of an app that was made without one": {agent: "ada", change: func(ada *moduletest.Agent) { delete(ada.Given, "app_secret") }},
+		"of an agent with one of two tokens": {agent: "ada", old: "    app_secret:", now: "    second: {label: Second, secret: true, by: program}\n    app_secret:"},
+		"of an app that was made without one": {agent: "ada", change: func(ada *moduletest.Agent) { delete(ada.Given, "app_secret") }, unproven: true,
+			says: "the answer says that all is as wanted, and nobody has kept agent.app_secret, which webhook.proof reads, so the engine would refuse every delivery: " +
+				"have the request that brings it keep it (module.Keep)"},
 		"an agent's to go, and its account too": {agent: "ada", want: module.WantGone,
 			says: "the engine has no agent's webhook go whose account the program makes: it goes with that"},
 		"an agent's, nowhere": {agent: "ada", address: "-", says: "the engine asks for no webhook without a public address"},
@@ -192,8 +195,32 @@ func TestWhichWebhooksTheEngineAsksFor(t *testing.T) {
 		if (err == nil) != (c.says == "") || err != nil && err.Error() != c.says {
 			t.Errorf("%s: %v, want %q", name, err, c.says)
 		}
-		if (asked == 1) != (c.says == "") {
+		if (asked == 1) != (c.says == "" || c.unproven) {
 			t.Errorf("%s: the program is asked %d times", name, asked)
+		}
+	}
+}
+
+// WHAT PROVES THE EVENTS MAY BE MISSING where the answer says what is in the way, by what
+// it finds or by a refusal: then somebody knows that no event arrives.
+func TestAWebhookWithoutItsProofSaysWhy(t *testing.T) {
+	found := []module.Found{{Kind: module.IngressBlocked, Title: "No events arrive", Said: "The app is turned off."}}
+	for name, c := range map[string]struct {
+		answer  module.WebhookAnswer
+		refused error
+		want    string
+	}{
+		"found":   {answer: module.WebhookAnswer{Found: found}},
+		"refused": {refused: &module.Refused{Said: "The app is gone."}, want: "The app is gone."},
+	} {
+		p := boards(nothingMissed, nothingSent)
+		p.Webhook = func(context.Context, *module.Run, module.WebhookQuestion) (module.WebhookAnswer, error) {
+			return c.answer, c.refused
+		}
+		engine := moduletest.New(t, "testdata/board.yaml", p, http.HandlerFunc(nobody))
+		engine.Given["key"], engine.Agents["ada"] = "company-key", &moduletest.Agent{Given: module.Values{"token": "adas-token"}}
+		if _, err := engine.Webhook("ada", module.WantKept, events, false); (err == nil) != (c.want == "") || err != nil && err.Error() != c.want {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 	}
 }
@@ -309,14 +336,14 @@ func TestWhatIsSaidOfAnAgentsWebhook(t *testing.T) {
 	}{
 		"found":       {answer: module.WebhookAnswer{Found: found("")}},
 		"about a key": {answer: module.WebhookAnswer{Found: found("key")}, says: "the engine does not take the answer: it finds something about a setting of the company's, and was asked about an agent's address: leave about out"},
-		"a secret":    {answer: module.WebhookAnswer{Keep: map[string]string{"token": "x"}}, says: `"token" is a secret, which the request that brings it has kept`},
+		"a secret":    {answer: module.WebhookAnswer{Keep: map[string]string{"token": "x"}}, says: `"token" is a secret, which the engine kept as the request brought it: leave it out of keep`},
 		"a name of the company's": {answer: module.WebhookAnswer{Keep: map[string]string{"hook_secret": "x"}},
 			says: `the engine keeps no "hook_secret" for the program: write by: program where the definition keeps it`},
 		"refused":                         {answer: module.WebhookAnswer{Keep: map[string]string{"switched_on": "today"}}, refuses: &module.Refused{Said: "The app is suspended."}, says: "The app is suspended."},
 		"the secret that the engine made": {brought: "make: token", tells: "agent.app_secret"},
 		"the company's secret": {brought: "make: token", tells: "company.hook_secret",
 			says: `"company.hook_secret" is written into no body: only agent.app_secret is, which the engine made for the vendor`},
-		"a secret that the program brought": {tells: "agent.app_secret", says: `the question "webhook" has no secret to write into a body`},
+		"a secret that the program brought": {tells: "agent.app_secret", says: `the question "webhook" has no secret to write into a body` + makes},
 	} {
 		if c.brought == "" {
 			c.brought = "by: program"

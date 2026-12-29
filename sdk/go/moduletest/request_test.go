@@ -130,7 +130,7 @@ func TestWhereARequestMayGo(t *testing.T) {
 		"a GET with a body":  {`"method":"GET","url":"` + people + `","as":"nobody","body":["x"]`, "a GET has no body"},
 		"a body of pieces":   {`"method":"POST","url":"` + people + `","as":"nobody","body":["a ",{"bytes":"Yg=="}]`, "POST " + people + " a b"},
 		"a file":             {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"file":"args.a"}]`, "a file is sent by the writes of a plan alone, and never by the program"},
-		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret to write into a body`},
+		"a secret in a body": {`"method":"POST","url":"` + people + `","as":"nobody","body":[{"secret":"company.key","in":"json"}]`, `the question "tool" has no secret to write into a body` + makes},
 		"as nobody it names": {`"method":"GET","url":"` + people + `"`,
 			`a request goes out as one of the definition's auths (agent, app, basic, company, form, grant, json, query, session, ticket) or as "nobody", and this one as ""`},
 		"as another agent": {`"method":"GET","url":"` + people + `","as":"agent","agent":"bob"`, `the question is not about an agent "bob"`},
@@ -376,7 +376,7 @@ func TestWhatOnlyReads(t *testing.T) {
 		var got []string
 		engine := plays(t, asks(&got, `"send":{`+request+`,"as":"nobody"}`), func(http.ResponseWriter, *http.Request) {})
 		_, err := engine.Tool("ada", "look", nil)
-		refused := `{"result":1,"refused":"the question \"tool\" only looks, and this may change something. If it only reads, list it under program.reads"}`
+		refused := `{"result":1,"refused":"the question \"tool\" only looks, and this request may change something at the app. A change belongs in a tool that says writes: true, in the writes of a plan, or in a question that asks for one. Only a request that changes nothing there goes under program.reads in the module's definition"}`
 		if err != nil || (got[0] == refused) == reads || reads && got[0] != `{"result":1,"status":200,"outcome":"yes"}` {
 			t.Errorf("%s: %v, %v, and it only reads: %v", request, got, err, reads)
 		}

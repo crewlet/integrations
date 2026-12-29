@@ -248,7 +248,9 @@ func (t *talk) hears(text []byte) {
 // reads takes a part of a line apart. One in another shape breaks the protocol.
 func (t *talk) reads(text []byte, into any) bool {
 	err := jsonv2.Unmarshal(text, into, jsonv2.RejectUnknownMembers(true))
-	if err != nil {
+	if _, is := errors.AsType[*jsontext.SyntacticError](err); is {
+		t.breaks("%.120q: %w. Standard output is the conversation with the engine and has nothing else: what is for people is a log line, or goes to standard error", text, err)
+	} else if err != nil {
 		t.breaks("%.120q: %w", text, plain(err))
 	}
 	return err == nil
@@ -420,13 +422,26 @@ func (t *talk) log(words string, level jsontext.Value) {
 
 // plain is what is wrong with a JSON text, without this kit's own types in it.
 func plain(err error) error {
-	if wrong, is := errors.AsType[*jsonv2.SemanticError](err); is {
-		words := *wrong
-		words.GoType = nil
-		return &words
+	wrong, is := errors.AsType[*jsonv2.SemanticError](err)
+	if !is {
+		return err
 	}
-	return err
+	at := strings.ReplaceAll(strings.TrimPrefix(string(wrong.JSONPointer), "/"), "/", ".")
+	switch {
+	case errors.Is(err, jsonv2.ErrUnknownName):
+		return fmt.Errorf("the engine knows no key %s here", at)
+	case wrong.Err != nil && at != "":
+		return fmt.Errorf("%s: %w", at, wrong.Err)
+	case wrong.Err != nil:
+		return wrong.Err
+	case at == "":
+		return fmt.Errorf("it can't be %s", valued[wrong.JSONKind])
+	}
+	return fmt.Errorf("%s can't be %s", at, valued[wrong.JSONKind])
 }
+
+// valued is what a JSON value can be, for a sentence.
+var valued = map[jsontext.Kind]string{'n': "null", 'f': "false", 't': "true", '"': "a text", '0': "a number", '{': "an object", '[': "a list"}
 
 // cut is what the engine reads of words.
 func cut(words string) string {

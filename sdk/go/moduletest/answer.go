@@ -56,7 +56,7 @@ func (p *party) takesKept(keep map[string]string) error {
 		case k.By != byProgram:
 			return fmt.Errorf("the engine keeps no %q for the program: write by: program where the definition keeps it", name)
 		case k.Secret:
-			return fmt.Errorf("%q is a secret, which the request that brings it has kept", name)
+			return fmt.Errorf("%q is a secret, which the engine kept as the request brought it: leave it out of keep", name)
 		case value == "" || len(value) > maxAddress || inLine(value) != value:
 			return fmt.Errorf("%q is no id or name to keep: %.120q", name, value)
 		}
@@ -72,14 +72,14 @@ func (e *Engine) takesFound(found []module.Found, kinds []module.Kind) error {
 	for i := range found {
 		f := &found[i]
 		if !slices.Contains(kinds, f.Kind) {
-			return fmt.Errorf("%q is no kind of thing that this answer finds", f.Kind)
+			return fmt.Errorf("%q is no kind of thing that this answer finds: it finds %q", f.Kind, kinds)
 		}
 		if _, is := e.def.Company.Settings[f.About]; f.About != "" && !is {
 			return fmt.Errorf("it finds something about %q, which is no setting of the company's", f.About)
 		}
 		f.Title, f.Said, f.Remedy, f.URL = e.shown(f.Title, maxTitle), e.shown(f.Said, maxSaid), e.shown(f.Remedy, maxSaid), e.link(f.URL)
 		if f.Title == "" || f.Said == "" {
-			return errors.New("it finds something without a title, or without a sentence about it")
+			return fmt.Errorf("the %s that it finds (found[%d]) needs a title and said, a sentence about it", f.Kind, i)
 		}
 	}
 	return nil

@@ -318,7 +318,8 @@ func (t *turn) given(of *party) module.Values {
 func (t *turn) tells(p *piece) (string, error) {
 	switch {
 	case t.told == "":
-		return "", refuse("the question %q has no secret to write into a body", t.do)
+		return "", refuse("the question %q has no secret to write into a body: the engine writes one that it made itself (make: under keeps), "+
+			"for a webhook that is to be kept, and in no test. One that the vendor makes is kept from its answer, with Keep", t.do)
 	case p.secret != t.told:
 		return "", refuse("%q is written into no body: only %s is, which the engine made for the vendor", p.secret, t.told)
 	}
@@ -423,7 +424,7 @@ func (t *turn) allows(q request) (*outgoing, error) {
 	}
 	o.url, o.writes = u, t.def.writes(q.Method, u, o.body, t.place)
 	if o.writes && !t.writes {
-		return nil, refuse("the question %q only looks, and this may change something. If it only reads, list it under program.reads", t.do)
+		return nil, refuse("the question %q only looks, and this request may change something at the app. A change belongs in a tool that says writes: true, in the writes of a plan, or in a question that asks for one. Only a request that changes nothing there goes under program.reads in the module's definition", t.do)
 	}
 	if o.writes && t.own && (a == nil || !a.ofAgent()) {
 		return nil, refuse("the question %q changes things in the name of its agent alone, and %q signs with nothing of an agent's", t.do, q.As)
