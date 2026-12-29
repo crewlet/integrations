@@ -117,7 +117,7 @@ func list[T any](ctx context.Context, a api, path, key string, query url.Values,
 			return all, nil
 		}
 	}
-	return nil, fmt.Errorf("the list %s at DigitalOcean does not end within %d pages", path, maxPages)
+	return nil, fmt.Errorf("the list %s at DigitalOcean does not end within %d pages: %w", path, maxPages, module.TooMany(len(all)))
 }
 
 // owner is who a token acts as, and in which team.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -148,7 +149,8 @@ func TestAListingIsReadToItsEnd(t *testing.T) {
 		t.Errorf("it has %d of 41 apps, %v", len(got), err)
 	}
 	o.endless = true
-	if got, err := connected(t, o).Atlas("apps"); err == nil || !strings.Contains(err.Error(), "does not end") {
+	got, err = connected(t, o).Atlas("apps")
+	if many, ok := errors.AsType[module.TooMany](err); !ok || many != 41 {
 		t.Errorf("without an end: %d apps, %v", len(got), err)
 	}
 }
