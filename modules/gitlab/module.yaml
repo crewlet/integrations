@@ -3,7 +3,7 @@
 # webhook, which the program keeps as well, brings what happens there.
 format: 1
 name: gitlab
-version: 0.1.0
+version: 0.1.1
 title: GitLab
 summary: Each agent gets a service account of its own in your group, so it owns what it builds.
 category: code
@@ -538,7 +538,12 @@ webhook:
       link: object_attributes.url
       text: object_attributes.note
       writer: user.username
-      facts: {Project: project.path_with_namespace, Discussion: object_attributes.discussion_id, File: [object_attributes.position.new_path, object_attributes.position.old_path], Line: [object_attributes.position.new_line, object_attributes.position.old_line]}
+      # A comment on a removed line has only the old one. One that somebody makes on a commit by
+      # GitLab's API has no position, but a code for its line, and the file.
+      comment:
+        part: ["{object_attributes.position.new_path}:{object_attributes.position.new_line}", "{object_attributes.position.old_path}:{object_attributes.position.old_line}, before the change", object_attributes.position.new_path, object_attributes.position.old_path, object_attributes.st_diff.new_path]
+        unnamed: {object_attributes.line_code: {present: true}, object_attributes.position.new_path: {present: false}, object_attributes.position.old_path: {present: false}}
+      facts: {Project: project.path_with_namespace, Discussion: object_attributes.discussion_id}
 
     - when: {object_kind: pipeline, object_attributes.status: failed}
       did: A GitLab pipeline that you started has failed
@@ -550,7 +555,8 @@ webhook:
       work: {id: "{project.id}!{merge_request.iid}", key: "{project.path_with_namespace}!{merge_request.iid}", project: project.path_with_namespace}
       title: [merge_request.title, commit.title]
       link: [object_attributes.url, "{project.web_url}/-/pipelines/{object_attributes.id}"]
-      facts: {Project: project.path_with_namespace, Pipeline: object_attributes.id, Branch: object_attributes.ref, Commit: object_attributes.sha}
+      facts: {Project: project.path_with_namespace, Pipeline: object_attributes.id, Branch: object_attributes.ref}
+      commit: object_attributes.sha
 
 jobs:
   # GitLab puts a project in groups, one in another, so a repository's path may be long.
