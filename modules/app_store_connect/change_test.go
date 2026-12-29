@@ -252,13 +252,24 @@ func TestARemovalSaysAllThatGoes(t *testing.T) {
 	}
 }
 
-func TestAPriceIsFoundBelowItsProduct(t *testing.T) {
-	s := newStore(t)
-	point := func(id string) ref { return ref{"subscriptionPricePoints", id} }
+// sells gives Ada's app the subscription monthly with those price points.
+func (s *store) sells(points ...string) {
+	all := make([]ref, len(points))
+	for i, id := range points {
+		all[i] = ref{"subscriptionPricePoints", id}
+	}
 	s.things[ref{"apps", notes}] = thing{s.things[ref{"apps", notes}].attributes, map[string]any{"subscriptionGroups": []ref{{"subscriptionGroups", "sg"}}}}
 	s.put("subscriptionGroups", "sg", nil, map[string]any{"subscriptions": []ref{{"subscriptions", "monthly"}}, "app": ref{"apps", notes}})
-	s.put("subscriptions", "monthly", nil, map[string]any{"group": ref{"subscriptionGroups", "sg"}, "pricePoints": []ref{point("p1"), point("p2")}})
-	s.put("subscriptionPricePoints", "p2", nil, nil)
+	s.put("subscriptions", "monthly", nil, map[string]any{"group": ref{"subscriptionGroups", "sg"}, "pricePoints": all})
+}
+
+func TestAPriceIsFoundBelowItsProduct(t *testing.T) {
+	s := newStore(t)
+	s.sells("p1", "p2", "p3")
+	for id, in := range map[string]string{"p1": "USA", "p2": "DEU", "p3": "DEU"} {
+		s.put("territories", in, nil, nil)
+		s.put("subscriptionPricePoints", id, nil, map[string]any{"territory": ref{"territories", in}})
+	}
 	price := func(relations string) map[string]any {
 		return map[string]any{"operation": "subscriptionPrices_createInstance", "body": `{"data":{"type":"subscriptionPrices","relationships":{` + relations + `}}}`}
 	}
@@ -278,6 +289,24 @@ func TestAPriceIsFoundBelowItsProduct(t *testing.T) {
 	if slices.Contains(s.reads, "/v1/subscriptions/monthly/pricePoints") {
 		t.Errorf("the price point is searched for again: %q", s.reads)
 	}
+	// One of another territory than the call names is found too, among all that Apple has.
+	const other = `"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"p3"}},"territory":{"data":{"type":"territories","id":"USA"}}`
+	if _, err := engine.Plan("ada", "change", price(other+of)); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(s.reads, "/v1/territories") {
+		t.Errorf("Apple's territories are read again within the day: %q", s.reads)
+	}
+	const none = `"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"p4"}}`
+	_, err = engine.Plan("ada", "change", price(none+of))
+	refusal(t, err, "is in none of your apps")
+}
+
+func TestAPriceIsNotLookedForWhereAppleSaysNoTerritory(t *testing.T) {
+	s := newStore(t)
+	s.sells("p1")
+	_, err := company(t, s, "operate").Plan("ada", "change", map[string]any{"operation": "subscriptionPrices_createInstance", "body": `{"data":{"type":"subscriptionPrices","relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"p1"}},"subscription":{"data":{"type":"subscriptions","id":"monthly"}}}}}`})
+	refusal(t, err, "did not say which territories")
 }
 
 func TestAWriteOfWhatAppleShowsNobodySaysSo(t *testing.T) {

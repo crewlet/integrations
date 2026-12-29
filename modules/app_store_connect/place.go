@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/crewlet/integrations/modules/app_store_connect/apple"
 	"github.com/crewlet/integrations/sdk/go/module"
@@ -268,7 +269,7 @@ func (p placing) search(ctx context.Context, r ref) (string, error) {
 	last := way[len(way)-1]
 	if last.Limit <= apple.Page {
 		for _, in := range p.scope {
-			if there, err := p.below(ctx, way, in, in, r, ""); there || err != nil {
+			if there, err := p.below(ctx, way, in, in, r, nil); there || err != nil {
 				return in, err
 			}
 		}
@@ -295,12 +296,50 @@ func (p placing) search(ctx context.Context, r ref) (string, error) {
 			where = append(where, n.ID)
 		}
 	}
-	for _, territories := range slices.Compact([]string{strings.Join(where, ","), ""}) {
-		if there, err := p.below(ctx, []apple.Hop{last}, product.ID, in, r, territories); there || err != nil {
+	if len(where) > 0 {
+		if there, err := p.below(ctx, []apple.Hop{last}, product.ID, in, r, where); there || err != nil {
 			return in, err
 		}
 	}
+	// APPLE WANTS THE FILTER ON EVERY SUCH READ, so a read of all names each territory.
+	if where, err = p.everywhere(ctx); err != nil {
+		return "", err
+	}
+	if there, err := p.below(ctx, []apple.Hop{last}, product.ID, in, r, where); there || err != nil {
+		return in, err
+	}
 	return "", errElsewhere
+}
+
+// territoriesFor is how long the list of Apple's territories is good for. It is the same for
+// every team, and a new one is rare.
+const territoriesFor = 24 * time.Hour
+
+// everywhere is every territory that Apple has.
+func (p placing) everywhere(ctx context.Context) ([]string, error) {
+	return p.world.do("territories", func() ([]string, error) {
+		var kept struct {
+			IDs  []string  `json:"ids"`
+			Read time.Time `json:"read"`
+		}
+		if there, err := p.run.Recall(ctx, "territories", &kept); err == nil && there && p.now.Sub(kept.Read) < territoriesFor {
+			return kept.IDs, nil
+		}
+		all, err := p.children(ctx, apple.Hop{Path: "/v1/territories"}, "", url.Values{})
+		if err != nil {
+			return nil, err
+		}
+		if len(all) == 0 {
+			return nil, refuse("Apple did not say which territories it has, so no price point can be looked for in all of them. " +
+				"Name the territory of the price point in the call.")
+		}
+		kept.IDs, kept.Read = make([]string, len(all)), p.now
+		for i, r := range all {
+			kept.IDs[i] = r.ID
+		}
+		p.remember(ctx, "territories", kept)
+		return kept.IDs, nil
+	})
 }
 
 // product is the resource of that type which the call names, or which something that it
@@ -325,15 +364,13 @@ func (p placing) product(ctx context.Context, typ string) (*ref, error) {
 // below goes down from parent, which is the app in or something of it, and reports whether
 // it comes to r. What it passes is noted as that app's: of a list of price points only what
 // the call names, or one product would push out all else.
-func (p placing) below(ctx context.Context, way []apple.Hop, parent, in string, r ref, territories string) (bool, error) {
+func (p placing) below(ctx context.Context, way []apple.Hop, parent, in string, r ref, territories []string) (bool, error) {
 	parents := []string{parent}
 	for depth, hop := range way {
 		query := url.Values{}
 		if hop.Limit > apple.Page {
 			query.Set("fields["+r.Type+"]", "territory")
-			if territories != "" {
-				query.Set("filter[territory]", territories)
-			}
+			query.Set("filter[territory]", strings.Join(territories, ","))
 		}
 		var children []string
 		for _, parent := range parents {

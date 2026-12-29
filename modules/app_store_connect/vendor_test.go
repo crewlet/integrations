@@ -190,12 +190,25 @@ func (s *store) shows(w http.ResponseWriter, u *url.URL, steps []string, fail fu
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": as(ref{steps[1], steps[2]}), "included": included, "links": map[string]any{"self": u.Path}})
 			return
 		}
-		switch to := it.relations[steps[len(steps)-1]].(type) {
+		where := u.Query().Get("filter[territory]")
+		below := steps[len(steps)-1]
+		if steps[1] == "subscriptions" && below == "pricePoints" && where == "" {
+			// Apple's page says that it will be refused, and not with which words.
+			fail(400, "PARAMETER_ERROR.REQUIRED", "The parameter 'filter[territory]' is required.")
+			return
+		}
+		switch to := it.relations[below].(type) {
 		case ref:
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": as(to)})
 			return
 		case []ref:
-			all = to
+			all = slices.Clone(to)
+		}
+		if where != "" {
+			all = slices.DeleteFunc(all, func(r ref) bool {
+				in, _ := s.things[r].relations["territory"].(ref)
+				return !slices.Contains(strings.Split(where, ","), in.ID)
+			})
 		}
 	}
 	limit, first := 20, 0

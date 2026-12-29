@@ -50,8 +50,9 @@ type desk struct {
 	listed  []app
 	late    bool // whether listed was read in this run
 
-	reads  once[ref, *ref]       // the ways up
-	states once[string, element] // what the call changes, and what holds it
+	reads  once[ref, *ref]        // the ways up
+	states once[string, element]  // what the call changes, and what holds it
+	world  once[string, []string] // Apple's territories, under one key
 	found  *found
 }
 
