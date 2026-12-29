@@ -4,3 +4,6 @@ versions:
   0.1.0:
     published: 2026-12-27
     digest: "sha256:6855fa05193c7fa18f7cefebe605319d6c61b03bb1dc380ff8cbcf5e85952852"
+  0.1.1:
+    published: 2026-12-29
+    digest: "sha256:44504156fb8f66b1fdbada6779821fcfca28d3357c29b4bb4f0cb2da3af2ba77"
