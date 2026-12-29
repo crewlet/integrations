@@ -4,6 +4,8 @@ Each agent has a **robot user of its own** at [Expo](https://expo.dev), with the
 
 Expo makes robots only on its website, so a person makes each one and pastes its token. The module checks who the token is before it is used, and on every pass after that. It changes nothing at Expo.
 
+**Nobody has tried this version with a real account yet.** It is tested against a stand-in for Expo. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues).
+
 ## Connect
 
 You need the **account name**, as in `expo.dev/accounts/<name>`: the account or organization your projects belong to.
