@@ -185,5 +185,5 @@ func (a api) ownerOf(ctx context.Context, named string) (owner, error) {
 
 // remake is what to do about a token's scopes, which nobody can change.
 func remake(with string) string {
-	return "Delete this token at DigitalOcean, and make another one with the scopes that the steps name, " + with
+	return "Delete this token at DigitalOcean, and make another one with the scopes that the form lists, " + with
 }
