@@ -60,7 +60,7 @@ The workspace's ID, name and address, read as one of the agents' apps. Nobody in
 
 ## What it does not do
 
-- **It takes over no app that is there already**: neither one that you made by hand nor one of the Slack integration that is built into Crewlet. Delete those at Slack.
+- **It takes over no app that is there already**, such as one that you made by hand. Delete that one at Slack.
 - **It does not give an agent another token on request.** Turn the agent off and on for that.
 - **It does not change user groups.** An agent finds and mentions them.
 - **It does not search messages.** Slack has no search for an app's own token.
