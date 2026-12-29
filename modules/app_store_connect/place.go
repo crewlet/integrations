@@ -296,8 +296,9 @@ func (p placing) search(ctx context.Context, r ref) (string, error) {
 			where = append(where, n.ID)
 		}
 	}
+	var there bool
 	if len(where) > 0 {
-		if there, err := p.below(ctx, []apple.Hop{last}, product.ID, in, r, where); there || err != nil {
+		if there, err = p.below(ctx, []apple.Hop{last}, product.ID, in, r, where); there || err != nil {
 			return in, err
 		}
 	}
@@ -305,7 +306,7 @@ func (p placing) search(ctx context.Context, r ref) (string, error) {
 	if where, err = p.everywhere(ctx); err != nil {
 		return "", err
 	}
-	if there, err := p.below(ctx, []apple.Hop{last}, product.ID, in, r, where); there || err != nil {
+	if there, err = p.below(ctx, []apple.Hop{last}, product.ID, in, r, where); there || err != nil {
 		return in, err
 	}
 	return "", errElsewhere
