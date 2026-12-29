@@ -537,7 +537,7 @@ webhook:
       comment: true
 ```
 
-The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does `by`: without it nobody could tell an agent's own act, and the agent would wake itself. And `tells` is taken before the program is asked.
+The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does the account in `by`: without it nobody could tell an agent's own act, and the agent would wake itself. A name beside it may be fetched, for an app whose accounts are ids that say nothing to a reader: `by: {account: author.id, name: fetched.author}`. And `tells` is taken before the program is asked.
 
 ```json
 {"event": 0,
