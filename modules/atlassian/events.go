@@ -46,10 +46,6 @@ type issueLooked struct {
 	Given string `json:"given,omitempty"`
 	Also  string `json:"also,omitempty"`
 
-	// Writer is whose words a comment has, and nobody WHERE SOMEBODY ELSE CHANGED IT LAST: Jira
-	// doesn't say which of them are whose.
-	Writer string `json:"writer,omitempty"`
-
 	// Text is what was written, and Mentions whom it names, WHERE JIRA SENT IT AS A TREE: the
 	// engine reads a text from a delivery, and nothing of a tree.
 	Text     string   `json:"text,omitempty"`
@@ -129,9 +125,8 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 		Event   string `json:"webhookEvent"`
 		User    user   `json:"user"`
 		Comment struct {
-			Author user            `json:"author"`
-			By     user            `json:"updateAuthor"`
-			Body   json.RawMessage `json:"body"`
+			By   user            `json:"updateAuthor"`
+			Body json.RawMessage `json:"body"`
 		} `json:"comment"`
 		Issue struct {
 			ID     json.Number `json:"id"`
@@ -154,9 +149,6 @@ func issueEvent(ctx context.Context, run *module.Run, q module.FetchQuestion) (m
 	if i := slices.IndexFunc(d.Log.Items, isHandover); i >= 0 {
 		out.Given = d.Log.Items[i].fromTo()
 		out.Also = shortened(strings.Join(changesIn(slices.Delete(slices.Clone(d.Log.Items), i, i+1)), "; "), 500)
-	}
-	if d.Comment.By == (user{}) || d.Comment.By == d.Comment.Author {
-		out.Writer = d.Comment.Author.ID
 	}
 	actor := cmp.Or(d.User.ID, d.Comment.By.ID)
 	if owner := d.Issue.Fields.Assignee.ID; owner != "" && owner == actor {

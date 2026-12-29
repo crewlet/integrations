@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -65,15 +66,28 @@ func TestATextThatIsATree(t *testing.T) {
 	looksUp(t, jira, "markup", "", `{"webhookEvent":"comment_created","comment":{"body":"[~accountid:ada-1] look"},"issue":{"id":"7","fields":{`+project+`,"description":`+tree+`}}}`, `{"project":"ENG"}`)
 }
 
-// TestWhoseWordsACommentHas: its author's, and nobody's by name once somebody else changed it.
-func TestWhoseWordsACommentHas(t *testing.T) {
-	a := newAtlassian(t)
-	_, jira, _ := connected(t, a)
-	deleted := func(last string) string {
-		return `{"webhookEvent":"comment_deleted","comment":{"id":"9","author":{"accountId":"ana"},"updateAuthor":` + last + `},"issue":{"id":"7","fields":{"project":{"key":"ENG"}}}}`
+// TestATextHasItsWriterOnlyWhereItIsNew: anybody who may change an issue or a comment may have done
+// so by the next event that brings its text. A comment that was deleted is nobody's words any more.
+func TestATextHasItsWriterOnlyWhereItIsNew(t *testing.T) {
+	jira, err := os.ReadFile("products/atlassian_jira.yaml")
+	if err != nil {
+		t.Fatal(err)
 	}
-	looksUp(t, jira, "its author's", "", deleted(`{"accountId":"ana"}`), `{"project":"ENG","writer":"ana"}`)
-	looksUp(t, jira, "one that somebody else changed", "", deleted(`{"accountId":"bo"}`), `{"project":"ENG"}`)
+	isNew := map[string]bool{`{webhookEvent: "jira:issue_created"}`: true, "{webhookEvent: comment_created}": true}
+	seen := map[bool]int{}
+	for _, event := range strings.Split(string(jira), "\n    - when: ")[1:] {
+		if !strings.Contains(event, "\n      text: ") {
+			continue
+		}
+		when, _, _ := strings.Cut(event, "\n")
+		named := strings.Contains(event, "\n      writer: ")
+		if seen[isNew[when]]++; named != isNew[when] {
+			t.Errorf("%s: its text is new: %t, and its writer is named: %t", when, isNew[when], named)
+		}
+	}
+	if seen[true] != len(isNew) || seen[false] == 0 {
+		t.Errorf("Jira's events are %d with a new text and %d that bring one again", seen[true], seen[false])
+	}
 }
 
 // TestWhoeverActedIsNoWatcher: who files an issue watches it from then on. If that made them
