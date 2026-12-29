@@ -1,0 +1,6 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/google_cloud
+versions:
+  0.10.0:
+    published: 2026-12-28
+    digest: "sha256:f5cb81cc2f4a5d07993ce087403ab6204cb3fd06e78702f82e4ea94f07b8695e"
