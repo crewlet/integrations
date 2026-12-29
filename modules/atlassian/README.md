@@ -6,14 +6,7 @@ It works with Atlassian Cloud, at an address of `atlassian.net`. It does not wor
 
 It takes the place of the MCP servers `mcp-atlassian` and `mcp.atlassian.com`. Crewlet doesn't have one of them beside this connection, since an agent would get around its role and its projects with it.
 
-> **Nobody has tried this module with a real site yet.** It is built from Atlassian's documentation and tested against a stand-in for it. These are read from it or inferred, and still to be seen on a site:
->
-> - Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
-> - A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and both are read.
-> - A search says which space a page is in, and which pages it is under. Where Confluence leaves that out, the space is read from the page's address.
-> - Which of two linked issues is which end of the link. The agent reads the link back after it makes one.
-- A sprint is set by its id, as Atlassian's help pages have it.
-- Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
+**Nobody has tried this version with a real site yet.** It is tested against a stand-in for Atlassian. If something works otherwise, please [say so](https://github.com/crewlet/integrations/issues). [What to look at first](#what-to-look-at-first) is below.
 
 ## Connect
 
@@ -127,3 +120,14 @@ Crewlet makes three kinds of calls that Atlassian's own admin pages or older pro
 ## The atlas
 
 It gets the organization's sites, and which of them have Jira and Confluence. It gets no issue, no page and nobody's name.
+
+## What to look at first
+
+These are read from Atlassian's documentation or inferred, and still to be seen on a site:
+
+- Confluence shows the administrator an older version of a page and of a comment. Crewlet compares the two, so that a change does not wake whoever was named before.
+- A Jira text comes as wiki markup or as a tree of nodes. The documentation shows both, and both are read.
+- A search says which space a page is in, and which pages it is under. Where Confluence leaves that out, the space is read from the page's address.
+- Which of two linked issues is which end of the link. The agent reads the link back after it makes one.
+- A sprint is set by its id, as Atlassian's help pages have it.
+- Confluence finds a page by its title however that is written in capitals. If it doesn't, publishing that page fails and says that there is one with this title.
