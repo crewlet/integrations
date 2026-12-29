@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -340,7 +341,6 @@ func TestTheAtlasGetsEachProject(t *testing.T) {
 // TestAListingIsReadToItsEndOrNotAtAll: a part of it would take the rest off the atlas.
 func TestAListingIsReadToItsEndOrNotAtAll(t *testing.T) {
 	for name, answer := range map[string]string{
-		"it never ends": `{"data":{"account":{"byName":{"appsPaginated":{"edges":[],"pageInfo":{"hasNextPage":true,"endCursor":"more"}}}}}}`,
 		"it breaks off": `{"data":{"account":{"byName":null}},"errors":[{"message":"Try again","extensions":{"isTransient":true}}]}`,
 		"it is no list": `<html>`,
 	} {
@@ -351,6 +351,16 @@ func TestAListingIsReadToItsEndOrNotAtAll(t *testing.T) {
 				t.Errorf("it is read as %+v", all)
 			}
 		})
+	}
+}
+
+// TestAListingWithoutAnEndIsTooLong, which the atlas tells a person.
+func TestAListingWithoutAnEndIsTooLong(t *testing.T) {
+	e := newExpo()
+	e.answers["Projects"] = `{"data":{"account":{"byName":{"appsPaginated":{"edges":[{"node":{"id":"p1","slug":"shop"}}],"pageInfo":{"hasNextPage":true,"endCursor":"more"}}}}}}`
+	_, err := connected(t, e).Atlas("projects")
+	if many, ok := errors.AsType[module.TooMany](err); !ok || many != maxPages {
+		t.Errorf("it comes to %v", err)
 	}
 }
 

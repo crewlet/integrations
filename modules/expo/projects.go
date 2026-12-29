@@ -92,7 +92,7 @@ func (a api) projects(ctx context.Context, account string) (string, []project, e
 		}
 		after = page.Apps.PageInfo.EndCursor
 	}
-	return "", nil, fmt.Errorf("the projects of %s do not end within %d pages", account, maxPages)
+	return "", nil, fmt.Errorf("the projects of %s do not end within %d pages: %w", account, maxPages, module.TooMany(len(all)))
 }
 
 // entries are the project as the service its slug names, so that what a monitor says of a
