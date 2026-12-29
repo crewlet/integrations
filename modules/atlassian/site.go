@@ -61,6 +61,9 @@ var catalog = map[string]product{
 		scopes: []string{
 			"read:page:confluence", "write:page:confluence", "read:comment:confluence", "write:comment:confluence",
 			"read:space:confluence", "read:content-details:confluence", "search:confluence",
+			// A token keeps for good what it was made with. So it has these before a tool needs them.
+			"delete:page:confluence", "read:label:confluence", "write:label:confluence",
+			"read:attachment:confluence", "write:attachment:confluence",
 		},
 		opens: func(s site) ground { return &confluence{api: s.api} },
 	},
