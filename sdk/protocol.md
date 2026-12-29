@@ -534,6 +534,7 @@ webhook:
       for: {account: "fetched.mentions[]", waits: true, because: You were mentioned}
       by: author.id
       text: fetched.text
+      comment: true
 ```
 
 The program is asked once `when` holds, so `when` reads the delivery alone, and an event that nobody here has a use for costs no question. So does `by`: without it nobody could tell an agent's own act, and the agent would wake itself. And `tells` is taken before the program is asked.
