@@ -282,7 +282,7 @@ func TestAPriceIsFoundBelowItsProduct(t *testing.T) {
 
 func TestAWriteOfWhatAppleShowsNobodySaysSo(t *testing.T) {
 	var types []string
-	for _, op := range apple.Operations() {
+	for _, op := range apple.Operations {
 		of := strings.Split(op.Path, "/")
 		if op.Method == "PATCH" && len(of) == 4 && !slices.Contains(types, of[2]) {
 			if _, shown := (&call{op: op}).instance(ref{of[2], "x"}); !shown {

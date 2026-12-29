@@ -81,7 +81,7 @@ func (s *store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		template[2] = "{id}"
 	}
 	var op apple.Operation
-	for _, one := range apple.Operations() {
+	for _, one := range apple.Operations {
 		if one.Method == r.Method && one.Path == "/"+strings.Join(template, "/") {
 			op = one
 		}

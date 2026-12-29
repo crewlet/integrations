@@ -161,7 +161,7 @@ func TestAnAgentFindsAnOperation(t *testing.T) {
 	if got := find(map[string]any{"text": "appStoreVersionLocalizations update"}); got != "appStoreVersionLocalizations_updateInstance | PATCH /v1/appStoreVersionLocalizations/{id} | change | asks, at once on a draft | key: App Manager, Marketing or Customer Support\n" {
 		t.Errorf("it finds %q", got)
 	}
-	if got := find(map[string]any{}); !strings.HasPrefix(got, "1") || !strings.Contains(got, fmt.Sprintf(" of %d. Give more words", len(apple.Operations()))) {
+	if got := find(map[string]any{}); !strings.HasPrefix(got, "1") || !strings.Contains(got, fmt.Sprintf(" of %d. Give more words", len(apple.Operations))) {
 		t.Errorf("without a word it says %q", got[:80])
 	}
 	if got := find(map[string]any{"text": "devices", "kind": "administer"}); strings.Count(got, "needs the level administer") != strings.Count(got, "\n") {
@@ -218,7 +218,7 @@ func TestEveryTypeOfAnAppCanBePlaced(t *testing.T) {
 	unread := []string{"bundleIdCapabilities", "gameCenterLeaderboardSetMemberLocalizations", "inAppPurchaseSubmissions", "subscriptionSubmissions"}
 	for typ := range tables.Owned {
 		if slices.Contains(unread, typ) {
-			if _, ok := (&call{op: apple.Operations()[0]}).instance(ref{typ, "x"}); ok {
+			if _, ok := (&call{op: apple.Operations[0]}).instance(ref{typ, "x"}); ok {
 				t.Errorf("Apple has a read of %s, so it can be placed", typ)
 			}
 			continue
@@ -228,7 +228,7 @@ func TestEveryTypeOfAnAppCanBePlaced(t *testing.T) {
 			t.Errorf("nothing leads from %s to its app", typ)
 		}
 	}
-	for _, op := range apple.Operations() {
+	for _, op := range apple.Operations {
 		if len(op.Roles) == 0 || !slices.Contains([]int{0, 1}, strings.Count(op.Path, "{")) {
 			t.Errorf("%s has the path %s and the roles %v", op.ID, op.Path, op.Roles)
 		}
