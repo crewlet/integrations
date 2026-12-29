@@ -222,5 +222,5 @@ func TestTheBucketsAreReadWholeOrNotAtAll(t *testing.T) {
 	d := furnished(t)
 	d.s.answers["GET /account/v3/projects"] = answer{status: http.StatusForbidden, body: "{}"}
 	_, err := d.Atlas("buckets")
-	refusedWith(t, err, "may not read the Organization's projects")
+	refusedWith(t, err, "does not let the company's API key read the Organization's projects")
 }

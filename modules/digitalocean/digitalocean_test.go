@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -324,7 +325,7 @@ func TestTheAtlassTokenChangesNothing(t *testing.T) {
 		c.change(o)
 		engine := connected(t, o)
 		got, err := engine.Company(false)
-		if err != nil || len(got.Found) != 1 || got.Found[0].Kind != module.GrantShort || !strings.HasPrefix(got.Found[0].Said, c.said) || got.Found[0].About != "atlas_token" || got.Found[0].Remedy == "" {
+		if err != nil || len(got.Found) != 1 || got.Found[0].Kind != module.GrantShort || !strings.HasPrefix(got.Found[0].Said, c.said) || got.Found[0].About != "atlas_token" || got.Found[0].Remedy == "" || strings.Contains(got.Found[0].Remedy, "README") {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 		if entries, err := engine.Atlas("droplets"); err == nil || !strings.Contains(err.Error(), strings.TrimSuffix(c.said, ".")) {
@@ -346,6 +347,9 @@ func TestTheAtlassTokenChangesNothing(t *testing.T) {
 type file struct {
 	Program struct {
 		Reads []map[string]string
+	}
+	Company struct {
+		Settings map[string]struct{ Hint, More string }
 	}
 	Agent struct {
 		Access struct {
@@ -422,10 +426,23 @@ func TestTheFileAndTheProgramAskForTheSame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var needs []string
 	for name, p := range f.Atlas.Parts {
 		scope, _, _ := strings.Cut(p.Needs, ",")
+		needs = append(needs, scope)
 		if !strings.Contains(string(readme), "| `"+scope+"` |") {
 			t.Errorf("the README's scopes for the atlas lack %s, which the part %s needs", scope, name)
 		}
+	}
+	// WHOEVER MAKES THE TOKEN HAS THE FORM BEFORE THEM, and no README.
+	var ticks []string
+	form := f.Company.Settings["atlas_token"]
+	for _, bold := range regexp.MustCompile(`\*\*([a-z_]+:[a-z_]+)\*\*`).FindAllStringSubmatch(form.More, -1) {
+		ticks = append(ticks, bold[1])
+	}
+	slices.Sort(needs)
+	slices.Sort(ticks)
+	if !slices.Equal(ticks, needs) || !strings.Contains(form.Hint, "**More**") {
+		t.Errorf("the form has %q and %q, want the scopes %q", form.Hint, form.More, needs)
 	}
 }

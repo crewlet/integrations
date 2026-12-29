@@ -254,7 +254,7 @@ func TestARefusalSaysWhatToDo(t *testing.T) {
 		want string
 	}{
 		"a key may not live so long": {"/api-keys", answer{status: 400, body: `{"type":"invalid_arguments","message":"invalid argument(s)","details":[{"argument_name":"expires_at","reason":"constraint"}]}`}, "Let it live for 90"},
-		"the key may not do that":    {"/api-keys", answer{status: 403, body: `{"type":"permissions_denied","message":"insufficient permissions"}`}, "insufficient permissions. Give the application of the company's key IAMApplicationManager, IAMPolicyManager and ProjectReadOnly"},
+		"the key may not do that":    {"/api-keys", answer{status: 403, body: `{"type":"permissions_denied","message":"insufficient permissions"}`}, "insufficient permissions. Add the permission sets IAMApplicationManager, IAMPolicyManager and ProjectReadOnly to the policy of the key's application"},
 		"the key is good no longer":  {"/api-keys", answer{status: 401, body: `{"message":"authentication is denied"}`}, "Generate a new key"},
 		"Scaleway takes none of it":  {"/applications", answer{status: 400, body: `{"message":"name is taken"}`}, "name is taken. Settle what Scaleway names there"},
 		"Scaleway is down":           {"/applications", answer{status: 503, body: `oops`}, ""},

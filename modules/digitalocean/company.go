@@ -62,7 +62,7 @@ func proveAtlas(ctx context.Context, run *module.Run, q module.Question) (team, 
 	}
 	if p := has.holds(slices.Concat(neverProofs, writeProofs, administerProofs)); p != nil {
 		return team{}, &flaw{"The atlas's token can " + p.can + " (" + p.scope + "). The atlas reads with one that changes nothing and reads no secret.",
-			"Delete it at DigitalOcean, and make another one with the eight scopes that the README lists, and no other"}
+			remake("and no other")}
 	}
 	// What can't be remembered is proven again by the next part.
 	_ = run.Remember(ctx, "atlas", proven{who.Team, q.Now})

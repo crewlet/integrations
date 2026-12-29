@@ -44,8 +44,11 @@ func companysKey(t *testing.T) {
 		"one in some projects": {is: func(s *scaleway) {
 			s.holds(rule{Sets: needed[:2], Organization: org}, rule{Sets: needed[2:], Projects: []string{shop}})
 		}, refused: "does not hold ProjectReadOnly"},
-		"one that can't see itself": {is: func(s *scaleway) { s.holds(rule{Sets: needed[1:], Organization: org}) }, refused: "may not read itself. Give its application IAMApplicationManager"},
-		"one no longer good":        {is: func(s *scaleway) { delete(s.secrets, companySecret) }, refused: "does not accept this secret key"},
+		"one that can't see itself": {is: func(s *scaleway) { s.holds(rule{Sets: needed[1:], Organization: org}) },
+			refused: "Crewlet can't see what the company's API key may do: Scaleway does not let it read its own details. Add the permission set IAMApplicationManager to the policy of the key's application, in the rule whose scope is the Organization, with no condition on the resource"},
+		"one that can't see its policies": {is: func(s *scaleway) { s.holds(rule{Sets: []string{needed[0], needed[2]}, Organization: org}) },
+			refused: "Crewlet can't see what the company's API key may do: Scaleway does not let it read its own policies. Add the permission set IAMPolicyManager to the policy of the key's application"},
+		"one no longer good": {is: func(s *scaleway) { delete(s.secrets, companySecret) }, refused: "does not accept this secret key"},
 		"halves of two keys": {is: func(s *scaleway) {
 			s.keys["SCWOTHER000000000000"] = &apiKey{Access: "SCWOTHER000000000000", Application: "app-company"}
 			s.secrets[companySecret] = "SCWOTHER000000000000"
@@ -163,7 +166,7 @@ func TestWhatAnAgentCanBeGiven(t *testing.T) {
 	if err != nil || len(got.Levels) != 1 || got.Levels[0].Value != "administer" || got.Levels[0].Closed == nil {
 		t.Errorf("without a set of it Administer is %+v, %v", got.Levels, err)
 	}
-	for path, want := range map[string]string{iam + "/permission-sets": "may not read the Organization's permission sets", "/account/v3/projects": "may not read the Organization's projects"} {
+	for path, want := range map[string]string{iam + "/permission-sets": "does not let the company's API key read the Organization's permission sets", "/account/v3/projects": "does not let the company's API key read the Organization's projects"} {
 		d := newDesk(t)
 		d.s.answers["GET "+path] = answer{status: http.StatusForbidden, body: `{}`}
 		_, err := d.Options()
