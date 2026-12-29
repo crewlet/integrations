@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -157,5 +159,37 @@ func TestAGitLabThatCannotSign(t *testing.T) {
 	_, err := connected(t, g).Webhook(module.WantKept, hooksAddress, false)
 	if no := refusal(t, err); no.Remedy != "Update GitLab to 19.1 or newer" || len(g.hooks[""]) > 0 {
 		t.Errorf("is told %+v, and leaves %v", no, g.hooks)
+	}
+}
+
+// TestEveryEventSaysWhenItHappened: of the times that GitLab documents for each kind of event, the
+// definition takes the one of what has just happened. An approval leaves the others as they were.
+func TestEveryEventSaysWhenItHappened(t *testing.T) {
+	definition, err := os.ReadFile("module.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`\n  at: \[(.+)\]\n`).FindSubmatch(definition)
+	kinds := regexp.MustCompile(`object_kind: ([a-z_]+)`).FindAllSubmatch(definition, -1)
+	if line == nil || len(kinds) == 0 {
+		t.Fatal("the definition names no time, or no event")
+	}
+	const before, now = "2026-01-16T05:56:22.000Z", "2026-01-16T05:58:26.000Z"
+	documented := map[string]row{
+		"issue":         {"created_at": before, "updated_at": now},
+		"merge_request": {"created_at": before, "updated_at": before, "actioned_at": now},
+		"note":          {"created_at": before, "updated_at": now},
+		"pipeline":      {"created_at": before, "finished_at": now},
+	}
+	for _, kind := range kinds {
+		var at any
+		for _, path := range strings.Split(string(line[1]), ", ") {
+			if at = documented[string(kind[1])][strings.TrimPrefix(path, "object_attributes.")]; at != nil {
+				break
+			}
+		}
+		if at != now {
+			t.Errorf("an event of kind %s happened at %v by the definition", kind[1], at)
+		}
 	}
 }
