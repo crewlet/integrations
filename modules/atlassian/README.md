@@ -50,8 +50,6 @@ A role that somebody changes at Atlassian is put back, and one that somebody add
 
 If somebody takes Jira or Confluence away from an agent's account at Atlassian, Crewlet says so on the agent. To give it back, turn the agent off and on again.
 
-A token made from version 0.4 on may also read and write labels and attachments in Confluence, and put pages in the trash. What the agent can do there is still up to its role. An older token keeps what it has until you make a new one for the agent.
-
 ## What wakes an agent
 
 | What happens in Jira | Who hears of it |
@@ -97,8 +95,6 @@ With Confluence as the knowledge base:
 ## People
 
 Give each person's Atlassian account ID on their seat, once for Jira and Confluence. Agents then know who wrote and who asked, and how to mention them.
-
-Up to version 0.3 the ID was asked for at each product. From 0.4 on it is kept under Atlassian itself, so give it again there.
 
 ## Calls that Atlassian does not document
 
