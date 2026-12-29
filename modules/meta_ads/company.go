@@ -39,7 +39,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 			if name == readToken || q.Test {
 				return none, &module.Refused{Said: no, Remedy: remedy, URL: home}
 			}
-			out.Found = append(out.Found, module.Found{Kind: module.LevelUnavailable, Title: "The " + name + " token can't be used", Said: no,
+			out.Found = append(out.Found, module.Found{Kind: module.GrantShort, Title: "The " + name + " token can't be used", Said: no,
 				Remedy: remedy, URL: home, About: name + "_token"})
 			continue
 		}
@@ -107,7 +107,7 @@ func (a *api) makes(ctx context.Context, test bool, out *module.CompanyAnswer) (
 		return time.Time{}, no
 	}
 	if no != nil {
-		out.Found = append(out.Found, module.Found{Kind: module.LevelUnavailable, Title: "No agent can get a system user of its own", Said: no.Said,
+		out.Found = append(out.Found, module.Found{Kind: module.GrantShort, Title: "No agent can get a system user of its own", Said: no.Said,
 			Remedy: no.Remedy, URL: no.URL, About: "maker_token"})
 	}
 	return t.Ends, nil

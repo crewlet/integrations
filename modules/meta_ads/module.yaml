@@ -5,7 +5,7 @@
 # limits hold.
 format: 1
 name: meta_ads
-version: 0.2.0
+version: 0.2.1
 title: Meta Ads
 summary: Agents run Facebook and Instagram ads within your spending limits, and an administrator allows what costs more.
 category: advertising

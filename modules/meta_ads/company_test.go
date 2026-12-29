@@ -73,7 +73,7 @@ func TestATokenThatIsNotOneToWorkWith(t *testing.T) {
 		is, err := engine.Company(false)
 		if c.name == readToken {
 			refusal(t, err, says)
-		} else if err != nil || len(is.Found) != 1 || !strings.Contains(is.Found[0].Said, says) || is.Found[0].About != c.name+"_token" {
+		} else if err != nil || len(is.Found) != 1 || is.Found[0].Kind != module.GrantShort || !strings.Contains(is.Found[0].Said, says) || is.Found[0].About != c.name+"_token" {
 			t.Errorf("found is %+v: %v", is.Found, err)
 		}
 		if c.name == operateToken {
