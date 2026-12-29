@@ -34,7 +34,9 @@ Any language will do that compiles to a WebAssembly command for WASI preview 1 (
 
 A run is one call of `find_person` that reads 200 KB in two requests, on a server with a warm program and without the time the app takes. The first one after a start takes longer.
 
-To begin with one, copy its folder, write your `module.yaml`, and run `./build.sh`. The test kit plays a `module.wasm` from any language: [`go/wasmtest`](go/wasmtest/examples_test.go) has it play these two.
+To begin with one, copy its folder, write your `module.yaml`, and run `./build.sh`. The test kit plays a `module.wasm` from any language: [`go/wasmtest`](go/wasmtest/examples_test.go) has it play these two. Have the stand-in for the app hold its answers until it has all the requests that go out side by side: one that answers at once hides a program that has more open than the [32 there may be](protocol.md#bounds).
+
+What the definition does without the program, such as whom an event wakes, `crewlet module try` shows from the folder alone.
 
 ## Licence
 

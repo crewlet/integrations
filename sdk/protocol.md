@@ -29,7 +29,7 @@ tools:
 
 The engine starts the program for one question and ends it after its answer. The next question meets a new start, so nothing is left in a variable.
 
-A program has its standard input and output, a clock and random numbers. It has no file, no socket, no argument and no environment variable, and nobody hands it a secret. What it writes to standard error is for people: the node's log shows it where a run fails.
+A program has its standard input and output, a clock and random numbers. It has no file, no socket (so none of the language's own ways to fetch an address), no argument and no environment variable, and nobody hands it a secret. **Standard output is the conversation, and nothing else may be written there**, so a `console.log` or a `print` left in ends the run. What a program writes to standard error is for people: the node's log shows it where a run fails.
 
 It may hold 64 MiB of memory, and compute for ten seconds, or for a tenth of the time until the question's [`until`](#questions) where that is more. The time it waits for the engine is not counted.
 
@@ -57,13 +57,13 @@ In between, the program writes any of these:
 | `{"close":1}` | Nothing. The program does not want call 1, a `send`, any more, or the rest of its answer |
 | `{"log":"read 7 zones","level":"info"}` | Nothing. A line for the node's log: `debug`, `info` (also where `level` is left out), `warn` or `error` |
 
-**Each call has a number of the program's choice**, a whole number from 0, and gets one line back with the number in `result`. The lines come in the order in which things are done. So a program can write several calls and then read: it needs no threads.
+**Each call has a number of the program's choice**, a whole number from 0, and gets one line back with the number in `result`. The lines come in the order in which things are done. So a program can write several calls and then read: it needs no threads. No more than 32 may be open at once, so a longer list goes out in parts.
 
 A number is free again once the call is over: when its result has been read, and where that said `"more":true`, when the rest has been read or closed.
 
 **What did not work** has a sentence in place of its result:
 
-- `{"result":1,"refused":"…"}`: the engine did not do it, and asking again changes nothing. The request is wrong, or the definition is.
+- `{"result":1,"refused":"…"}`: the engine did not do it, and asking again changes nothing. The request is wrong, or the definition is. This is not the [outcome](#answers-from-the-vendor) `refused`, with which the vendor did answer.
 - `{"result":1,"failed":"…"}`: it did not work out this time. With `"unsure":true`, the request may have changed something at the vendor all the same, so look there before you ask again.
 
 **What a program does not know it passes over**: a later engine may add keys to its lines. The other way round nothing is passed over. A key that the engine does not know breaks the protocol, since the program asks for something that would not be done.
@@ -451,6 +451,23 @@ The answer has `keep` and `found` as that of [`company`](#company) has them, and
 ```
 
 `in` is how the engine writes it: `json` within the quotes of a JSON text, `form` as a value of a form. It does so only for this question with `"want":"kept"` and without `"test":true`, and only for the secret that the definition's `webhook.proof` has for the address asked about.
+
+**Where the vendor makes the secret**, it mostly shows it once, in its answer to the request that makes the webhook. The program then brings it, as the definition says, and that request [keeps](#requests) it, here from `{"webhook": {"id": 7, "secret": "…"}}`:
+
+```yaml
+company:
+  keeps:
+    hook_secret: {secret: true, by: program}
+webhook:
+  register: {by: program}
+  proof: {kind: hmac, header: X-Signature, hash: sha256, value: "{hex}", signs: "{body}", secret: "{company.hook_secret}"}
+```
+
+```json
+{"body": ["{\"url\":\"https://crewlet.example.com/webhooks/tracker\"}"], "keeps": {"company.hook_secret": "webhook.secret"}}
+```
+
+There is no `fingerprint` then. Where the webhook is there and the company's values have no `hook_secret`, as after a run that broke off, the vendor won't show it again: delete that webhook and make another.
 
 **Some vendors never show which secret a webhook has.** Keep the `fingerprint` with `keep` once the vendor was told the secret, or write it where the vendor shows it, such as the webhook's description. Where the one that you find is another, the vendor still signs with an older secret, so tell it again.
 
