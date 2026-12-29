@@ -45,10 +45,20 @@ func (a api) reading(err error, what string, needs permission) error {
 		return &module.Refused{Said: "Cloudflare did not accept the company's token.",
 			Remedy: "Create a new token with the permissions the steps name, and paste its value", URL: a.tokensPage()}
 	case came(err, module.OutcomeForbidden):
-		return &module.Refused{Said: "The company's token may not read " + what + ".",
-			Remedy: "Add " + needs.shown + " to it at Cloudflare", URL: a.tokensPage()}
+		return &module.Refused{Said: "Cloudflare does not let the company's token read " + what + ".",
+			Remedy: "Add the permission " + needs.shown + " to the token at Cloudflare", URL: a.tokensPage()}
 	}
 	return fmt.Errorf("reading %s: %w", what, err)
+}
+
+// unseen is err where the company's token was to read what it may do itself. It is asked of the
+// account that was typed, so the wrong one may be why.
+func (a api) unseen(err error) error {
+	if came(err, module.OutcomeForbidden) {
+		return &module.Refused{Said: "Crewlet can't see what the company's token may do: Cloudflare does not let it read its own details in this account.",
+			Remedy: "Look whether the account ID is its account's, and add the permission " + tokensWrite.shown + " to the token at Cloudflare", URL: a.tokensPage()}
+	}
+	return a.reading(err, "its own details", tokensWrite)
 }
 
 // accounts reads each agent's token, by the id the engine recorded. None is taken for an
@@ -142,7 +152,7 @@ func options(ctx context.Context, run *module.Run, q module.Question) (module.Op
 	}
 	own, shows, err := a.own(ctx)
 	if err != nil {
-		return module.OptionsAnswer{}, a.reading(err, "its own permissions", tokensWrite)
+		return module.OptionsAnswer{}, a.unseen(err)
 	}
 	out := module.OptionsAnswer{Where: a.tokensPage(), GrantScope: has.reach()}
 	closed := a.closed(has, own, shows)
@@ -237,7 +247,7 @@ func (a api) may(ctx context.Context, q module.ChangeQuestion) ([]policy, error)
 	}
 	own, shows, err := a.own(ctx)
 	if err != nil {
-		return nil, a.reading(err, "its own permissions", tokensWrite)
+		return nil, a.unseen(err)
 	}
 	want := q.Agent.Access
 	if why := a.closed(has, own, shows)[want.Level]; why != nil {

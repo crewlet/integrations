@@ -3,7 +3,7 @@
 # deletes it when the agent is turned off. One token a person makes lets it do so.
 format: 1
 name: cloudflare
-version: 0.1.1
+version: 0.1.2
 title: Cloudflare
 summary: Each agent works on your zones with an API token of its own, made, renewed and deleted by Crewlet.
 category: cloud
