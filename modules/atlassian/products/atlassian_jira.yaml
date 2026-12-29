@@ -76,11 +76,13 @@ jobs:
 
 tools:
   read_issue:
-    about: Read one issue, with its description, status, assignee and links.
+    about: >-
+      Read one issue: its description, status, people, links, attachments, and each other field that has something, by its name.
+      A sprint stands there with its id.
     args:
       issue: {about: "The issue's key, such as ENG-12"}
-    get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}"
-    query: {fields: "summary,description,status,issuetype,priority,assignee,reporter,labels,parent,subtasks,issuelinks,duedate,created,updated,project"}
+    by: program
+    writes: false
   search_issues:
     about: Search issues with JQL, Jira's own query language.
     args:
@@ -93,8 +95,23 @@ tools:
     args:
       project: {about: "The project's key, such as ENG"}
     get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/createmeta/{args.project}/issuetypes"
+  list_projects:
+    about: List the projects that you can see, each with its key.
+    args:
+      query: {about: "A part of the name or of the key", optional: true}
+      from: {about: "How many to pass over, 50 to a page", kind: number, optional: true}
+    by: program
+    writes: false
+  list_fields:
+    about: List the fields that an issue takes, or a new one of a type, with what each takes and which are required.
+    args:
+      issue: {about: "The key of an issue, such as ENG-12", optional: true}
+      project: {about: "For a new one, the project's key, such as ENG", optional: true}
+      type: {about: "For a new one, the type's name, from list_issue_types", optional: true}
+    by: program
+    writes: false
   create_issue:
-    about: Create an issue under your own name.
+    about: Create an issue under your own name. If the project requires a field that you did not give, the answer names it and what it takes.
     args:
       project: {about: "The project's key, such as ENG"}
       type: {about: "The type's name, from list_issue_types"}
@@ -105,10 +122,11 @@ tools:
       parent: {about: "The key of the issue it is part of, such as an epic", optional: true}
       labels: {about: Its labels, kind: list, optional: true}
       due: {about: "The day it is due, such as 2027-01-31", optional: true}
+      fields: {about: "Any other field, as name=value, by the name or the id that list_fields gives: Severity=High. Name a field again for a second value, and leave the value out to empty it", kind: list, optional: true}
     by: program
     writes: true
   update_issue:
-    about: Change an issue. What you leave out stays as it is. For its status there is move_issue.
+    about: "Change an issue. What you leave out stays as it is. For its status there is move_issue. Its sprint is a field like others: Sprint=12, by the id."
     args:
       issue: {about: "The issue's key, such as ENG-12"}
       type: {about: "Another type, by its name", optional: true}
@@ -119,6 +137,7 @@ tools:
       parent: {about: "The key of the issue it is part of, such as an epic", optional: true}
       labels: {about: All the labels it is to have, kind: list, optional: true}
       due: {about: "The day it is due, such as 2027-01-31", optional: true}
+      fields: {about: "Any other field, as name=value, by the name or the id that list_fields gives: Severity=High. Name a field again for a second value, and leave the value out to empty it", kind: list, optional: true}
     by: program
     writes: true
   list_transitions:
@@ -127,19 +146,28 @@ tools:
       issue: {about: "The issue's key, such as ENG-12"}
     get: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/transitions"
   move_issue:
-    about: Move an issue to another status.
+    about: Move an issue to another status. If the way there requires a field, such as a resolution, the answer names it.
     args:
       issue: {about: "The issue's key, such as ENG-12"}
       transition: {about: "The transition's id, from list_transitions"}
-    post: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/transitions"
-    json: {transition: {id: "{args.transition}"}}
+      fields: {about: "A field that goes with it, as name=value: Resolution=Done", kind: list, optional: true}
+    by: program
+    writes: true
   assign:
     about: Assign an issue to somebody.
     args:
       issue: {about: "The issue's key, such as ENG-12"}
       account_id: {about: "Their account id, from find_user"}
-    put: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/assignee"
-    json: {accountId: "{args.account_id}"}
+    by: program
+    writes: true
+  link_issues:
+    about: Say how one issue stands to another, such as that it blocks it. The answer says how Jira now has it.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      how: {about: "How it stands to the other, in Jira's words: blocks, is blocked by, relates to"}
+      other: {about: "The other issue's key"}
+    by: program
+    writes: true
   read_comments:
     about: Read the comments on an issue, the newest first.
     args:
@@ -152,9 +180,30 @@ tools:
     args:
       issue: {about: "The issue's key, such as ENG-12"}
       text: {about: "The comment, in Jira's wiki markup. Write [~accountid:<id>] to tell somebody of it"}
-    post: "https://api.atlassian.com/ex/jira/{base.cloud_id}/rest/api/2/issue/{args.issue}/comment"
-    json: {body: "{args.text}"}
-    answer: {comment: id}
+    by: program
+    writes: true
+  edit_comment:
+    about: Put a new text in place of a comment that you wrote.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      comment: {about: "The comment's id, from read_comments"}
+      text: {about: "All of the new text, in Jira's wiki markup"}
+    by: program
+    writes: true
+  read_file:
+    about: Read a file on an issue, if it is text. Of any other, such as a picture, you read how to fetch it.
+    args:
+      attachment: {about: "The attachment's id, from read_issue"}
+      from: {about: "How many characters to pass over, for more of a long one", kind: number, optional: true}
+    by: program
+    writes: false
+  attach:
+    about: Put a file on an issue.
+    args:
+      issue: {about: "The issue's key, such as ENG-12"}
+      file: {about: "The file, of up to 64 MiB", kind: file}
+    by: program
+    asks: {for: public}
   find_user:
     about: Find a person or an agent by their name or email address, for their account id.
     args:

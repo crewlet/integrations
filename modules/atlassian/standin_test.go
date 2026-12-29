@@ -69,6 +69,9 @@ type atlassian struct {
 	refuses  string              // a label that is not taken
 	admin    bool
 
+	desk issuesAt         // what Jira has of issues
+	kept map[string]*file // on issues and on pages, by the id
+
 	deny   map[string]int // a status, by the beginning of "METHOD path"
 	made   int
 	wrote  []string // those that change something
@@ -86,7 +89,7 @@ func newAtlassian(t *testing.T) *atlassian {
 		actors: map[string]map[string][]string{"ENG": {"10002": {"ana"}, "10101": {}}, "OPS": {"10002": {}, "10101": {}}},
 		spaces: map[string]string{"DOCS": "1", "TEAM": "2"}, mode: "ROLES",
 		assigned: map[string]map[string]string{"1": {}, "2": {}}, granted: map[string]map[string]map[string]struct{}{"1": {}, "2": {}},
-		hooks: map[string][]row{}, pages: map[string]row{}, comments: map[string][]row{}, versions: map[string]row{}, watchers: map[string][]string{}, labels: map[string][]string{}, deny: map[string]int{}, bodies: map[string]string{}, made: 100,
+		hooks: map[string][]row{}, pages: map[string]row{}, comments: map[string][]row{}, versions: map[string]row{}, watchers: map[string][]string{}, labels: map[string][]string{}, desk: aDesk(), kept: map[string]*file{}, deny: map[string]int{}, bodies: map[string]string{}, made: 100,
 	}
 }
 
@@ -317,26 +320,23 @@ func (a *atlassian) site(w http.ResponseWriter, r *http.Request, product, path s
 func (a *atlassian) jira(w http.ResponseWriter, r *http.Request, path []string, body []byte, no func(int, string)) {
 	switch path[0] {
 	case "myself":
+		if one := a.whose(r.Header.Get("Authorization"), "jira"); one != nil {
+			say(w, row{"accountId": one.ID, "displayName": one.Name})
+			return
+		}
 		say(w, row{"displayName": "Ana"})
 	case "mypermissions":
 		say(w, row{"permissions": row{"ADMINISTER": row{"havePermission": a.admin}}})
 	case "role":
 		say(w, a.roles)
-	case "issue":
-		if len(path) == 1 {
-			say(w, row{"id": "1", "key": "ENG-7"})
-			return
-		}
-		if len(path) == 3 && path[2] == "watchers" {
-			rows := []row{}
-			for _, id := range a.watchers[path[1]] {
-				rows = append(rows, row{"accountId": id, "displayName": "Somebody"})
-			}
-			say(w, row{"watchCount": len(rows), "watchers": rows})
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+	case "issue", "issueLink", "issueLinkType", "attachment":
+		a.issue(w, r, path, body, no)
 	case "project":
+		if path[1] == "search" {
+			a.search = append(a.search, r.URL.RawQuery)
+			say(w, row{"startAt": 0, "total": 51, "values": []row{{"key": "ENG", "name": "Engineering", "avatarUrls": row{"48x48": "x"}}}})
+			return
+		}
 		roles, there := a.actors[path[1]]
 		if !there {
 			w.WriteHeader(http.StatusNotFound)
@@ -411,6 +411,16 @@ func (a *atlassian) confluence(w http.ResponseWriter, r *http.Request, path []st
 			say(w, row{"results": []row{{"content": row{"id": "7", "type": "page", "title": "@@@hl@@@Release@@@endhl@@@ &amp; more"}, "excerpt": "how we @@@hl@@@release@@@endhl@@@", "url": "/spaces/DOCS/pages/7"}}, "_links": row{"next": "/rest/api/search?cursor=more&cql=x"}})
 		case path[3] == "search":
 			say(w, row{"results": []row{{"user": row{"accountId": "ana", "displayName": "Ana"}}}})
+		case path[3] == "content" && len(path) > 5 && path[5] != "label":
+			a.below(w, r, path[4:], body, no)
+		case path[3] == "content" && r.Method == http.MethodDelete:
+			name, before := r.URL.Query().Get("name"), len(a.labels[path[4]])
+			a.labels[path[4]] = slices.DeleteFunc(a.labels[path[4]], func(l string) bool { return l == name })
+			if len(a.labels[path[4]]) == before {
+				no(http.StatusNotFound, "no such label")
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		case path[3] == "content":
 			var sent []struct{ Prefix, Name string }
 			_ = json.Unmarshal(body, &sent)
@@ -457,6 +467,12 @@ func (a *atlassian) confluence(w http.ResponseWriter, r *http.Request, path []st
 			return
 		}
 		a.space(w, r, path[1], path[2], body, no)
+	case "attachments":
+		if f := a.kept[path[1]]; f != nil {
+			say(w, f.asPageFile(path[1]))
+			return
+		}
+		no(http.StatusNotFound, "no such file")
 	case "labels":
 		a.listing(w, r, r.URL.Query().Get("space-id"), path[1])
 	default:
@@ -629,6 +645,20 @@ func (a *atlassian) content(w http.ResponseWriter, r *http.Request, path []strin
 		say(w, a.pages[kind+"/"+id])
 	case a.pages[kind+"/"+path[1]] == nil:
 		no(http.StatusNotFound, "no such page")
+	case len(path) == 3 && path[2] == "labels":
+		rows := []row{}
+		for _, l := range a.labels[path[1]] {
+			rows = append(rows, row{"name": l, "prefix": "global"})
+		}
+		say(w, row{"results": rows})
+	case len(path) == 3 && path[2] == "attachments":
+		rows := []row{}
+		for id, f := range a.kept {
+			if f.on == path[1] {
+				rows = append(rows, f.asPageFile(id))
+			}
+		}
+		say(w, row{"results": rows})
 	case len(path) == 3:
 		rows := []row{}
 		for _, c := range a.comments[path[2]] {
