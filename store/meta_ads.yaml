@@ -1,0 +1,9 @@
+publisher: Crewlet
+source: ghcr.io/crewlet/integrations/meta_ads
+versions:
+  0.1.0:
+    published: 2026-12-28
+    digest: "sha256:9681e6a3db9d2bf848918a9a3ffc582db01df06e0adecc14bb66d5c585a0f22a"
+  0.2.0:
+    published: 2026-12-28
+    digest: "sha256:ee27e9d79ab983238c10b8f929c817c1502e2c4de63e155c4e9d318a702785c8"
