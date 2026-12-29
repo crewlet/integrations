@@ -439,7 +439,7 @@ func TestWhatMakesTheSystemUsersIsLookedAt(t *testing.T) {
 				return
 			}
 			refusal(t, tried, says)
-			if len(later.Found) != 1 || !strings.Contains(later.Found[0].Said, says) {
+			if len(later.Found) != 1 || later.Found[0].Kind != module.GrantShort || !strings.Contains(later.Found[0].Said, says) {
 				t.Errorf("it finds %+v", later.Found)
 			}
 		})
