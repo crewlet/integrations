@@ -91,8 +91,8 @@ company:
     client_id:
       kind: text
       label: Client ID
-      hint: "Of an OAuth client in the identity project, for what a person signs in to: AdMob, AdSense, and Google Analytics where Crewlet adds the agents."
-      more: "Make one of the type **Web application** under [Google Auth Platform](https://console.cloud.google.com/auth/clients). The redirect URI that it needs stands on the product's form."
+      hint: "Of an OAuth client in the identity project. A person signs in with it to AdMob and AdSense, and to Analytics and Google Play where Crewlet adds the agents."
+      more: "Make one of the type **Web application** under [Google Auth Platform](https://console.cloud.google.com/auth/clients). The redirect URI that it needs stands above. Make the app **Internal** where the person who signs in is in your Google Workspace. Otherwise publish it: Google ends the sign-in of an app in **Testing** after seven days."
       optional: true
       shape: {pattern: "[0-9A-Za-z._-]{1,200}\\.apps\\.googleusercontent\\.com", says: "a client ID, which ends in .apps.googleusercontent.com"}
     client_secret: {kind: secret, label: Client secret, hint: Beside the client ID., optional: true}

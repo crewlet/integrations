@@ -41,7 +41,8 @@ company:
   steps:
     - "Save this form. Crewlet turns on the APIs of Google Analytics and makes an account that reads which properties you have."
     - "In [Google Analytics](https://analytics.google.com/analytics/web/), open **Admin > Account access management**, press **+**, then **Add users**, and add **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** as a **Viewer**. Untick **Notify new users by email**. Without it you type the properties yourself."
-    - "**Sign in with Google** below as an Administrator, and Crewlet adds agents by itself. Or leave that out: the **Agents** tab then says which account to add to which property, and with which role."
+    - "For Crewlet to add agents by itself, give Google Cloud's page the **Client ID** and the **Client secret** of an OAuth client that you made in the identity project. The page says how."
+    - "Then **sign in with Google** below as an Administrator. Or leave both out: the **Agents** tab then says which account to add to which property, and with which role."
     - "Turn agents on, on the **Agents** tab."
   settings:
     properties:
