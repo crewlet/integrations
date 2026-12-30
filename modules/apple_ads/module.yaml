@@ -4,9 +4,9 @@
 # change can spend, which the company's own limits hold.
 format: 1
 name: apple_ads
-version: 0.1.2
+version: 0.1.3
 title: Apple Ads
-summary: Agents run App Store and Maps campaigns within your spending limits, and an administrator allows what costs more.
+summary: Agents run App Store and Maps campaigns, search ads among them, within your spending limits, and an administrator allows what costs more.
 category: advertising
 hosts: [api.ads.apple.com, appleid.apple.com]
 
