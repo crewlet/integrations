@@ -8,7 +8,7 @@ DigitalOcean lets only a person make a token, so you make each one and paste it.
 
 ## Connect
 
-You need the **team**: its name as the control panel's team menu shows it. Where two of your teams have one name, take the **Team ID** from **Settings > Team**. The first agent's token proves it.
+You need the **team**: its name as the control panel's team menu shows it. Where two of your teams have one name, take the **Team ID** from **Settings > Team**. The first agent's token shows whether it is right.
 
 ## Turn an agent on
 

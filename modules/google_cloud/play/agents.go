@@ -25,7 +25,7 @@ var gives = map[string][]string{
 }
 
 var identity = growth.Identity{At: catalog.At, Reaches: reaches, Asks: asks,
-	Users: &growth.Users{Keep: asAdministrator, Gives: invite, Takes: takeOut, Entries: "apps", Undo: undo}}
+	Users: &growth.Users{Keep: asAdministrator, Who: "the owner or an admin of the developer account", Gives: invite, Takes: takeOut, Entries: "apps", Undo: undo}}
 
 // reaches is which of its apps the agent's account sees. Google does not show an account what else
 // it may do. So the level that it comes to is there only while somebody who manages users is signed
@@ -94,7 +94,7 @@ func offered(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 	if q.Company.Has(growth.ReaderID) {
 		found, err := search(ctx, run.HTTP(asLister))
 		if err != nil && !growth.Came(err, module.OutcomeRefused) && !growth.Came(err, module.OutcomeForbidden) {
-			return module.OptionsAnswer{}, growth.Told(err, catalog.At)
+			return module.OptionsAnswer{}, growth.ToldAnyone(err, catalog.At)
 		}
 		for _, one := range found {
 			all[one.Package] = growth.Line(one.Title, 100)
@@ -122,6 +122,11 @@ func offered(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 	return module.OptionsAnswer{Where: users, Scope: scope}, nil
 }
 
+// toldReader is an error of a look of the company's reader, as a person reads it.
+func toldReader(err error, q module.Question) error {
+	return growth.ToldReader(err, catalog.At, q, module.Waits{For: "Invite it in Play Console with " + viewing, URL: users})
+}
+
 // key is an app on the atlas.
 func key(name string) string { return "google_play/" + name }
 
@@ -133,7 +138,7 @@ func onAtlas(ctx context.Context, run *module.Run, q module.AtlasQuestion) (modu
 	}
 	all, err := search(ctx, run.HTTP(asLister))
 	if err != nil {
-		return out, growth.Told(err, catalog.At)
+		return out, toldReader(err, q.Question)
 	}
 	named := q.Company.List("apps")
 	for _, one := range all {

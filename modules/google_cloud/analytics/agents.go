@@ -19,7 +19,7 @@ const home = "https://analytics.google.com/analytics/web/"
 var gives = map[string]string{"read": viewer, "market": marketer, "operate": editor, "administer": editor}
 
 var identity = growth.Identity{At: "Google Analytics", Reaches: reaches, Asks: asks,
-	Users: &growth.Users{Keep: asAdministrator, Gives: putIn, Takes: takeOut, Entries: "properties", Undo: undo}}
+	Users: &growth.Users{Keep: asAdministrator, Who: "an Administrator", Gives: putIn, Takes: takeOut, Entries: "properties", Undo: undo}}
 
 // reaches is which properties the agent's account is a user of. It can't read its own role
 // there, since only an administrator of a property reads who has which. So the level that it comes
@@ -76,7 +76,7 @@ func offered(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 		var err error
 		all, err = known(ctx, run.HTTP("reader"))
 		if err != nil && !growth.Came(err, module.OutcomeRefused) && !growth.Came(err, module.OutcomeForbidden) {
-			return module.OptionsAnswer{}, growth.Told(err, catalog.At)
+			return module.OptionsAnswer{}, growth.ToldAnyone(err, catalog.At)
 		}
 	}
 	for id, p := range all {

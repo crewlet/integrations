@@ -12,7 +12,7 @@ A team key reaches every app of its team. So Crewlet holds each call to the agen
 2. Give the **issuer ID**, which stands above the team keys on that page.
 3. Give the **vendor number** too if an agent is to read sales. It stands on **Payments and Financial Reports**.
 
-The company has no key here. Each agent's own is made when you turn it on, and the first one proves the team.
+The company has no key here. You make one for each agent when you turn it on, and the first agent's key shows whether the issuer ID is right.
 
 ## Turn an agent on
 

@@ -19,6 +19,9 @@ type Users struct {
 	// `optional: true`, and an auth of the same name that signs with it.
 	Keep string
 
+	// Who may sign in for that, as the product calls them.
+	Who string
+
 	// Gives makes the agent's account its level at these entries, and nothing above that. Takes
 	// takes it out of these.
 	Gives, Takes func(ctx context.Context, run *module.Run, q module.Question, m module.Member, entries []string) (Left, error)

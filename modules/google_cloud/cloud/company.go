@@ -3,7 +3,6 @@ package cloud
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -27,10 +26,12 @@ var provisionerMay = []string{
 
 const enable = "serviceusage.services.enable"
 
-// library is the page of the console where APIs are turned on, each on one of its own below it.
-const library = "https://console.cloud.google.com/apis/library"
-
 const scriptAgain = "Copy the setup script again and run it in Cloud Shell, which is safe to do twice"
+
+// shell is where the script is run. A BUTTON STANDS BESIDE WHAT TO DO, and opens the page that is
+// given with it. So where the script is what helps, that page is this one, and no other that shows
+// what is wrong.
+const shell = "https://shell.cloud.google.com/"
 
 // accountsAllowed is how many accounts Google allows a project before anybody asks for more.
 const accountsAllowed = 100
@@ -69,7 +70,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 		return none, g.reading(err, "the APIs that are on in "+g.identity)
 	}
 	if off := without(identityAPIs, on); len(off) > 0 {
-		return none, &module.Refused{Said: "Crewlet signs in, and " + g.identity + " lacks what it needs: " + list(off) + ".", Remedy: scriptAgain, URL: library + "?project=" + url.QueryEscape(g.identity)}
+		return none, &module.Refused{Said: "Crewlet signs in, and " + g.identity + " lacks what it needs: " + list(off) + ".", Remedy: scriptAgain + ". It turns on what is off, which can take Google some minutes", URL: shell}
 	}
 	var may struct {
 		Permissions []string `json:"permissions"`
@@ -78,7 +79,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 		return none, g.reading(err, "what it may do in "+g.identity)
 	}
 	if lacks := without(provisionerMay, may.Permissions); len(lacks) > 0 {
-		return none, &module.Refused{Said: "Crewlet's provisioner may not do all that it needs in " + g.identity + ": it lacks " + some(lacks) + ".", Remedy: scriptAgain, URL: page("iam", g.identity)}
+		return none, &module.Refused{Said: "Crewlet's provisioner may not do all that it needs in " + g.identity + ": it lacks " + some(lacks) + ".", Remedy: scriptAgain, URL: shell}
 	}
 	accounts, err := g.allAccounts(ctx)
 	if err != nil {
@@ -117,10 +118,14 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 				remedies = append(remedies, l.remedy)
 			}
 		}
-		out.Found = append(out.Found, module.Found{Kind: module.GrantShort, Title: p.ID + " isn't offered to agents", Said: strings.Join(said, "; ") + ".", Remedy: strings.Join(remedies, ". "), URL: page("iam", p.ID)})
+		at := page("iam", p.ID)
+		if slices.Equal(remedies, []string{runAgain}) {
+			at = shell
+		}
+		out.Found = append(out.Found, module.Found{Kind: module.GrantShort, Title: p.ID + " isn't offered to agents", Said: strings.Join(said, "; ") + ".", Remedy: strings.Join(remedies, ". "), URL: at})
 	}
 	for _, name := range without(q.Company.List("projects"), append(slices.Concat(usable, unfit), g.identity)) {
-		out.Found = append(out.Found, module.Found{Kind: module.GrantShort, About: "projects", Title: name + " isn't prepared", URL: page("iam", name),
+		out.Found = append(out.Found, module.Found{Kind: module.GrantShort, About: "projects", Title: name + " isn't prepared", URL: shell,
 			Said: "Crewlet's provisioner has no rights on " + name + " yet.", Remedy: "Run the setup script as an Owner of that project"})
 	}
 	if len(usable) > 0 {
@@ -158,10 +163,10 @@ func (g google) signingIn(err error) error {
 		no.Remedy = "Turn it on among the identity project's service accounts. If it isn't there, run the setup script again, which makes it"
 	case f.code == "NOT_FOUND":
 		no.Said = "Google has no account " + g.provisioner() + "."
-		no.Remedy = scriptAgain + ". It makes the account again"
+		no.Remedy, no.URL = scriptAgain+". It makes the account again", shell
 	default:
 		no.Said = "Google knows Crewlet, and does not let it act as " + g.provisioner() + ": " + f.told()
-		no.Remedy = scriptAgain + ". If you ran it only now, wait some minutes and test again"
+		no.Remedy, no.URL = scriptAgain+". If you ran it only now, wait some minutes and test again", shell
 	}
 	return no
 }
@@ -184,7 +189,7 @@ func (g google) untrusted(f *fault) *module.Refused {
 		if f.said != "" {
 			no.Said = "Google does not trust what Crewlet signs: " + f.told()
 		}
-		no.Remedy = scriptAgain + ", so that the provider has this connection's key. Then paste its last line under Provider again"
+		no.Remedy, no.URL = scriptAgain+", so that the provider has this connection's key. Then paste its last line under Provider again", shell
 	}
 	return no
 }
@@ -195,7 +200,7 @@ func (g google) unfit(f *fault) *module.Refused {
 	switch {
 	case f.off != "":
 		return &module.Refused{Said: f.off + " is off in " + g.identity + ", and Crewlet can't work without it.",
-			Remedy: scriptAgain + ". It turns the API on, which can take Google some minutes", URL: library + "/" + url.PathEscape(f.off) + "?project=" + url.QueryEscape(g.identity)}
+			Remedy: scriptAgain + ". It turns the API on, which can take Google some minutes", URL: shell}
 	case slices.Contains(f.reasons, noProject):
 		return &module.Refused{Said: "Google has no project " + g.identity + ", or somebody deleted it.",
 			Remedy: "Look whether the Identity project ID is right. Restore a project that was deleted, or type another ID and run the setup script again", URL: "https://console.cloud.google.com/cloud-resource-manager"}
@@ -212,5 +217,5 @@ func (g google) reading(err error, what string) error {
 	if no := g.unfit(f); no != nil {
 		return no
 	}
-	return &module.Refused{Said: "Crewlet signs in, and may not read " + what + ": " + f.told(), Remedy: scriptAgain, URL: page("iam", g.identity)}
+	return &module.Refused{Said: "Crewlet signs in, and may not read " + what + ": " + f.told(), Remedy: scriptAgain, URL: shell}
 }

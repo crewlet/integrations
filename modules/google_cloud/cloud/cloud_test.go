@@ -318,11 +318,11 @@ func TestWhatIsRefused(t *testing.T) {
 	}{
 		"as many accounts as Google allows": {"provisioner POST projects/" + identity + "/serviceAccounts", answer{429, quota}, nil, []string{"as many service accounts", "Service Account Count", "/quotas"}},
 		"no way into the organization":      {"provisioner POST projects/" + shop + ":setIamPolicy", answer{400, domain}, nil, []string{"iam.allowedPolicyMemberDomains", shop}},
-		"a project that is closed":          {"provisioner POST projects/" + shop + ":setIamPolicy", answer{403, closed}, nil, []string{"may not change who works in " + shop, "run the setup script again"}},
-		"accounts that are closed":          {"provisioner POST projects/" + identity + "/serviceAccounts", answer{403, closed}, nil, []string{"may not manage the accounts of " + identity}},
+		"a project that is closed":          {"provisioner POST projects/" + shop + ":setIamPolicy", answer{403, closed}, nil, []string{"may not change who works in " + shop, "run the setup script again", cloudShell}},
+		"accounts that are closed":          {"provisioner POST projects/" + identity + "/serviceAccounts", answer{403, closed}, nil, []string{"may not manage the accounts of " + identity, "Copy the setup script again", cloudShell}},
 		"a role that gives access":          {"", answer{}, []module.Grant{{Permission: "roles/storage.admin"}}, []string{"No agent is given roles/storage.admin, which allows storage.buckets.setIamPolicy"}},
 		"a role that is not there":          {"", answer{}, []module.Grant{{Permission: "roles/nobody.has"}}, []string{"Google has no role roles/nobody.has"}},
-		"a role that no list has":           {"", answer{}, []module.Grant{{Permission: "roles/editor"}}, []string{"does not have roles/editor", "Roles agents may ask for"}},
+		"a role that no list has":           {"", answer{}, []module.Grant{{Permission: "roles/editor"}}, []string{"does not have roles/editor", "Roles agents may ask for", cloudShell}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGoogle(t)
@@ -376,20 +376,25 @@ func TestWhatCanBeGiven(t *testing.T) {
 	}
 }
 
+// cloudShell is what a person opens where the setup script is what helps.
+const cloudShell = "https://shell.cloud.google.com/"
+
 // A PROJECT IS OFFERED ONLY WHILE IT IS SET UP TO THE LETTER, and the test says what it lacks.
 func TestAProjectThatIsNotSetUp(t *testing.T) {
 	admin := func(g *theirs, expression string) {
 		g.projects[lab].policy.Bindings = append(g.projects[lab].policy.Bindings, binding{Role: projectAdmin, Members: []string{prov}, Condition: &condition{Title: "x", Expression: expression}})
 	}
+	const iam = "https://console.cloud.google.com/iam-admin/iam?project=" + lab
 	for name, c := range map[string]struct {
 		does func(*theirs)
 		says string
+		at   string // the page that its remedy opens
 	}{
-		"a powerful role without a condition": {func(g *theirs) { g.projects[lab].policy.give(prov, []string{"roles/owner"}) }, "roles/owner there without a condition"},
-		"a condition that says more":          {func(g *theirs) { admin(g, onlyThese(levels[0].roles)+" || true") }, "is no list of roles"},
+		"a powerful role without a condition": {func(g *theirs) { g.projects[lab].policy.give(prov, []string{"roles/owner"}) }, "roles/owner there without a condition", iam},
+		"a condition that says more":          {func(g *theirs) { admin(g, onlyThese(levels[0].roles)+" || true") }, "is no list of roles", iam},
 		"a level that nobody may give": {func(g *theirs) {
 			g.projects[lab].policy.drop(prov, func(b binding) bool { return b.Condition != nil && b.Condition.Title == "Crewlet Viewer roles only" })
-		}, "exactly the roles of Viewer"},
+		}, "exactly the roles of Viewer", cloudShell},
 		"a level with a role more": {func(g *theirs) {
 			more := onlyThese(append(levels[0].on(lab), pubsub))
 			for i, b := range g.projects[lab].policy.Bindings {
@@ -397,15 +402,15 @@ func TestAProjectThatIsNotSetUp(t *testing.T) {
 					g.projects[lab].policy.Bindings[i].Condition = &condition{Title: b.Condition.Title, Expression: more}
 				}
 			}
-		}, "exactly the roles of Viewer"},
-		"a grant that gives access": {func(g *theirs) { admin(g, onlyThese([]string{"roles/storage.admin"})) }, "roles/storage.admin, which allows storage.buckets.setIamPolicy"},
-		"a grant that is no role":   {func(g *theirs) { admin(g, onlyThese([]string{"roles/nobody.has"})) }, "Google has no such role"},
-		"no role to restart with":   {func(g *theirs) { delete(g.roles, operatorOn(lab)) }, "it has no role crewletOperator"},
+		}, "exactly the roles of Viewer", cloudShell},
+		"a grant that gives access": {func(g *theirs) { admin(g, onlyThese([]string{"roles/storage.admin"})) }, "roles/storage.admin, which allows storage.buckets.setIamPolicy", iam},
+		"a grant that is no role":   {func(g *theirs) { admin(g, onlyThese([]string{"roles/nobody.has"})) }, "Google has no such role", iam},
+		"no role to restart with":   {func(g *theirs) { delete(g.roles, operatorOn(lab)) }, "it has no role crewletOperator", cloudShell},
 		"a role that restarts and more": {func(g *theirs) {
 			r := g.roles[operatorOn(lab)]
 			r.Permissions = append(r.Permissions[1:], "compute.instances.setMetadata")
 			g.roles[operatorOn(lab)] = r
-		}, "allows compute.instances.setMetadata too; its role crewletOperator does not allow cloudsql.instances.restart"},
+		}, "allows compute.instances.setMetadata too; its role crewletOperator does not allow cloudsql.instances.restart", cloudShell},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGoogle(t)
@@ -416,8 +421,8 @@ func TestAProjectThatIsNotSetUp(t *testing.T) {
 				t.Errorf("offered are %+v, %v", options.Scope, err)
 			}
 			got, err := engine.Company(true)
-			if err != nil || len(got.Found) != 1 || got.Found[0].Kind != module.GrantShort || !strings.HasPrefix(got.Found[0].Title, lab) || !strings.Contains(got.Found[0].Said, c.says) {
-				t.Errorf("the test finds %+v, %v, want %q", got.Found, err, c.says)
+			if err != nil || len(got.Found) != 1 || got.Found[0].Kind != module.GrantShort || !strings.HasPrefix(got.Found[0].Title, lab) || !strings.Contains(got.Found[0].Said, c.says) || got.Found[0].URL != c.at {
+				t.Errorf("the test finds %+v, %v, want %q at %s", got.Found, err, c.says, c.at)
 			}
 		})
 	}
@@ -458,7 +463,7 @@ func TestTheConnection(t *testing.T) {
 	engine.Given["projects"] = []string{shop, lab, "acme-new"}
 	got, err = engine.Company(true)
 	if err != nil || len(got.Found) != 2 || got.Found[0].Kind != module.GrantExcess || !strings.Contains(got.Found[0].Said, "builds@") || !strings.Contains(got.Found[0].Said, "ca-old@") ||
-		strings.Contains(got.Found[0].Said, "ca-ada") || got.Found[1].Title != "acme-new isn't prepared" {
+		strings.Contains(got.Found[0].Said, "ca-ada") || got.Found[1].Title != "acme-new isn't prepared" || got.Found[1].URL != cloudShell {
 		t.Errorf("with others' accounts and a project that is not there it finds %+v, %v", got.Found, err)
 	}
 
@@ -466,10 +471,10 @@ func TestTheConnection(t *testing.T) {
 		does func()
 		says []string
 	}{
-		"an API that is off": {func() { p := g.projects[identity]; p.apis = without(p.apis, []string{"sts.googleapis.com"}) }, []string{"lacks what it needs: sts.googleapis.com"}},
+		"an API that is off": {func() { p := g.projects[identity]; p.apis = without(p.apis, []string{"sts.googleapis.com"}) }, []string{"lacks what it needs: sts.googleapis.com", "Copy the setup script again", "turns on what is off", cloudShell}},
 		"no right to turn on an API": {func() {
 			g.projects[identity].policy.take(prov, []string{"projects/" + identity + "/roles/crewletApiEnabler"})
-		}, []string{"it lacks " + enable}},
+		}, []string{"it lacks " + enable, "Copy the setup script again", cloudShell}},
 	} {
 		apis, is := g.projects[identity].apis, g.projects[identity].policy
 		is.Bindings = slices.Clone(is.Bindings)
@@ -510,21 +515,22 @@ func TestASignInThatGoogleRefuses(t *testing.T) {
 			[]string{"another identity project than " + identity, "https://crewlet.invalid/crewlet-other-1", "Identity project ID", pools}, "",
 		},
 		// Google writes nowhere what it says of a key, so nothing hangs on the words.
-		"another key":                   {answer{400, `{"error":"invalid_grant","error_description":"Some words about a key."}`}, []string{"does not trust what Crewlet signs: Some words about a key.", scripts, "this connection's key", pools}, ""},
-		"no word about it":              {answer{400, `{"error":"invalid_grant"}`}, []string{"does not trust what Crewlet signs", scripts, pools}, "invalid_grant"},
-		"a condition that does not fit": {answer{400, `{"error":"unauthorized_client","error_description":"Some words about a condition."}`}, []string{"does not trust what Crewlet signs", scripts, pools}, ""},
-		"a token that is not taken":     {answer{400, `{"error":"invalid_request","error_description":"Some words about the token."}`}, []string{"does not trust what Crewlet signs", scripts, pools}, ""},
+		"another key":                   {answer{400, `{"error":"invalid_grant","error_description":"Some words about a key."}`}, []string{"does not trust what Crewlet signs: Some words about a key.", scripts, "this connection's key", cloudShell}, ""},
+		"no word about it":              {answer{400, `{"error":"invalid_grant"}`}, []string{"does not trust what Crewlet signs", scripts, cloudShell}, "invalid_grant"},
+		"a condition that does not fit": {answer{400, `{"error":"unauthorized_client","error_description":"Some words about a condition."}`}, []string{"does not trust what Crewlet signs", scripts, cloudShell}, ""},
+		"a token that is not taken":     {answer{400, `{"error":"invalid_request","error_description":"Some words about the token."}`}, []string{"does not trust what Crewlet signs", scripts, cloudShell}, ""},
 
 		"no right to act as it, or no such account": {
 			answer{401, `{"error":{"code":403,"message":"Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).","status":"PERMISSION_DENIED","details":[{"reason":"IAM_PERMISSION_DENIED"}]}}`},
-			[]string{"does not let it act as " + acts, "or it may not exist", scripts, "some minutes", accounts}, "",
+			[]string{"does not let it act as " + acts, "or it may not exist", scripts, "some minutes", cloudShell}, "",
 		},
-		"no account":               {answer{401, `{"error":{"code":404,"message":"Google's words.","status":"NOT_FOUND"}}`}, []string{"no account " + acts, scripts, "makes the account again", accounts}, ""},
-		"an account that is off":   {answer{401, info("ACCOUNT_STATE_INVALID", "serviceusage.googleapis.com")}, []string{acts + " is turned off or deleted", "Turn it on", accounts}, scripts},
-		"an API that is off":       {answer{401, info("SERVICE_DISABLED", "iamcredentials.googleapis.com")}, []string{"iamcredentials.googleapis.com is off in " + identity, scripts, "https://console.cloud.google.com/apis/library/iamcredentials.googleapis.com?project=" + identity}, ""},
-		"the API that lists APIs":  {answer{403, info("SERVICE_DISABLED", "serviceusage.googleapis.com")}, []string{"serviceusage.googleapis.com is off in " + identity, scripts}, "may not read"},
-		"a project that is gone":   {answer{401, info("CONSUMER_INVALID", "iamcredentials.googleapis.com")}, []string{"no project " + identity, "Identity project ID", "https://console.cloud.google.com/cloud-resource-manager"}, ""},
-		"a project that was there": {answer{403, info("CONSUMER_INVALID", "serviceusage.googleapis.com")}, []string{"no project " + identity, "Identity project ID"}, "may not read"},
+		"no account":                {answer{401, `{"error":{"code":404,"message":"Google's words.","status":"NOT_FOUND"}}`}, []string{"no account " + acts, scripts, "makes the account again", cloudShell}, ""},
+		"an account that is off":    {answer{401, info("ACCOUNT_STATE_INVALID", "serviceusage.googleapis.com")}, []string{acts + " is turned off or deleted", "Turn it on", accounts}, scripts},
+		"an API that is off":        {answer{401, info("SERVICE_DISABLED", "iamcredentials.googleapis.com")}, []string{"iamcredentials.googleapis.com is off in " + identity, scripts, "turns the API on", cloudShell}, ""},
+		"the API that lists APIs":   {answer{403, info("SERVICE_DISABLED", "serviceusage.googleapis.com")}, []string{"serviceusage.googleapis.com is off in " + identity, scripts, cloudShell}, "may not read"},
+		"no right to list the APIs": {answer{403, `{"error":{"code":403,"message":"Google's words.","status":"PERMISSION_DENIED"}}`}, []string{"may not read the APIs that are on in " + identity, scripts, cloudShell}, ""},
+		"a project that is gone":    {answer{401, info("CONSUMER_INVALID", "iamcredentials.googleapis.com")}, []string{"no project " + identity, "Identity project ID", "https://console.cloud.google.com/cloud-resource-manager"}, ""},
+		"a project that was there":  {answer{403, info("CONSUMER_INVALID", "serviceusage.googleapis.com")}, []string{"no project " + identity, "Identity project ID"}, "may not read"},
 
 		"Google is down":         {answer{503, `{"error":{"code":503,"message":"The service is currently unavailable.","status":"UNAVAILABLE"}}`}, nil, ""},
 		"Google was asked a lot": {answer{429, `{"error":"quota_exceeded","error_description":"The request was throttled due to rate limit: sts.googleapis.com/requests. Please retry after a few seconds."}`}, nil, ""},
@@ -818,7 +824,7 @@ func TestTheAtlas(t *testing.T) {
 	search := "atlas GET projects/" + lab + ":searchAllResources"
 	g.closed[search] = answer{403, `{"error":{"code":403,"message":"Cloud Asset API has not been used in project 4821 before or it is disabled.","status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}`}
 	_, err = engine.Atlas("resources")
-	refusal(t, err, "can't search yet", "Copy the setup script again")
+	refusal(t, err, "can't search yet", "Copy the setup script again", cloudShell)
 }
 
 func TestWhatARoleMay(t *testing.T) {

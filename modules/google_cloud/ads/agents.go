@@ -83,7 +83,7 @@ func offered(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 		var err error
 		all, err = companys(ctx, run)
 		if err != nil && !growth.Came(err, module.OutcomeRefused) && !growth.Came(err, module.OutcomeForbidden) {
-			return module.OptionsAnswer{}, growth.Told(err, catalog.At)
+			return module.OptionsAnswer{}, growth.ToldAnyone(err, catalog.At)
 		}
 	}
 	scope := &module.ScopeOffer{Open: len(named) == 0}
@@ -130,7 +130,7 @@ func onAtlas(ctx context.Context, run *module.Run, q module.AtlasQuestion) (modu
 	}
 	all, err := companys(ctx, run)
 	if err != nil {
-		return out, growth.Told(err, catalog.At)
+		return out, growth.ToldReader(err, catalog.At, q.Question, module.Waits{For: "Give it the access level " + reads + " in your manager account", URL: home})
 	}
 	for _, id := range slices.Sorted(maps.Keys(all)) {
 		says := map[string]string{"account_ref": id}

@@ -5,9 +5,9 @@
 # runs one script in Cloud Shell, which says so.
 format: 1
 name: google_cloud
-version: 0.10.2
+version: 0.10.5
 title: Google Cloud
-summary: Agents work in Google Cloud, Google Ads, Analytics, Search Console, Google Play, AdMob and AdSense.
+summary: Agents work in Google Cloud (GCP), Google Ads, Analytics, Search Console, Google Play, AdMob and AdSense.
 category: cloud
 products: [admob, adsense, google_ads, google_analytics, google_play, search_console]
 hosts:

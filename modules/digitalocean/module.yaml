@@ -4,7 +4,7 @@
 # agent is turned off.
 format: 1
 name: digitalocean
-version: 0.1.4
+version: 0.1.5
 title: DigitalOcean
 summary: Each agent works on your team's Droplets and other resources with a personal access token of its own.
 category: cloud
@@ -33,7 +33,7 @@ program:
 company:
   steps:
     - "Find your team's name in the team menu of the [control panel](https://cloud.digitalocean.com/account/team)."
-    - "Connect, then turn agents on under **Agents**. Each one's token is made at DigitalOcean then, and the first proves the team."
+    - "Connect, then turn agents on under **Agents**. For each agent you make a token at DigitalOcean, by the steps shown there. The first agent's token also shows whether the team is the one you named."
   settings:
     team:
       kind: text

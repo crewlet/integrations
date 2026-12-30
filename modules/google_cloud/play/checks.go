@@ -34,7 +34,7 @@ func trackNow(ctx context.Context, run *module.Run, q module.CheckQuestion) (mod
 	}
 	all, err := tracksOf(ctx, run.HTTP(asLooker), name)
 	if err != nil {
-		return out, growth.Told(err, catalog.At)
+		return out, toldReader(err, q.Question)
 	}
 	i := slices.IndexFunc(all, func(one map[string]any) bool { return one["track"] == q.Args["track"] })
 	if i < 0 {
@@ -66,7 +66,7 @@ func reachable(ctx context.Context, run *module.Run, q module.CheckQuestion) (mo
 	}
 	says, err := lets(ctx, run.HTTP(asLooker), name)
 	if err != nil {
-		return out, growth.Told(err, catalog.At)
+		return out, toldReader(err, q.Question)
 	}
 	out.Values["reachable"], out.Values["reason"] = strconv.FormatBool(says == answers), says
 	return out, nil

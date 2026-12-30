@@ -179,7 +179,7 @@ func (p Product) Check(ctx context.Context, run *module.Run, q module.CompanyQue
 func (p Product) looked(err error) error {
 	f, is := errors.AsType[*growth.Fault](err)
 	if !is || f.Outcome != module.OutcomeForbidden {
-		return growth.Told(err, p.At)
+		return growth.ToldSignedIn(err, p.At, p.Who)
 	}
 	return &module.Refused{Said: p.At + " does not let the person who signed in read their accounts" + said(f), Remedy: "Sign in as " + p.Who, URL: p.Home}
 }
@@ -275,7 +275,7 @@ func (p Product) Told(err error, op growth.Operation, limited bool) error {
 		}
 		return growth.Refuse("%s refused this%s The person who signed in for the company needs there: %s.", p.At, stop(said(f)), op.Role)
 	}
-	return growth.Told(err, p.At)
+	return growth.ToldAnyone(err, p.At)
 }
 
 func stop(text string) string {
