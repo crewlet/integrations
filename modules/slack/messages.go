@@ -24,6 +24,7 @@ type message struct {
 	Files       []file `json:"files"`
 	Attachments []struct {
 		Fallback string `json:"fallback"`
+		Author   string `json:"author_name"`
 	} `json:"attachments"`
 }
 
@@ -35,6 +36,12 @@ func (m message) said() bool {
 
 // by is the account that wrote it, as the definition's events name one.
 func (m message) by() string { return cmp.Or(m.User, m.BotID) }
+
+// forwarded is whether a person has said nothing in it and only passed on somebody else's message,
+// which is an attachment then. The definition's first three events are of these.
+func (m message) forwarded() bool {
+	return m.User != "" && m.BotID == "" && m.Text == "" && len(m.Attachments) > 0
+}
 
 func (m message) text() string {
 	if m.Text != "" || len(m.Attachments) == 0 {
@@ -97,7 +104,11 @@ func chatThread(ctx context.Context, run *module.Run, q module.ChatThreadQuestio
 	answer := module.ChatThreadAnswer{Older: older, Short: short}
 	for _, m := range all {
 		one := module.ChatMessage{ID: m.ID, By: m.by(), Text: m.text(), Files: m.files()}
-		if one.By == "" {
+		switch {
+		case m.forwarded():
+			// NO ACCOUNT'S: who passed it on didn't write it, and who wrote it didn't say it here.
+			one.By, one.Name = "", m.Attachments[0].Author
+		case one.By == "":
 			one.Name = m.Username
 		}
 		answer.Messages = append(answer.Messages, one)

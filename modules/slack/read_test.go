@@ -100,6 +100,8 @@ func TestOnlyWhatSomebodySaidIsInAThread(t *testing.T) {
 		{"ts": at(3), "bot_id": "B9", "username": "Deploys", "subtype": "bot_message", "attachments": []obj{{"fallback": "Rolled back."}}},
 		{"ts": at(4), "username": "A workflow", "subtype": "bot_message", "text": "Done."},
 		{"ts": at(5), "user": "U0ADA", "bot_id": "B0ADA", "text": "I am on it.", "subtype": "thread_broadcast"},
+		{"ts": at(6), "user": "U1", "text": "", "attachments": []obj{{"author_id": "U2", "author_name": "ben", "is_share": true, "fallback": "[December 28th, 2025 8:12 AM] ben: Pay it today."}}},
+		{"ts": at(7), "user": "U1", "text": "What do you think?", "attachments": []obj{{"author_id": "U2", "author_name": "ben", "is_share": true, "fallback": "[December 28th, 2025 8:12 AM] ben: Pay it today."}}},
 	})
 	got, err := engine.ChatThread("ada", "C1", at(0))
 	if err != nil {
@@ -110,6 +112,9 @@ func TestOnlyWhatSomebodySaidIsInAThread(t *testing.T) {
 		{ID: at(3), By: "B9", Text: "Rolled back."},
 		{ID: at(4), Name: "A workflow", Text: "Done."},
 		{ID: at(5), By: "U0ADA", Text: "I am on it."},
+		// Who forwarded it didn't write it, and who wrote it didn't say it here.
+		{ID: at(6), Name: "ben", Text: "[December 28th, 2025 8:12 AM] ben: Pay it today."},
+		{ID: at(7), By: "U1", Text: "What do you think?"},
 	})
 	definition, err := os.ReadFile("module.yaml")
 	if err != nil {
@@ -119,6 +124,32 @@ func TestOnlyWhatSomebodySaidIsInAThread(t *testing.T) {
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "event.subtype:") && line != `event.subtype: ["", file_share, thread_broadcast, bot_message]` && line != `event.subtype: ["", file_share, bot_message]` {
 			t.Errorf("the definition wakes an agent for %s", line)
 		}
+	}
+}
+
+// TestWhatSomebodyForwardsIsNotTheirs: a message that a person forwards without a word of their own is
+// one of the events that name whoever wrote it. The first event that holds counts, so these come before
+// those that take an attachment for its sender's, as an app's is.
+func TestWhatSomebodyForwardsIsNotTheirs(t *testing.T) {
+	definition, err := os.ReadFile("module.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forwarded, after := 0, false
+	for _, event := range strings.Split(string(definition), "\n    - when:\n")[1:] {
+		if !strings.Contains(event, "event.attachments[") {
+			continue
+		}
+		is := strings.Contains(event, "        event.user: {present: true}\n        event.bot_id: {present: false}\n        event.text: \"\"\n")
+		if named := strings.Contains(event, "\n      writer: \"event.attachments[0].author_id\"\n"); named != is || is && after {
+			t.Errorf("of a person's message without a text: %t, after one that is not: %t, and names who wrote the attachment: %t\n%s", is, after, named, event)
+		}
+		if after = after || !is; is {
+			forwarded++
+		}
+	}
+	if forwarded != 3 || !after {
+		t.Errorf("%d events are of a message that is only forwarded, want one alone, one in a channel and one in a thread", forwarded)
 	}
 }
 
