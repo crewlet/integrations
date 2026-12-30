@@ -4,7 +4,7 @@
 # a person makes lets it do so.
 format: 1
 name: scaleway
-version: 0.2.2
+version: 0.2.3
 title: Scaleway
 summary: Each agent works in the projects you choose as an IAM application of its own, made, renewed and deleted by Crewlet.
 category: cloud
