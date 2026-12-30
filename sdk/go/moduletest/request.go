@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/crewlet/integrations/sdk/go/module"
 )
@@ -138,9 +137,9 @@ func (r *run) answered(ctx context.Context, q request, holds func(bytes int) boo
 	var answer message
 	for more := false; ; more = true {
 		o, err = t.ready(ctx, func() (*outgoing, error) { return t.allows(q) })
-		if no, is := errors.AsType[*unissued](err); is {
+		if no, is := errors.AsType[*unissued](err); is && no.reads != nil && (!no.early || !r.records) {
 			r.t.Logf("%s %s is not sent: %s", q.Method, q.URL, no)
-			return no.reads, false, nil
+			return *no.reads, false, nil
 		}
 		if err != nil {
 			return out, false, err
@@ -248,8 +247,8 @@ type turn struct {
 	*run
 	agent string
 
-	fetched map[string]bool      // the places of what was fetched for it of what the engine renews
-	signed  map[string]time.Time // those of what signs it of that, and from when each is
+	brings map[string]bool // the places of the values that were fetched for it
+	signed map[string]int  // those of the fetched values that sign it, and which one each is
 
 	// Where the engine makes the request itself, to fetch such a value.
 	fetch  *fetch
@@ -268,8 +267,23 @@ func (r *run) whose(named string) (string, error) {
 	return named, nil
 }
 
-// place is what stands in a place of the definition's.
+// place is what stands in a place of the definition's, for the request.
 func (t *turn) place(name string) (any, error) {
+	if t.fetch != nil && name == t.fetch.uses {
+		return t.fetch.with, nil
+	}
+	if v, is, err := t.fetched(name); is {
+		return v, err
+	}
+	v, err := t.stands(name)
+	if t.fetch != nil {
+		t.fetch.asked[name] = fmt.Sprint(v)
+	}
+	return v, err
+}
+
+// stands is what stands in a place without a fetch: what was given, or what the engine knows.
+func (t *turn) stands(name string) (any, error) {
 	switch name {
 	case "agent.handle":
 		return t.agent, nil
@@ -277,30 +291,17 @@ func (t *turn) place(name string) (any, error) {
 		return called(t.agent), nil
 	case "agent.short":
 		return short(t.agent), nil
-	case "agent.scope.first":
-		v, err := t.def.Agent.Access.first(t.Agents[t.agent])
-		if t.fetch != nil {
-			t.fetch.asked[name] = v
-		}
-		return v, err
 	}
 	of, inHalf := t.def.half(name)
 	if of == nil {
 		return nil, fmt.Errorf("{%s} is no place of the definition's", name)
 	}
-	if t.fetch != nil && name == t.fetch.uses {
-		return t.fetch.with, nil
-	}
-	if of != &t.def.Agent {
-		if v, is, err := t.renewed(name); is {
+	if of == &t.def.Agent {
+		if v, is, err := of.Access.given(inHalf, t.Agents[t.agent]); is {
 			return v, err
 		}
 	}
-	v, err := of.value(inHalf, t.given(of))
-	if t.fetch != nil {
-		t.fetch.asked[name] = v
-	}
-	return v, err
+	return of.value(inHalf, t.given(of))
 }
 
 // given is what was given for the company, or for the agent whose request it is.
