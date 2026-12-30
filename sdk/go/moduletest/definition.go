@@ -294,6 +294,14 @@ func (d *definition) looks() bool {
 	return d.Agent.Access.By == byProgram || d.Agent.Check.By == byProgram
 }
 
+// saysWho is whether anybody says which account at the vendor is an agent's.
+func (d *definition) saysWho() bool { return d.looks() || !d.Agent.Check.Account.IsZero() }
+
+// spends are the names of the company's values that are fetched with what works once.
+func (d *definition) spends() []string {
+	return named(d.Company.Keeps, func(k keep) bool { return k.Issued != nil && k.Issued.uses != "" })
+}
+
 // offers is whether the program says what an agent can be given, whether it can have an
 // account of its own, or which accounts the company can limit.
 func (d *definition) offers() bool {
@@ -305,8 +313,11 @@ func (d *definition) offers() bool {
 type party struct {
 	Settings map[string]setting
 	Keeps    map[string]keep
-	Check    struct{ By string }
-	Access   access // an agent's alone
+	Check    struct {
+		By      string
+		Account yaml.Node // where the answer says whose credential it is, for an agent's
+	}
+	Access access // an agent's alone
 
 	// checks is whether it has a check, by a request or by the program.
 	checks bool
@@ -331,28 +342,6 @@ type signIn struct {
 	Optional bool // some of the module works without
 }
 
-// issued is a value that a request fetches. One that is several values has each as a
-// part, which a place names after it.
-type issued struct {
-	Parts map[string]yaml.Node
-	by    *renewal // nil where the request uses nothing up, which this kit does not send
-}
-
-func (i *issued) UnmarshalYAML(n *yaml.Node) error {
-	var of struct {
-		Parts map[string]yaml.Node
-		Next  yaml.Node
-	}
-	if err := n.Decode(&of); err != nil {
-		return err
-	}
-	if i.Parts = of.Parts; of.Next.IsZero() {
-		return nil
-	}
-	i.by = &renewal{}
-	return n.Decode(i.by)
-}
-
 // kept is what the party keeps under a name, which names the part of one that has any.
 func (p *party) kept(name string) (k keep, is bool) {
 	whole, part, isPart := strings.Cut(name, ".")
@@ -368,7 +357,7 @@ func (k keep) parts() []string {
 	if k.Issued == nil {
 		return nil
 	}
-	return slices.Sorted(maps.Keys(k.Issued.Parts))
+	return slices.Sorted(maps.Keys(k.Issued.parts))
 }
 
 func (p *party) UnmarshalYAML(n *yaml.Node) error {

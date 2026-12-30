@@ -33,8 +33,8 @@ type Engine struct {
 	// the connection's form, and what the engine keeps for it. A secret stands here as
 	// it is, since requests are signed with it. The program is told that there is one.
 	//
-	// What the definition has `issued:` by a request stands here too: this kit sends no
-	// request but the program's and those that use something up, with `next:`. One with
+	// What the definition has `issued:` by a request is fetched from the vendor. One that
+	// stands here is used as it is, and then the test sees nothing of the fetch. One with
 	// `parts:` has a name for each, such as `session.key`.
 	//
 	// What a person signs in for (`sign_in:`) is the token that the engine has by that now.
@@ -59,15 +59,15 @@ type Engine struct {
 	program Program
 	vendor  http.Handler
 	memory  memory
-	renews  map[string]*renewed // what the engine renews of the company's, by its name
+	held    map[string]*held // what the engine fetches, by its place, and the agent before one of its own
 
 	// products play the connections to the module's products, by their names, and base the
 	// one that a product's rests on.
 	products map[string]*Engine
 	base     *Engine
 
-	// mu is held in a run, where Given, Agents, the memory or what is renewed is used. A
-	// product's is that of its base, which it renews for.
+	// mu is held in a run, where Given, Agents, the memory or what is fetched is used. A
+	// product's is that of its base, which fetches for it.
 	mu *sync.Mutex
 }
 
@@ -95,15 +95,9 @@ func New(t testing.TB, file string, program Program, vendor http.Handler) *Engin
 }
 
 func newEngine(t testing.TB, def *definition, program Program, vendor http.Handler) *Engine {
-	renews := map[string]*renewed{}
-	for name, k := range def.Company.Keeps {
-		if k.Issued != nil && k.Issued.by != nil {
-			renews[name] = &renewed{by: k.Issued.by, asking: make(chan struct{}, 1), spent: map[string]bool{}}
-		}
-	}
 	const at = "https://crewlet.example.com"
 	return &Engine{
-		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor, renews: renews, mu: &sync.Mutex{},
+		Given: module.Values{}, Agents: map[string]*Agent{}, Spend: map[string]Limits{}, t: t, def: def, program: program, vendor: vendor, held: map[string]*held{}, mu: &sync.Mutex{},
 		Addresses: module.Addresses{Back: at + "/trips/" + def.Name, Webhook: at + "/webhooks/" + def.Name},
 	}
 }
@@ -111,7 +105,7 @@ func newEngine(t testing.TB, def *definition, program Program, vendor http.Handl
 // Product plays the engine for the company's connection to one of the module's products,
 // by its name in the definition. It is an engine like this one, with answers, agents and
 // limits of its own, and asks the same program. This one is its base, whose [Engine.Given]
-// is what `{base.…}` stands for there, and what it renews it renews for all of them.
+// is what `{base.…}` stands for there, and what it fetches it fetches for all of them.
 func (e *Engine) Product(name string) *Engine {
 	e.t.Helper()
 	of := e.products[name]
@@ -243,7 +237,7 @@ func (e *Engine) Company(test bool) (module.CompanyAnswer, error) {
 	r := &run{Engine: e, do: "company", writes: true, keeping: true, within: 2 * time.Minute, memory: &e.memory}
 	if test {
 		r = &run{Engine: e, do: "company", within: time.Minute, memory: &memory{}}
-		if len(e.renews) > 0 {
+		if len(e.def.spends()) > 0 {
 			return module.CompanyAnswer{}, errors.New("the engine does not ask this: the form has no test, which would use up what works once")
 		}
 	}
@@ -407,8 +401,10 @@ type run struct {
 	from    []string        // what alone is told of the company, and then no request may go out
 	within  time.Duration
 	memory  *memory
-	brought []string // the secrets that requests have brought
-	kept    []string // the names of an agent's own that they have
+	records bool              // whether what it finds of an agent's account lasts, so that a no which is none yet is a failure
+	brought []string          // the secrets that requests have brought
+	kept    []string          // the names of an agent's own that they have
+	nothing map[*held]nothing // the values that no fetch has brought
 
 	asked atomic.Int64
 	wrote atomic.Bool // whether something may have changed at the vendor

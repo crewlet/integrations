@@ -40,6 +40,9 @@ type Agent struct {
 	Credential *module.Credential
 	Applied    *module.Access
 	Tried      time.Time
+
+	seen    *module.Access // what its account had when it was last looked at, nil while there is none
+	settled time.Time      // when the vendor is done with the last change
 }
 
 func (e *Engine) agent(handle string) (*Agent, error) {
@@ -301,7 +304,7 @@ func (e *Engine) look(about []string) (map[string]module.Account, error) {
 		}
 		members = append(members, m)
 	}
-	r := &run{Engine: e, do: "accounts", about: about, within: 90 * time.Second, memory: &e.memory}
+	r := &run{Engine: e, do: "accounts", about: about, records: true, within: 90 * time.Second, memory: &e.memory}
 	var answer struct {
 		Agents  map[string]*module.Account `json:"agents"`
 		Refused *module.Refused            `json:"refused"`
@@ -325,8 +328,19 @@ func (e *Engine) look(about []string) (map[string]module.Account, error) {
 			seen = &module.Account{Failed: "the program answered with an account that " + err.Error()}
 		}
 		all[handle] = *seen
+		if seen.Failed == "" && seen.Refused == nil {
+			e.Agents[handle].sees(seen)
+		}
 	}
 	return all, nil
+}
+
+// sees records what a look found that the agent's account has.
+func (a *Agent) sees(is *module.Account) {
+	if a.seen = nil; is.There {
+		has := is.Access
+		a.seen = &has
+	}
 }
 
 // The most that the engine keeps of an agent's account.
@@ -393,6 +407,9 @@ type access struct {
 	// Permissions are what an agent is given one by one, in place of levels.
 	Permissions map[string]permission
 
+	// Always is what each agent has beside those.
+	Always map[string]module.PermissionLevel
+
 	Scope   yaml.Node
 	Grants  yaml.Node
 	Rotates bool
@@ -400,23 +417,91 @@ type access struct {
 	Trips   trips
 }
 
-// first is the entry of an agent's scope that a person named first, for what takes a single
-// one, and nil while it has none. THE ENGINE TAKES A DEFINITION WITH IT only where every
-// agent has to name one.
-func (a *access) first(of *Agent) (any, error) {
-	var scope struct{ Required bool }
+// given is what a place names of what an agent was given: `permissions`, `scope` for all the
+// entries of that, `scope.` and a part that its pattern names for that of each, and
+// `scope.first` for the one that a person named first. It is false for any other place.
+//
+// WHAT AN AGENT WAS NOT GIVEN IS NEVER LEFT TO THE VENDOR: a request that names no permission,
+// or none of what the agent is narrowed to, is one for all there are.
+func (a *access) given(place string, of *Agent) (v any, is bool, err error) {
+	name, part, _ := strings.Cut(place, ".")
+	first := place == "scope.first"
+	switch {
+	case first, name == "permissions" && len(a.Permissions) > 0, name == "scope" && !a.Scope.IsZero():
+	default:
+		return nil, false, nil
+	}
+	var narrows struct {
+		Required bool
+		Shape    *shape
+	}
 	if a.Scope.Kind == yaml.MappingNode {
-		if err := a.Scope.Decode(&scope); err != nil {
-			return nil, fmt.Errorf("agent.access.scope: %w", err)
+		if err := a.Scope.Decode(&narrows); err != nil {
+			return nil, true, fmt.Errorf("agent.access.scope: %w", err)
 		}
 	}
-	switch {
-	case !scope.Required:
-		return nil, errors.New("{agent.scope.first} takes an agent.access.scope with required: true")
-	case of == nil || len(of.Scope) == 0:
-		return nil, nil
+	if of == nil {
+		of = &Agent{}
 	}
-	return of.Scope[0], nil
+	levels, scope := of.Permissions, of.Scope
+	if a.By == byProgram {
+		levels, scope = of.within(narrows.Required)
+	}
+	lacks := missing("agent." + place)
+	switch {
+	case first && !narrows.Required: // THE ENGINE TAKES A DEFINITION WITH IT only where every agent has to name one
+		return nil, true, errors.New("{agent.scope.first} takes an agent.access.scope with required: true")
+	case first && len(scope) == 0:
+		return nil, true, nil
+	case first:
+		return scope[0], true, nil
+	case len(of.Scope) > 0 && len(scope) == 0:
+		return nil, true, lacks
+	case name == "permissions":
+		all := map[string]any{}
+		for _, some := range []map[string]module.PermissionLevel{a.Always, levels} {
+			for key, level := range some {
+				if isLevel(level) {
+					all[key] = string(level)
+				}
+			}
+		}
+		if len(all) == 0 {
+			return nil, true, lacks
+		}
+		return all, true, nil
+	case len(scope) == 0 && narrows.Required:
+		return nil, true, lacks
+	case len(scope) == 0:
+		return nil, true, nil
+	}
+	all := make([]any, 0, len(scope))
+	for _, entry := range scope {
+		all = append(all, cmp.Or(narrows.Shape.part(entry, part), any(entry)))
+	}
+	return all, true, nil
+}
+
+// within is what a credential of the agent's is asked for with: of all that the company wants
+// for it, what its account had when it was last looked at. A vendor refuses one that is for
+// more, all of it. An account that nobody has seen yet is asked for as wanted.
+func (a *Agent) within(required bool) (levels map[string]module.PermissionLevel, scope []string) {
+	if a.seen == nil {
+		return a.Permissions, a.Scope
+	}
+	levels = map[string]module.PermissionLevel{}
+	for key, level := range a.Permissions {
+		levels[key] = level.Lower(a.seen.Permissions[key])
+	}
+	if len(a.seen.Scope) == 0 && !required { // which reaches everything
+		return levels, a.Scope
+	}
+	for _, entry := range a.Scope {
+		if slices.ContainsFunc(a.seen.Scope, func(has string) bool { return strings.TrimSpace(has) == strings.TrimSpace(entry) }) {
+			scope = append(scope, entry)
+		}
+	}
+	return levels, scope
 }
 
 // permission is one of them. Only is write for one that nobody has for reading, and Needs
@@ -573,6 +658,7 @@ func (e *Engine) Change(agent, change string) ([]module.ChangeAnswer, error) {
 	if have.There {
 		c.have = &have
 	}
+	defer func() { a.settled = later(a.settled, c.settled) }()
 	for step := range steps {
 		answer, err := c.step(step)
 		if answer != nil {
@@ -615,7 +701,7 @@ func (e *Engine) finds(a *Agent) bool {
 
 // forgets is an account that is gone.
 func (e *Engine) forgets(a *Agent) {
-	a.Account, a.Credential = nil, nil
+	a.Account, a.Credential, a.seen = nil, nil, nil
 	for name := range e.def.Agent.Keeps {
 		if e.def.Agent.brings(name) {
 			delete(a.Given, name)
@@ -623,12 +709,19 @@ func (e *Engine) forgets(a *Agent) {
 	}
 }
 
-// applied is what the agent was given with a change that is done.
+// applied is what the agent was given with a change that is done, and what its account has by
+// that.
 func (a *Agent) applied(change string, wants module.Access) {
+	a.Applied, a.seen = after(change, a.Applied, wants), after(change, a.seen, wants)
+}
+
+// after is what an account that had has has of what is wanted, once that change is done.
+func after(change string, has *module.Access, wants module.Access) *module.Access {
 	now := module.Access{}
-	if a.Applied != nil {
-		now = *a.Applied
+	if has != nil {
+		now = *has
 	}
+	wants.Permissions, wants.Scope = maps.Clone(wants.Permissions), slices.Clone(wants.Scope) // which a test may change where they stand
 	switch change {
 	case "create", "enable":
 		now = wants
@@ -639,9 +732,17 @@ func (a *Agent) applied(change string, wants module.Access) {
 	case "grants":
 		now.Grants = wants.Grants
 	default:
-		return
+		return has
 	}
-	a.Applied = &now
+	return &now
+}
+
+// later is the later of the two.
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 // changing is a change on its way.
@@ -658,8 +759,9 @@ type changing struct {
 	// step that deletes it would delete the new one.
 	began *module.Credential
 
-	signsIn bool     // whether the agent had something to sign in with before
-	kept    []string // what of the agent's the change has brought by now
+	signsIn bool      // whether the agent had something to sign in with before
+	kept    []string  // what of the agent's the change has brought by now
+	settled time.Time // when the vendor is done with the steps that there were
 }
 
 // step has the program take one step, and records what came of it. It has no answer where
@@ -685,7 +787,7 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 		c.a.Tried = time.Now().UTC()
 	}
 
-	r := &run{Engine: c.Engine, do: "change", about: []string{c.handle}, writes: true, keeping: true, within: time.Minute, memory: &c.memory}
+	r := &run{Engine: c.Engine, do: "change", about: []string{c.handle}, writes: true, keeping: true, records: true, within: time.Minute, memory: &c.memory}
 	var answer struct {
 		module.ChangeAnswer
 		Settles string          `json:"settles"`
@@ -706,6 +808,9 @@ func (c *changing) step(step int) (*module.ChangeAnswer, error) {
 		return nil, err
 	}
 	did := &answer.ChangeAnswer
+	if did.Settles > 0 {
+		c.settled = later(c.settled, time.Now().Add(did.Settles))
+	}
 	if did.ID != "" && c.a.Account == nil {
 		c.a.Account = &module.Known{ID: did.ID, Name: did.Name, Also: did.Also}
 	}
