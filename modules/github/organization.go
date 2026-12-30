@@ -109,7 +109,8 @@ const public = "https://api.github.com"
 //
 // ONLY A PERSON'S TEST ASKS. GitHub answers 60 such requests an hour for all who share an
 // address, and to make an agent's app takes one of them. So where it does not say, the test
-// says that. A no keeps nobody from connecting, since GitHub hides some accounts from strangers.
+// says that. A name that GitHub doesn't show is no refusal, since it hides some accounts from
+// strangers: only a person's account is one.
 func named(ctx context.Context, run *module.Run, q module.CompanyQuestion) (module.CompanyAnswer, error) {
 	o := owner{api: apiOf(run, q.Question, module.Nobody), org: q.Company.Text("org")}
 	if !q.Test || o.base != public {
@@ -125,13 +126,16 @@ func named(ctx context.Context, run *module.Run, q module.CompanyQuestion) (modu
 	case !came(err, module.OutcomeGone):
 		return is("Not checked, because GitHub did not say")
 	}
-	no := &module.Refused{Said: "GitHub shows no organization called " + o.org + ".",
-		Remedy: "Enter the name that its address on GitHub ends with", URL: organizations(q.Question)}
 	if o.get(ctx, "/users/"+url.PathEscape(o.org), nil, nil) == nil {
-		no.Said = o.org + " is a person's account at GitHub, and no organization."
-		no.Remedy = "Enter an organization, which a person can create at GitHub"
+		return module.CompanyAnswer{}, &module.Refused{Said: o.org + " is a person's account at GitHub, and no organization.",
+			Remedy: "Enter an organization, which a person can create at GitHub", URL: organizations(q.Question)}
 	}
-	return module.CompanyAnswer{}, no
+	return module.CompanyAnswer{Found: []module.Found{{
+		Kind: module.GrantShort, Title: "Organization not found", About: "org",
+		Said:   "GitHub shows no organization called " + o.org + ".",
+		Remedy: "Enter the name that its address on GitHub ends with. If GitHub hides it from strangers, connect it all the same",
+		URL:    organizations(q.Question),
+	}}}, nil
 }
 
 // endOf is when the token that GitHub answered stops working, and zero where it says none.

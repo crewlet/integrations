@@ -313,24 +313,25 @@ func TestTheOrganizationToken(t *testing.T) {
 }
 
 // TestTheOrganizationsName holds what a person's test says of the name where no token does: only
-// what GitHub said, a no as a no, and nothing where it did not. Nobody else asks, and no other
-// server.
+// what GitHub said, and nothing where it did not. A person's account is refused, and a name that
+// GitHub may only hide is not. Nobody else asks, and no other server.
 func TestTheOrganizationsName(t *testing.T) {
 	const (
 		org    = "https://api.github.com/orgs/acme"
 		person = "https://api.github.com/users/acme"
+		page   = "https://github.com/settings/organizations"
 	)
 	for name, c := range map[string]struct {
-		has              map[string]no
-		api              string
-		pass             bool
-		asked            []string
-		fact, no, remedy string
+		has             map[string]no
+		api             string
+		pass            bool
+		asked           []string
+		fact, found, no string
 	}{
 		"there":            {has: map[string]no{org: {200, `{"login": "acme", "name": "Acme Inc"}`, nil}}, asked: []string{org}, fact: "Acme Inc"},
 		"without a name":   {has: map[string]no{org: {200, `{"login": "Acme", "name": null}`, nil}}, asked: []string{org}, fact: "Acme"},
-		"made up":          {asked: []string{org, person}, no: "GitHub shows no organization called acme.", remedy: "Enter the name that its address on GitHub ends with"},
-		"a person's":       {has: map[string]no{person: {200, `{"login": "acme"}`, nil}}, asked: []string{org, person}, no: "acme is a person's account at GitHub, and no organization.", remedy: "Enter an organization, which a person can create at GitHub"},
+		"made up":          {asked: []string{org, person}, found: "GitHub shows no organization called acme."},
+		"a person's":       {has: map[string]no{person: {200, `{"login": "acme"}`, nil}}, asked: []string{org, person}, no: "acme is a person's account at GitHub, and no organization."},
 		"asked too often":  {has: map[string]no{org: {403, `{}`, map[string]string{"X-RateLimit-Remaining": "0"}}}, asked: []string{org}, fact: "Not checked, because GitHub did not say"},
 		"out of order":     {has: map[string]no{org: {502, "", nil}}, asked: []string{org}, fact: "Not checked, because GitHub did not say"},
 		"a pass":           {pass: true},
@@ -361,16 +362,22 @@ func TestTheOrganizationsName(t *testing.T) {
 				t.Errorf("GitHub was asked for %q, want %q", asked, c.asked)
 			}
 			if c.no != "" {
-				refused(t, err, c.no, c.remedy)
-				opens(t, err, "https://github.com/settings/organizations")
+				refused(t, err, c.no, "Enter an organization, which a person can create at GitHub")
+				opens(t, err, page)
 				return
 			}
-			var fact string
+			var fact, found string
 			for _, f := range got.Facts {
 				fact += f.Label + ": " + f.Value
 			}
-			if want := strings.Repeat("Organization: ", min(len(c.fact), 1)) + c.fact; err != nil || fact != want || len(got.Found) > 0 {
-				t.Errorf("it says %q and finds %+v, want %q: %v", fact, got.Found, want, err)
+			for _, f := range got.Found {
+				found += f.Said
+				if f.About != "org" || f.Title == "" || f.URL != page || !strings.HasSuffix(f.Remedy, "connect it all the same") {
+					t.Errorf("%+v does not say what to do", f)
+				}
+			}
+			if want := strings.Repeat("Organization: ", min(len(c.fact), 1)) + c.fact; err != nil || fact != want || found != c.found {
+				t.Errorf("it says %q and finds %q, want %q and %q: %v", fact, found, want, c.found, err)
 			}
 		})
 	}
