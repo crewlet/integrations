@@ -29,7 +29,7 @@ company:
       label: Properties
       hint: "The ones that agents may be given, as Google writes them, with the slash at an address's end. Leave it empty for all that you have."
       optional: true
-      shape: {pattern: "sc-domain:[a-z0-9.-]+|https?://[^?#\\s]+/", says: "such as https://www.example.com/ or sc-domain:example.com"}
+      shape: {pattern: "sc-domain:[a-z0-9.-]+|https?://[^?#\\s]+/", says: "a property: https://example.com/ or sc-domain:example.com"}
   keeps:
     reader_id: {by: program}
     reader_token:
@@ -61,7 +61,7 @@ agent:
       label: Properties
       one: property
       required: true
-      shape: {pattern: "sc-domain:[a-z0-9.-]+|https?://[^?#\\s]+/", says: "such as https://www.example.com/ or sc-domain:example.com"}
+      shape: {pattern: "sc-domain:[a-z0-9.-]+|https?://[^?#\\s]+/", says: "a property: https://example.com/ or sc-domain:example.com"}
     changes:
       create:
         - "Make it a Google service account of its own, or use the one it has for another product of Google"
