@@ -2,7 +2,7 @@
 # Google service account, which a person adds to its properties. Every call is signed as that
 # account and held to the agent's properties first.
 title: Google Analytics
-summary: Agents read reports and manage key events, audiences and settings of your properties, each as an account of its own.
+summary: Agents read reports and manage key events, audiences and settings of your GA4 properties, each as an account of its own.
 category: analytics
 hosts:
   - analyticsdata.googleapis.com

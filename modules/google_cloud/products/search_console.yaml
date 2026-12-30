@@ -2,7 +2,7 @@
 # agent a Google service account, which a person adds to its properties, since Google has no API
 # for that. Every call is signed as that account and held to the agent's properties first.
 title: Google Search Console
-summary: Agents read how your sites do in Google Search, submit sitemaps and look at how Google has a page, each as an account of its own.
+summary: Agents help with SEO. They read how your sites do in Google Search, submit sitemaps and look at how Google has a page, each as an account of its own.
 category: analytics
 hosts:
   - searchconsole.googleapis.com
