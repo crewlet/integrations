@@ -222,6 +222,74 @@ func TestWhatAnAgentReadsOfAFault(t *testing.T) {
 	}
 }
 
+// A NO IS ABOUT WHOEVER MADE THE CALL, and so is what to do about it. An outage is about nobody.
+func TestAFaultIsToldByWhoeverMadeTheCall(t *testing.T) {
+	var q module.Question
+	q.Base = module.Values{"identity_project": "acme-identity"}
+	const reader = "crewlet-reader@acme-identity.iam.gserviceaccount.com"
+	who := map[string]func(error) error{
+		"an agent":              func(err error) error { return Told(err, "Shop") },
+		"the company's sign-in": func(err error) error { return ToldSignedIn(err, "Shop", "an owner") },
+		"the reader": func(err error) error {
+			return ToldReader(err, "Shop", q, module.Waits{For: "Invite it", URL: "https://shop.example.com/users"})
+		},
+		"anyone":                     func(err error) error { return ToldAnyone(err, "Shop") },
+		"an agent's row on the page": func(err error) error { return Identity{At: "Shop"}.reading(err) },
+	}
+	var (
+		refused   = Fault{Status: 401, Outcome: module.OutcomeRefused, Said: "Token has been revoked."}
+		forbidden = Fault{Status: 403, Outcome: module.OutcomeForbidden, Said: "No permission."}
+		off       = Fault{Status: 403, Outcome: module.OutcomeForbidden, Said: "The API is disabled.", Reasons: []string{"PERMISSION_DENIED", "SERVICE_DISABLED"}}
+		offOlder  = Fault{Status: 403, Outcome: module.OutcomeForbidden, Said: "The API is disabled.", Reasons: []string{"accessNotConfigured"}}
+		busy      = Fault{Status: 429, Outcome: module.OutcomeBusy, Said: "Quota exceeded."}
+		down      = Fault{Status: 503, Outcome: module.OutcomeDown}
+		wrong     = Fault{Status: 400, Outcome: module.OutcomeWrong, Said: "No such field."}
+	)
+	const row, turnsOn = "Look at what this agent's row on the Agents tab asks for", "Save the connection's form, which turns it on, and wait a few minutes"
+	for _, one := range []struct {
+		who               string
+		fault             Fault
+		says, remedy, url string
+	}{
+		{"an agent", refused, "Google does not let Crewlet sign in as this agent: Token has been revoked.", row, ""},
+		{"an agent", forbidden, "Shop does not let this agent do that: No permission.", row + ". Some methods need a higher role, which the tool operations names", ""},
+		{"the company's sign-in", refused, "Google does not take the company's sign-in: Token has been revoked.", "Sign in again on the connection's settings", ""},
+		{"the company's sign-in", forbidden, "Shop does not let the person who signed in do that: No permission.", "Sign in as an owner on the connection's settings", ""},
+		{"the reader", refused, "Google does not let Crewlet sign in as the company's reader, " + reader + ": Token has been revoked.",
+			"Save the connection's form, which makes that account again where it is gone. If Google still says no, turn the account on where it is off, or run Google Cloud's setup script again",
+			"https://console.cloud.google.com/iam-admin/serviceaccounts?project=acme-identity"},
+		{"the reader", forbidden, "Shop does not let the company's reader, " + reader + ", do that: No permission.", "Invite it", "https://shop.example.com/users"},
+		{"the reader", off, "The API of Shop is off in the identity project.", turnsOn, ""},
+		{"the reader", offOlder, "The API of Shop is off in the identity project.", turnsOn, ""},
+		{"an agent's row on the page", off, "The API of Shop is off in the identity project.", turnsOn, ""},
+		{"anyone", refused, "Shop refused this: Token has been revoked.", "", ""},
+	} {
+		got, is := errors.AsType[*module.Refused](who[one.who](&one.fault))
+		if want := (module.Refused{Said: one.says, Remedy: one.remedy, URL: one.url}); !is || *got != want {
+			t.Errorf("%s, %d %v, reads\n%+v, want\n%+v", one.who, one.fault.Status, one.fault.Reasons, got, want)
+		}
+	}
+	// The page keeps every other answer of Google's as it is.
+	if err := who["an agent's row on the page"](&forbidden); !errors.Is(err, &forbidden) {
+		t.Errorf("an agent's row on the page reads %v", err)
+	}
+	delete(who, "an agent's row on the page")
+	for name, told := range who {
+		for says, fault := range map[string]*Fault{
+			"Shop asks for fewer calls. Try again later: Quota exceeded.": &busy,
+			"Shop did not answer (503). Try again in a few minutes.":      &down,
+			"Shop refused this: No such field.":                           &wrong,
+		} {
+			if got, is := errors.AsType[*module.Refused](told(fault)); !is || *got != (module.Refused{Said: says}) {
+				t.Errorf("%s reads %+v, want %q", name, got, says)
+			}
+		}
+		if other := errors.New("no route"); !errors.Is(told(other), other) {
+			t.Errorf("%s does not read %v as it is", name, other)
+		}
+	}
+}
+
 // An agent that looks for a method reads what calling it will take.
 func TestAMethodIsFound(t *testing.T) {
 	find := func(args string) string {

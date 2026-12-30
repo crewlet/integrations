@@ -153,11 +153,8 @@ func (i Identity) Accounts(ctx context.Context, run *module.Run, q module.Accoun
 
 // reading is err as a person is told it, where the product says no to what the agent looks at.
 func (i Identity) reading(err error) error {
-	if f, is := errors.AsType[*Fault](err); is && f.Outcome == module.OutcomeForbidden {
-		if slices.Contains(f.Reasons, "SERVICE_DISABLED") || slices.Contains(f.Reasons, "accessNotConfigured") {
-			return &module.Refused{Said: "The API of " + i.At + " is off in the identity project.",
-				Remedy: "Press Test on this page, which turns it on, and wait a few minutes"}
-		}
+	if f, is := errors.AsType[*Fault](err); is && f.Outcome == module.OutcomeForbidden && f.off() {
+		return switchedOff(i.At)
 	}
 	return err
 }
@@ -373,7 +370,7 @@ func (i Identity) given(ctx context.Context, run *module.Run, q module.ChangeQue
 			took, err = users.Takes(ctx, run, q.Question, m, dropped(m, has))
 		}
 		if err != nil {
-			return out, Told(err, i.At)
+			return out, ToldSignedIn(err, i.At, users.Who)
 		}
 		theirs := func(entry string) bool { return !slices.Contains(gave.Entries, entry) }
 		lacks, unsure = slices.DeleteFunc(lacks, theirs), slices.DeleteFunc(unsure, theirs)

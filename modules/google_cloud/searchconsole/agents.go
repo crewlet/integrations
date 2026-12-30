@@ -75,7 +75,7 @@ func offered(ctx context.Context, run *module.Run, q module.OptionsQuestion) (mo
 		if growth.Came(err, module.OutcomeRefused) || growth.Came(err, module.OutcomeForbidden) {
 			return module.OptionsAnswer{Where: users, Scope: open}, nil
 		}
-		return module.OptionsAnswer{}, growth.Told(err, catalog.At)
+		return module.OptionsAnswer{}, growth.ToldAnyone(err, catalog.At)
 	}
 	var all []string
 	for site, right := range has {

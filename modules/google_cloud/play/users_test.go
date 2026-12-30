@@ -1,6 +1,7 @@
 package play
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -323,6 +324,23 @@ func TestTheDeveloperAccountThatHasAnApp(t *testing.T) {
 	}
 	if g.users[account][email] == nil || g.users[other][email] != nil {
 		t.Errorf("she is %+v and %+v", g.users[account][email], g.users[other][email])
+	}
+}
+
+// A no to the person who signed in is told as theirs, though it is an agent that waits for it.
+func TestASignInThatCannotTakeAUserAway(t *testing.T) {
+	e, g, _ := signedIn(t, module.Access{Level: "read", Scope: []string{theirs}})
+	done(t, e, "create")
+	at := "DELETE androidpublisher.googleapis.com/androidpublisher/v3/developers/" + account + "/users/" + g.Accounts[0].Email
+	for no, want := range map[string]module.Refused{
+		"403 No.": {Said: "Google Play does not let the person who signed in do that: No.", Remedy: "Sign in as the owner or an admin of the developer account on the connection's settings"},
+		"401 No.": {Said: "Google does not take the company's sign-in: No.", Remedy: "Sign in again on the connection's settings"},
+	} {
+		g.Refuse[at] = no
+		_, err := e.Change("ada", "scope")
+		if r, is := errors.AsType[*module.Refused](err); !is || *r != want {
+			t.Errorf("at %q a person reads %+v, want %+v", no, err, want)
+		}
 	}
 }
 
