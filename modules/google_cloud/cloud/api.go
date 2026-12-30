@@ -52,6 +52,13 @@ func page(name, project string) string {
 	return console + name + "?project=" + url.QueryEscape(project)
 }
 
+// Google's own reasons for a no, as google/api/error_reason.proto of its APIs lists them.
+const (
+	apiOff     = "SERVICE_DISABLED"
+	noProject  = "CONSUMER_INVALID"      // it can't be found, or was deleted
+	accountOff = "ACCOUNT_STATE_INVALID" // it is turned off or deleted
+)
+
 // fault is an answer of Google's that is not the one asked for.
 type fault struct {
 	outcome module.Outcome
@@ -59,6 +66,7 @@ type fault struct {
 	code    string // Google's word for it, such as PERMISSION_DENIED
 	said    string
 	reasons []string
+	off     string // the API that is off in the project, where that is the reason
 
 	// exchange says that Google did not take what the engine signs, so nothing was asked at
 	// all. That answer alone has its error as a word.
@@ -93,6 +101,9 @@ func faultOf(resp *http.Response) *fault {
 		Status  string `json:"status"`
 		Details []struct {
 			Reason string `json:"reason"`
+			About  struct {
+				Service string `json:"service"`
+			} `json:"metadata"`
 		} `json:"details"`
 	}
 	_ = json.Unmarshal(why.Error, &is)
@@ -100,6 +111,9 @@ func faultOf(resp *http.Response) *fault {
 	for _, d := range is.Details {
 		if d.Reason != "" {
 			f.reasons = append(f.reasons, d.Reason)
+		}
+		if d.Reason == apiOff {
+			f.off = d.About.Service
 		}
 	}
 	return f

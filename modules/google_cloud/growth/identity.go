@@ -88,10 +88,13 @@ func find(ctx context.Context, c *http.Client, q module.Question, by string) (se
 }
 
 // refused is err as a person is told it, where it is the module's own account that Google lets
-// nothing do.
+// nothing do. ITS SIGN-IN IS GOOGLE CLOUD'S, whose test tells the reasons for a no apart.
 func refused(q module.Question, err error) error {
-	if Came(err, module.OutcomeRefused) || Came(err, module.OutcomeForbidden) {
-		f, _ := errors.AsType[*Fault](err)
+	switch f, _ := errors.AsType[*Fault](err); {
+	case Came(err, module.OutcomeRefused):
+		return &module.Refused{Said: "Google does not let Crewlet in through the Google Cloud connection, which this one rests on.",
+			Remedy: "Open Google Cloud under Integrations and press Test, which says what to do about it"}
+	case Came(err, module.OutcomeForbidden):
 		return &module.Refused{Said: "Google does not let Crewlet look after agents' accounts" + colon(f.Said),
 			Remedy: "Run Google Cloud's setup script again, which gives crewlet-provisioner its roles",
 			URL:    console + url.QueryEscape(q.Base.Text("identity_project"))}

@@ -186,7 +186,7 @@ func resourcesPart(ctx context.Context, run *module.Run, q module.AtlasQuestion)
 			r.found = append(r.found, found...)
 			return next, wrong
 		})
-		if f, ok := asFault(no); ok && !slices.Contains(f.reasons, "SERVICE_DISABLED") && answered(no, module.OutcomeForbidden, module.OutcomeGone) {
+		if f, ok := asFault(no); ok && !slices.Contains(f.reasons, apiOff) && answered(no, module.OutcomeForbidden, module.OutcomeGone) {
 			return read{closed: true}, nil
 		}
 		return r, no
