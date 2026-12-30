@@ -34,7 +34,7 @@ Where it says **Crewlet setup stopped**, the rest of that line says why and what
 
 **The conditions are what holds Crewlet.** Google refuses it any other role on your projects, whatever it asks for. Crewlet reads a project's whole allow policy to change its own lines in it, so it sees who else has access.
 
-**The test** signs in and looks at all of it, and changes nothing. A project that isn't set up to the letter is not offered to agents, and the test says what it lacks.
+**The test** signs in and looks at all of it, and changes nothing. Where Google doesn't let Crewlet in, it says why and what to do: the provider isn't there or is off, it belongs to another project or has another key, the account or the project is gone, or an API is off. A project that isn't set up to the letter is not offered to agents, and the test says what it lacks.
 
 ### A project of somebody else's
 

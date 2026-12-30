@@ -5,7 +5,7 @@
 # runs one script in Cloud Shell, which says so.
 format: 1
 name: google_cloud
-version: 0.10.1
+version: 0.10.2
 title: Google Cloud
 summary: Agents work in Google Cloud, Google Ads, Analytics, Search Console, Google Play, AdMob and AdSense.
 category: cloud
@@ -226,6 +226,8 @@ auth:
     headers: {Authorization: "Bearer {agent.token}"}
 
 answers:
+  # Where Google gives out tokens it says no in OAuth's words, with the status of a wrong request.
+  refused: {status: 400, when: {error: [invalid_target, invalid_grant, invalid_request, unauthorized_client]}}
   says: [error.message, error_description]
 
 checks:

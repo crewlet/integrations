@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"errors"
 	"os"
 	"reflect"
 	"slices"
@@ -461,16 +462,11 @@ func TestTheConnection(t *testing.T) {
 		t.Errorf("with others' accounts and a project that is not there it finds %+v, %v", got.Found, err)
 	}
 
-	const exchange = `{"error":"invalid_grant","error_description":"The key of the token is not one of the provider's."}`
-	const act = `{"error":{"code":403,"message":"Permission iam.serviceAccounts.getAccessToken denied.","status":"PERMISSION_DENIED"}}`
-	services := "provisioner GET projects/" + identity + "/services"
 	for name, c := range map[string]struct {
 		does func()
 		says []string
 	}{
-		"another key":         {func() { g.closed[services] = answer{401, exchange} }, []string{"does not trust what Crewlet signs", "not one of the provider's", "Copy the setup script again"}},
-		"no way to act as it": {func() { g.closed[services] = answer{401, act} }, []string{"does not let it act as crewlet-provisioner@"}},
-		"an API that is off":  {func() { p := g.projects[identity]; p.apis = without(p.apis, []string{"sts.googleapis.com"}) }, []string{"lacks what it needs: sts.googleapis.com"}},
+		"an API that is off": {func() { p := g.projects[identity]; p.apis = without(p.apis, []string{"sts.googleapis.com"}) }, []string{"lacks what it needs: sts.googleapis.com"}},
 		"no right to turn on an API": {func() {
 			g.projects[identity].policy.take(prov, []string{"projects/" + identity + "/roles/crewletApiEnabler"})
 		}, []string{"it lacks " + enable}},
@@ -479,10 +475,75 @@ func TestTheConnection(t *testing.T) {
 		is.Bindings = slices.Clone(is.Bindings)
 		c.does()
 		_, err := engine.Company(true)
+		t.Log(name)
 		refusal(t, err, c.says...)
-		delete(g.closed, services)
 		g.projects[identity].apis, g.projects[identity].policy = apis, is
-		_ = name
+	}
+}
+
+// EVERY NO OF GOOGLE'S TO THE SIGN-IN SAYS WHAT IS WRONG AND WHAT TO DO ABOUT IT, and only a
+// Google that did not answer leaves the test without a word. The kit fetches no token, so what
+// Google says to that stands here as the answer to the first request: with Google's own status
+// where the definition has to know it for a no, and with 401 where the engine has made it one.
+func TestASignInThatGoogleRefuses(t *testing.T) {
+	const pools, scripts = "https://console.cloud.google.com/iam-admin/workload-identity-pools?project=" + identity, "Copy the setup script again"
+	const accounts = "https://console.cloud.google.com/iam-admin/serviceaccounts?project=" + identity
+	acts := "crewlet-provisioner@" + identity + ".iam.gserviceaccount.com"
+	info := func(reason, service string) string {
+		return `{"error":{"code":403,"message":"Google's words.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"` + reason +
+			`","domain":"googleapis.com","metadata":{"consumer":"projects/4821","service":"` + service + `"}}]}}`
+	}
+	g := newGoogle(t)
+	engine := connected(t, g, nil)
+	first := "provisioner GET projects/" + identity + "/services"
+	for name, c := range map[string]struct {
+		no   answer
+		says []string // nil where nobody can say whether it works
+		not  string
+	}{
+		"no such provider, or one that is off": {
+			answer{400, `{"error":"invalid_target","error_description":"The target service indicated by the \"audience\" parameters is invalid. This might either be because the pool or provider is disabled or deleted or because it doesn't exist."}`},
+			[]string{"no provider with this name", "turned off or deleted", "the whole last line", pools}, "audience",
+		},
+		"a provider of another project": {
+			answer{400, `{"error":"invalid_grant","error_description":"The issuer in ID Token https://crewlet.invalid/` + identity + ` does not match the expected ones: https://crewlet.invalid/crewlet-other-1."}`},
+			[]string{"another identity project than " + identity, "https://crewlet.invalid/crewlet-other-1", "Identity project ID", pools}, "",
+		},
+		// Google writes nowhere what it says of a key, so nothing hangs on the words.
+		"another key":                   {answer{400, `{"error":"invalid_grant","error_description":"Some words about a key."}`}, []string{"does not trust what Crewlet signs: Some words about a key.", scripts, "this connection's key", pools}, ""},
+		"no word about it":              {answer{400, `{"error":"invalid_grant"}`}, []string{"does not trust what Crewlet signs", scripts, pools}, "invalid_grant"},
+		"a condition that does not fit": {answer{400, `{"error":"unauthorized_client","error_description":"Some words about a condition."}`}, []string{"does not trust what Crewlet signs", scripts, pools}, ""},
+		"a token that is not taken":     {answer{400, `{"error":"invalid_request","error_description":"Some words about the token."}`}, []string{"does not trust what Crewlet signs", scripts, pools}, ""},
+
+		"no right to act as it, or no such account": {
+			answer{401, `{"error":{"code":403,"message":"Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).","status":"PERMISSION_DENIED","details":[{"reason":"IAM_PERMISSION_DENIED"}]}}`},
+			[]string{"does not let it act as " + acts, "or it may not exist", scripts, "some minutes", accounts}, "",
+		},
+		"no account":               {answer{401, `{"error":{"code":404,"message":"Google's words.","status":"NOT_FOUND"}}`}, []string{"no account " + acts, scripts, "makes the account again", accounts}, ""},
+		"an account that is off":   {answer{401, info("ACCOUNT_STATE_INVALID", "serviceusage.googleapis.com")}, []string{acts + " is turned off or deleted", "Turn it on", accounts}, scripts},
+		"an API that is off":       {answer{401, info("SERVICE_DISABLED", "iamcredentials.googleapis.com")}, []string{"iamcredentials.googleapis.com is off in " + identity, scripts, "https://console.cloud.google.com/apis/library/iamcredentials.googleapis.com?project=" + identity}, ""},
+		"the API that lists APIs":  {answer{403, info("SERVICE_DISABLED", "serviceusage.googleapis.com")}, []string{"serviceusage.googleapis.com is off in " + identity, scripts}, "may not read"},
+		"a project that is gone":   {answer{401, info("CONSUMER_INVALID", "iamcredentials.googleapis.com")}, []string{"no project " + identity, "Identity project ID", "https://console.cloud.google.com/cloud-resource-manager"}, ""},
+		"a project that was there": {answer{403, info("CONSUMER_INVALID", "serviceusage.googleapis.com")}, []string{"no project " + identity, "Identity project ID"}, "may not read"},
+
+		"Google is down":         {answer{503, `{"error":{"code":503,"message":"The service is currently unavailable.","status":"UNAVAILABLE"}}`}, nil, ""},
+		"Google was asked a lot": {answer{429, `{"error":"quota_exceeded","error_description":"The request was throttled due to rate limit: sts.googleapis.com/requests. Please retry after a few seconds."}`}, nil, ""},
+		"no request of Google's": {answer{502, `<html>Bad gateway</html>`}, nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g.closed[first] = c.no
+			_, err := engine.Company(true)
+			if c.says == nil {
+				if r, is := errors.AsType[*module.Refused](err); err == nil || is {
+					t.Errorf("it says %+v (%v), and nobody knows", r, err)
+				}
+				return
+			}
+			refusal(t, err, c.says...)
+			if r, is := errors.AsType[*module.Refused](err); is && c.not != "" && strings.Contains(r.Said+r.Remedy, c.not) {
+				t.Errorf("a person reads %q in %+v", c.not, *r)
+			}
+		})
 	}
 }
 
