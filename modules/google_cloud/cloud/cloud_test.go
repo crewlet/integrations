@@ -486,6 +486,25 @@ func TestTheConnection(t *testing.T) {
 	}
 }
 
+// THE SCRIPT IS WRITTEN ONCE IT CAN WORK: the identity project's ID is all through it.
+func TestThereIsNoScriptWithoutAnIdentityProject(t *testing.T) {
+	engine := unset(t, newGoogle(t), nil)
+	for _, none := range []any{nil, ""} {
+		if engine.Given["identity_project"] = none; none == nil {
+			delete(engine.Given, "identity_project")
+		}
+		script, err := engine.Draw("provider")
+		refusal(t, err, "Identity project ID", "Type")
+		if script.Text != "" {
+			t.Errorf("without one it is %.80q", script.Text)
+		}
+	}
+	engine.Given["identity_project"] = identity
+	if script, err := engine.Draw("provider"); err != nil || !strings.Contains(script.Text, "IDENTITY="+identity+"\n") {
+		t.Errorf("with one it is %.80q, %v", script.Text, err)
+	}
+}
+
 // THE SCRIPT CAN RUN AS OFTEN AS SOMEBODY LIKES. It brings back what was changed, leaves what
 // others have, and passes over a project that is not theirs to change.
 func TestTheScript(t *testing.T) {
