@@ -4,7 +4,7 @@
 # a person makes lets it do so.
 format: 1
 name: scaleway
-version: 0.2.2
+version: 0.2.4
 title: Scaleway
 summary: Each agent works in the projects you choose as an IAM application of its own, made, renewed and deleted by Crewlet.
 category: cloud
@@ -31,11 +31,12 @@ company:
     access_key:
       kind: text
       label: Access key
+      hint: "Half of the [API key](https://console.scaleway.com/iam/api-keys) that you generate for the application **crewlet-provisioner**. A user's key is refused."
       shape: {pattern: "SCW[A-Z0-9]{17}", says: "an access key, which is SCW and 17 capital letters or digits"}
     secret_key:
       kind: secret
       label: Secret key
-      hint: "The other half of the same API key, of an application and never of a user."
+      hint: "The other half of the same API key. Scaleway shows it once."
       shape: {pattern: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", says: "an ID in small letters: 11111111-2222-4333-8444-555555555555"}
   check: {by: program}
 

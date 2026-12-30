@@ -154,8 +154,15 @@ func TestTheCompanysCheck(t *testing.T) {
 	if err != nil || len(answer.Found) != 1 || len(g.Writes) != 0 || len(answer.Keep) != 0 {
 		t.Fatalf("a test finds %+v, %v, and writes %v", answer, err, g.Writes)
 	}
+	// Crewlet turns them on itself, so nobody is sent to a page of Google's for it.
+	if f := answer.Found[0]; f.Title != "APIs that are off" || !strings.Contains(f.Said, "searchconsole.googleapis.com") || f.Remedy != "Save the form, and Crewlet turns on what is off" || f.URL != "" {
+		t.Errorf("a test finds %+v", f)
+	}
 	if answer, err = e.Company(false); err != nil {
 		t.Fatal(err)
+	}
+	if len(answer.Found) != 1 || answer.Found[0].Title != "APIs that were just turned on" || !strings.HasPrefix(answer.Found[0].Remedy, "Wait a few minutes") || answer.Found[0].URL != "" {
+		t.Errorf("a save finds %+v", answer.Found)
 	}
 	if len(g.Accounts) != 1 || answer.Keep["reader_id"] != g.Accounts[0].ID || !g.Accounts[0].Lets() || !g.APIs["indexing.googleapis.com"] {
 		t.Fatalf("it keeps %v of %+v, with the APIs %v", answer.Keep, g.Accounts, g.APIs)

@@ -11,7 +11,7 @@ It works with GitLab.com and with a GitLab of your own, from version 19.1.
 You need:
 
 - The path of your **top-level group**, as in `gitlab.com/acme`. The agents' accounts belong to it.
-- A **legacy personal access token** with the scope `api`, from an owner of that group. On GitLab.com the owner has to verify their identity before GitLab makes service accounts for them.
+- A **personal access token** with the scope `api`, from an owner of that group. Where GitLab offers more than one kind, choose **Legacy token**. On GitLab.com the owner has to verify their identity before GitLab makes service accounts for them.
 
 **Test** only reads. It says whose token it is, what that person may not do, and which of the projects you named GitLab does not show.
 
