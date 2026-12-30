@@ -590,6 +590,7 @@ func TestWhatEndsAtOnceIsUsedOnce(t *testing.T) {
 func TestADefinitionOfWhatWorksOnce(t *testing.T) {
 	for name, c := range map[string]struct{ old, now, want string }{
 		"two at once":    {"next: {refresh_token: refresh_token}", "next: {refresh_token: a, client: b}", "line 25: next names one setting, which the request uses up"},
+		"none at all":    {"next: {refresh_token: refresh_token}", "next: {}", "line 25: next names one setting, which the request uses up"},
 		"another word":   {"        value: token\n", "        values: token\n", `line 28: "values" is nothing of a request that fetches a value`},
 		"no path":        {"expires: ends", "expires: header.", `line 29: "header." is no path: it names no header`},
 		"no such length": {"expires: ends", "lasts: soon", "yaml: unmarshal errors:\n  line 29: cannot unmarshal !!str `soon` into time.Duration"},

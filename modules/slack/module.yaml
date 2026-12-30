@@ -2,7 +2,7 @@
 # its own, which the program makes and looks after, and a person lets into the workspace.
 format: 1
 name: slack
-version: 0.1.1
+version: 0.1.2
 title: Slack
 summary: Each agent talks in Slack as an app of its own, in channels, threads and direct messages.
 category: chat
@@ -71,6 +71,8 @@ agent:
     client_id: {label: Client ID, by: program}
     # Kept with the secrets, so that an app is found again whose making broke off after that.
     app_id: {label: App ID, by: program}
+    # Where the agent's workspace is, which a large organization has at acme.enterprise.slack.com.
+    site: {label: Workspace, by: program, pattern: "https://(?P<workspace>[a-z0-9.-]+)\\.slack\\.com/"}
 
 auth:
   company:
@@ -218,6 +220,7 @@ jobs:
         post: https://slack.com/api/assistant.threads.setStatus
         json: {channel_id: "{args.channel}", thread_ts: "{args.thread}", status: ""}
     thread: {by: program}
+    messages: "https://{agent.site.workspace}.slack.com/archives/{channel}/{message}"
 
 tools:
   send_message:

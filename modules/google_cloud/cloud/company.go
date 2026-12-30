@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -25,6 +26,9 @@ var provisionerMay = []string{
 }
 
 const enable = "serviceusage.services.enable"
+
+// library is the page of the console where APIs are turned on, each on one of its own below it.
+const library = "https://console.cloud.google.com/apis/library"
 
 const scriptAgain = "Copy the setup script again and run it in Cloud Shell, which is safe to do twice"
 
@@ -65,7 +69,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 		return none, g.reading(err, "the APIs that are on in "+g.identity)
 	}
 	if off := without(identityAPIs, on); len(off) > 0 {
-		return none, &module.Refused{Said: "Crewlet signs in, and " + g.identity + " lacks what it needs: " + list(off) + ".", Remedy: scriptAgain, URL: "https://console.cloud.google.com/apis/library?project=" + g.identity}
+		return none, &module.Refused{Said: "Crewlet signs in, and " + g.identity + " lacks what it needs: " + list(off) + ".", Remedy: scriptAgain, URL: library + "?project=" + url.QueryEscape(g.identity)}
 	}
 	var may struct {
 		Permissions []string `json:"permissions"`
@@ -138,14 +142,65 @@ const maxFound = 20
 // signingIn is err as a person is told it, where Google does not let Crewlet in.
 func (g google) signingIn(err error) error {
 	f, ok := asFault(err)
-	switch {
-	case !ok || f.outcome != module.OutcomeRefused:
+	if !ok || f.outcome != module.OutcomeRefused {
 		return err
-	case f.exchange:
-		return &module.Refused{Said: "Google does not trust what Crewlet signs: " + f.told(), URL: page("workload-identity-pools", g.identity),
-			Remedy: scriptAgain + ", so that the provider has this connection's key. The Provider is the last line that it prints"}
 	}
-	return &module.Refused{Said: "Google knows Crewlet, and does not let it act as " + g.provisioner() + ": " + f.told(), Remedy: scriptAgain, URL: page("serviceaccounts", g.identity)}
+	if f.exchange {
+		return g.untrusted(f)
+	}
+	if no := g.unfit(f); no != nil {
+		return no
+	}
+	no := &module.Refused{URL: page("serviceaccounts", g.identity)}
+	switch {
+	case slices.Contains(f.reasons, accountOff):
+		no.Said = "The account " + g.provisioner() + " is turned off or deleted."
+		no.Remedy = "Turn it on among the identity project's service accounts. If it isn't there, run the setup script again, which makes it"
+	case f.code == "NOT_FOUND":
+		no.Said = "Google has no account " + g.provisioner() + "."
+		no.Remedy = scriptAgain + ". It makes the account again"
+	default:
+		no.Said = "Google knows Crewlet, and does not let it act as " + g.provisioner() + ": " + f.told()
+		no.Remedy = scriptAgain + ". If you ran it only now, wait some minutes and test again"
+	}
+	return no
+}
+
+// untrusted is Google's no to what the engine signs. The word for it is one of OAuth's (RFC 6749,
+// 5.2, and RFC 8693, 2.2.2). NOTHING HANGS ON THE SENTENCE BESIDE IT but for a provider that trusts
+// another issuer, whose sentence Google documents.
+func (g google) untrusted(f *fault) *module.Refused {
+	no := &module.Refused{URL: page("workload-identity-pools", g.identity)}
+	switch {
+	case f.code == "invalid_target":
+		no.Said = "Google has no provider with this name, or it is turned off or deleted."
+		no.Remedy = "Under Provider, paste the whole last line that the setup script prints. If it is there already, turn the provider and its pool on at Google, or restore them. " +
+			"Right after the script's first run, wait some minutes and test again"
+	case strings.Contains(f.said, "issuer") && strings.Contains(f.said, "does not match the expected"):
+		no.Said = "This provider was made for another identity project than " + g.identity + ": " + f.told()
+		no.Remedy = "Type the Identity project ID that the setup script had when it printed this provider, or copy the script again, run it and paste its last line"
+	default:
+		no.Said = "Google does not trust what Crewlet signs."
+		if f.said != "" {
+			no.Said = "Google does not trust what Crewlet signs: " + f.told()
+		}
+		no.Remedy = scriptAgain + ", so that the provider has this connection's key. Then paste its last line under Provider again"
+	}
+	return no
+}
+
+// unfit is what is wrong with the identity project itself, whatever was asked of Google, and nil
+// where Google's no is about something else.
+func (g google) unfit(f *fault) *module.Refused {
+	switch {
+	case f.off != "":
+		return &module.Refused{Said: f.off + " is off in " + g.identity + ", and Crewlet can't work without it.",
+			Remedy: scriptAgain + ". It turns the API on, which can take Google some minutes", URL: library + "/" + url.PathEscape(f.off) + "?project=" + url.QueryEscape(g.identity)}
+	case slices.Contains(f.reasons, noProject):
+		return &module.Refused{Said: "Google has no project " + g.identity + ", or somebody deleted it.",
+			Remedy: "Look whether the Identity project ID is right. Restore a project that was deleted, or type another ID and run the setup script again", URL: "https://console.cloud.google.com/cloud-resource-manager"}
+	}
+	return nil
 }
 
 // reading is err as a person is told it, where something could not be read.
@@ -153,6 +208,9 @@ func (g google) reading(err error, what string) error {
 	f, ok := asFault(err)
 	if !ok || f.outcome == module.OutcomeRefused || unsettled(err) {
 		return g.signingIn(err)
+	}
+	if no := g.unfit(f); no != nil {
+		return no
 	}
 	return &module.Refused{Said: "Crewlet signs in, and may not read " + what + ": " + f.told(), Remedy: scriptAgain, URL: page("iam", g.identity)}
 }

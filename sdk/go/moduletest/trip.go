@@ -66,7 +66,7 @@ func (e *Engine) travels(do, agent, trip string) (*run, map[string]any, error) {
 	}
 	question := e.addresses(agent)
 	question["trip"], question["agent"] = trip, m
-	return &run{Engine: e, do: do, about: []string{agent}, memory: &e.memory}, question, nil
+	return &run{Engine: e, do: do, about: []string{agent}, records: do == "trip_back", memory: &e.memory}, question, nil
 }
 
 // Trip has the program say where a person goes who has pressed a trip's button on an

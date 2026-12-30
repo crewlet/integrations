@@ -1,0 +1,79 @@
+# A made-up cloud that a key of the company's vouches to. What that signs is exchanged for a
+# token of the cloud's, that for the provisioner's, and that for one of each agent's own.
+format: 1
+name: cloud
+version: 1.0.0
+title: Acme Cloud
+summary: Somebody else's machines.
+category: cloud
+hosts: [sts.cloud.example.com, api.cloud.example.com]
+
+program:
+  protocol: 1
+
+company:
+  settings:
+    provider: {kind: text, label: Identity provider}
+    note: {kind: text, label: Note, optional: true}
+  keeps:
+    key: {secret: true, make: es256}
+    federated:
+      secret: true
+      issued:
+        post: https://sts.cloud.example.com/v1/token
+        as: signed
+        form: {audience: "{company.provider}"}
+        value: access_token
+        lasts: 1h
+    provisioner:
+      secret: true
+      issued:
+        post: https://api.cloud.example.com/v1/accounts/provisioner:token
+        as: federated
+        json: {lifetime: 3600s}
+        value: token
+        expires: ends
+  check: {by: program}
+
+agent:
+  keeps:
+    account_id: {label: Account, by: program}
+    hook_token: {secret: true, make: token}
+    token:
+      secret: true
+      issued:
+        post: "https://api.cloud.example.com/v1/accounts/{agent.account_id}:token"
+        as: provisioner
+        json: {lifetime: 3600s}
+        value: token
+        expires: ends
+  access:
+    by: program
+    trips:
+      approve: {by: program, label: Approve}
+    changes:
+      remove: ["Take its roles away.", "Delete {account}."]
+
+webhook:
+  address: agent
+  register: {by: program}
+  proof: {kind: token, header: X-Cloud-Token, secret: "{agent.hook_token}"}
+
+auth:
+  signed:
+    form: {subject_token: "{jwt}"}
+    jwt: {algorithm: ES256, key: "{company.key}", key_id: "{company.key.id}", audience: "{company.provider}", lasts: 10m}
+  federated: {headers: {Authorization: "Bearer {company.federated}"}}
+  company: {headers: {Authorization: "Bearer {company.provisioner}"}}
+  provisioner: {headers: {Authorization: "Bearer {company.provisioner}"}}
+  agent: {headers: {Authorization: "Bearer {agent.token}"}}
+
+answers:
+  refused: {status: 400, when: {error: [invalid_target]}}
+  says: [error.message, error_description]
+
+tools:
+  machines:
+    about: List the machines.
+    by: program
+    writes: false

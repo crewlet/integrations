@@ -5,7 +5,7 @@
 # runs one script in Cloud Shell, which says so.
 format: 1
 name: google_cloud
-version: 0.10.1
+version: 0.10.2
 title: Google Cloud
 summary: Agents work in Google Cloud, Google Ads, Analytics, Search Console, Google Play, AdMob and AdSense.
 category: cloud
@@ -91,8 +91,8 @@ company:
     client_id:
       kind: text
       label: Client ID
-      hint: "Of an OAuth client in the identity project, for what a person signs in to: AdMob, AdSense, and Google Analytics where Crewlet adds the agents."
-      more: "Make one of the type **Web application** under [Google Auth Platform](https://console.cloud.google.com/auth/clients). The redirect URI that it needs stands on the product's form."
+      hint: "Of an OAuth client in the identity project. A person signs in with it to AdMob and AdSense, and to Analytics and Google Play where Crewlet adds the agents."
+      more: "Make one of the type **Web application** under [Google Auth Platform](https://console.cloud.google.com/auth/clients). The redirect URI that it needs stands above. Make the app **Internal** where the person who signs in is in your Google Workspace. Otherwise publish it: Google ends the sign-in of an app in **Testing** after seven days."
       optional: true
       shape: {pattern: "[0-9A-Za-z._-]{1,200}\\.apps\\.googleusercontent\\.com", says: "a client ID, which ends in .apps.googleusercontent.com"}
     client_secret: {kind: secret, label: Client secret, hint: Beside the client ID., optional: true}
@@ -226,6 +226,8 @@ auth:
     headers: {Authorization: "Bearer {agent.token}"}
 
 answers:
+  # Where Google gives out tokens it says no in OAuth's words, with the status of a wrong request.
+  refused: {status: 400, when: {error: [invalid_target, invalid_grant, invalid_request, unauthorized_client]}}
   says: [error.message, error_description]
 
 checks:

@@ -2,7 +2,7 @@
 # here, and keeps a webhook for each event. Confluence signs none of them.
 title: Confluence
 summary: Agents read and write Confluence pages and comments, each with an account of its own.
-category: work
+category: docs
 hosts: ["{base.site}", api.atlassian.com]
 
 program:

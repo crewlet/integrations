@@ -2,6 +2,7 @@ package growth_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,39 @@ func TestAProductWithoutAReader(t *testing.T) {
 	answer, err := e.Company(false)
 	if err != nil || !g.APIs["searchconsole.googleapis.com"] || len(g.Accounts) != 0 || len(answer.Keep) != 0 {
 		t.Errorf("it keeps %v, with the accounts %v and the APIs %v: %v", answer.Keep, g.Accounts, g.APIs, err)
+	}
+}
+
+// A PRODUCT RESTS ON GOOGLE CLOUD'S OWN SIGN-IN. Where that is refused, a person is sent there,
+// and not to roles that are as they should be.
+func TestAProductWithoutGoogleCloudsSignIn(t *testing.T) {
+	e, g := growthtest.New(t, "..", "search_console", searchconsole.Program())
+	at := "GET serviceusage.googleapis.com/v1/projects/" + growthtest.Project + "/services:batchGet"
+	for name, c := range map[string]struct {
+		no        string
+		says, not []string
+	}{
+		"the sign-in": {`401 The target service indicated by the "audience" parameters is invalid.`, []string{"does not let Crewlet in through the Google Cloud connection", "Open Google Cloud", "press Test"}, []string{"its roles", "audience"}},
+		"its roles":   {"403 The caller does not have permission.", []string{"look after agents' accounts", "setup script again", "its roles"}, []string{"press Test"}},
+	} {
+		g.Refuse[at] = c.no
+		_, err := e.Company(true)
+		r, is := errors.AsType[*module.Refused](err)
+		if !is {
+			t.Errorf("%s: it says %v, want a refusal", name, err)
+			continue
+		}
+		words := r.Said + " " + r.Remedy
+		for _, one := range c.says {
+			if !strings.Contains(words, one) {
+				t.Errorf("%s: it says %q, want %q", name, words, one)
+			}
+		}
+		for _, one := range c.not {
+			if strings.Contains(words, one) {
+				t.Errorf("%s: it says %q, with %q", name, words, one)
+			}
+		}
 	}
 }
 

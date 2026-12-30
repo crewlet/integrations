@@ -56,7 +56,8 @@ company:
   steps:
     - "Save this form. Crewlet turns on the APIs of Google Play and makes an account that reads which apps you have."
     - "In Play Console, open [Users and permissions](https://play.google.com/console/developers/users-and-permissions) and invite **crewlet-reader@{base.identity_project}.iam.gserviceaccount.com** with **View app information and download bulk reports (read-only)** for the whole account. Without it you type the apps yourself."
-    - "Name your developer account below and **sign in with Google** as its owner or an admin, and Crewlet invites agents by itself. Or leave that out: the **Agents** tab then says which account to invite, for which apps and with which permissions."
+    - "For Crewlet to invite agents by itself, give Google Cloud's page the **Client ID** and the **Client secret** of an OAuth client that you made in the identity project. The page says how."
+    - "Then name your developer account below and **sign in with Google** as its owner or an admin. Or leave both out: the **Agents** tab then says which account to invite, for which apps and with which permissions."
     - "Turn agents on, on the **Agents** tab."
   settings:
     apps:

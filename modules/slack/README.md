@@ -54,6 +54,10 @@ An edit, a deletion, a reaction and what Slack says of a channel, such as who jo
 | `find_channels` | Find channels by name or topic, or list its own |
 | `find_people` | Find people, apps and user groups, and how to mention each |
 
+## Your workspace in Crewlet
+
+Once an agent's app has been approved, a link to a message in your workspace is drawn as one, with Slack's logo. Until then it shows its address.
+
 ## The atlas
 
 The workspace's ID, name and address, read as one of the agents' apps. Nobody in the workspace is listed.

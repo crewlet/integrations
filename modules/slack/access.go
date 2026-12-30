@@ -189,7 +189,9 @@ func approve(ctx context.Context, run *module.Run, q module.ChangeQuestion, id s
 	answer := module.ChangeAnswer{ID: id}
 	todo := "Approve " + q.Agent.Name + "'s app in the workspace."
 	if q.Agent.Settings.Has("bot_token") {
-		who, err := whoIs(ctx, run)
+		// Without it links to messages are drawn as addresses, which is no reason to stop.
+		keeping, _ := module.Keep(ctx, "agent.site", "url")
+		who, err := whoIs(keeping, run)
 		switch {
 		case err == nil && len(who.lacks) == 0:
 			answer.Name, answer.Also = who.Bot, who.also()
