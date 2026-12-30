@@ -40,6 +40,9 @@ func pageAt(q module.Question, path string) string {
 	return strings.TrimSuffix(q.Company.Text("url"), "/") + path
 }
 
+// organizations is where a person sees the names of those that they are in, and makes one.
+func organizations(q module.Question) string { return pageAt(q, "/settings/organizations") }
+
 func (o owner) itself() string { return "/orgs/" + url.PathEscape(o.org) }
 
 func (o owner) hooks() string { return o.itself() + "/hooks" }
@@ -74,13 +77,13 @@ func (o owner) no(err error) error {
 func companysToken(ctx context.Context, run *module.Run, q module.CompanyQuestion) (module.CompanyAnswer, error) {
 	var none, answer module.CompanyAnswer
 	if q.Company.Text("coverage") != everywhere {
-		return named(ctx, run, q), nil
+		return named(ctx, run, q)
 	}
 	o := ownerOf(run, q.Question)
 	resp, err := o.open(ctx, http.MethodGet, o.hooks(), url.Values{"per_page": {"1"}}, nil, inJSON)
 	if came(err, module.OutcomeGone) && came(o.get(ctx, o.itself(), nil, nil), module.OutcomeGone) {
 		return none, &module.Refused{Said: "GitHub has no organization called " + o.org + ".",
-			Remedy: "Enter the name that its address on GitHub ends with"}
+			Remedy: "Enter the name that its address on GitHub ends with", URL: organizations(q.Question)}
 	}
 	if err != nil {
 		return none, o.no(err)
@@ -106,14 +109,15 @@ const public = "https://api.github.com"
 //
 // ONLY A PERSON'S TEST ASKS. GitHub answers 60 such requests an hour for all who share an
 // address, and to make an agent's app takes one of them. So where it does not say, the test
-// says that; and a no refuses nothing, since GitHub hides some accounts from strangers.
-func named(ctx context.Context, run *module.Run, q module.CompanyQuestion) module.CompanyAnswer {
+// says that. A name that GitHub doesn't show is no refusal, since it hides some accounts from
+// strangers: only a person's account is one.
+func named(ctx context.Context, run *module.Run, q module.CompanyQuestion) (module.CompanyAnswer, error) {
 	o := owner{api: apiOf(run, q.Question, module.Nobody), org: q.Company.Text("org")}
 	if !q.Test || o.base != public {
-		return module.CompanyAnswer{}
+		return module.CompanyAnswer{}, nil
 	}
-	is := func(value string) module.CompanyAnswer {
-		return module.CompanyAnswer{Facts: []module.Fact{{Label: "Organization", Value: value}}}
+	is := func(value string) (module.CompanyAnswer, error) {
+		return module.CompanyAnswer{Facts: []module.Fact{{Label: "Organization", Value: value}}}, nil
 	}
 	var there struct{ Login, Name string }
 	switch err := o.get(ctx, o.itself(), nil, &there); {
@@ -122,13 +126,16 @@ func named(ctx context.Context, run *module.Run, q module.CompanyQuestion) modul
 	case !came(err, module.OutcomeGone):
 		return is("Not checked, because GitHub did not say")
 	}
-	found := module.Found{Kind: module.GrantShort, Title: "Organization not found", About: "org",
-		Said: "GitHub shows no organization called " + o.org + ".", Remedy: "Enter the name that its address on GitHub ends with"}
 	if o.get(ctx, "/users/"+url.PathEscape(o.org), nil, nil) == nil {
-		found.Title, found.Said = "Not an organization", o.org+" is a person's account at GitHub, and no organization."
-		found.Remedy = "Enter an organization, which a person can create at GitHub"
+		return module.CompanyAnswer{}, &module.Refused{Said: o.org + " is a person's account at GitHub, and no organization.",
+			Remedy: "Enter an organization, which a person can create at GitHub", URL: organizations(q.Question)}
 	}
-	return module.CompanyAnswer{Found: []module.Found{found}}
+	return module.CompanyAnswer{Found: []module.Found{{
+		Kind: module.GrantShort, Title: "Organization not found", About: "org",
+		Said:   "GitHub shows no organization called " + o.org + ".",
+		Remedy: "Enter the name that its address on GitHub ends with. If GitHub hides it from strangers, connect it all the same",
+		URL:    organizations(q.Question),
+	}}}, nil
 }
 
 // endOf is when the token that GitHub answered stops working, and zero where it says none.
