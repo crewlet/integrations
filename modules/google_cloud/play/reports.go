@@ -91,7 +91,7 @@ func unread(err error, q module.Question) error {
 		return &module.Refused{Said: "Google does not let " + growth.Reader(q) + " read this bucket",
 			Remedy: "A person invites it in Play Console with View app information and download bulk reports, and for sales with View financial data"}
 	}
-	return growth.Told(err, catalog.At)
+	return growth.ToldAnyone(err, catalog.At)
 }
 
 // report lists the monthly reports of a bucket, or reads one.

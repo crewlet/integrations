@@ -57,7 +57,10 @@ func TestACompanysTokenIsHeldToWhatItHasToDo(t *testing.T) {
 			found: []string{"grant_short: Zones not found: The token sees no zone exmaple.org", "coverage_partial"}, facts: "1"},
 		"one that may not see what it holds": {is: func(c *cloudflare) { c.hides = true }, facts: "2"},
 		"one that may not list the zones": {is: func(c *cloudflare) { c.answers["GET /zones"] = refusal(http.StatusForbidden, 9109, "Unauthorized") },
-			refused: "may not read the account's zones. Add Zone: Read"},
+			refused: "Cloudflare does not let the company's token read the account's zones. Add the permission Zone: Read to the token at Cloudflare"},
+		"one that may not look at itself": {is: func(c *cloudflare) {
+			c.answers["GET /tokens/verify"] = refusal(http.StatusForbidden, 9109, "Unauthorized to access requested resource")
+		}, refused: "Crewlet can't see what the company's token may do: Cloudflare does not let it read its own details in this account. Look whether the account ID is its account's, and add the permission Account API Tokens: Edit to the token at Cloudflare"},
 		"one refused with a 400": {is: func(c *cloudflare) {
 			c.answers["GET /tokens/verify"] = refusal(http.StatusBadRequest, 6111, "Invalid format for Authorization header")
 		}, refused: "no valid Cloudflare API token"},

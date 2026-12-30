@@ -2,7 +2,7 @@
 # with agents, tools and events of its own. An agent works in both as one service account.
 format: 1
 name: atlassian
-version: 0.5.1
+version: 0.5.2
 title: Atlassian
 summary: Agents work in Jira and Confluence, each as a service account of its own with the role you choose.
 category: work

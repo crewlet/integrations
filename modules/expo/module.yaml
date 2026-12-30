@@ -3,9 +3,9 @@
 # One more robot that may only view shows the account's projects.
 format: 1
 name: expo
-version: 0.2.2
+version: 0.2.4
 title: Expo
-summary: Each agent builds, submits and updates your apps as a robot user of its own.
+summary: Each agent builds, submits and updates your React Native apps with EAS, as a robot user of its own.
 category: mobile
 hosts: [api.expo.dev]
 
@@ -19,7 +19,7 @@ program:
 company:
   steps:
     - "Find the name of your account or organization on the [Expo dashboard](https://expo.dev/accounts)."
-    - "Connect, then turn agents on under **Agents**. Each one's robot is made at Expo then."
+    - "Connect, then turn agents on under **Agents**. For each agent you make a robot user at Expo, by the steps shown there."
   settings:
     account:
       kind: text

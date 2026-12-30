@@ -19,7 +19,7 @@ func company(ctx context.Context, run *module.Run, q module.CompanyQuestion) (mo
 		return module.CompanyAnswer{}, &module.Refused{Said: "This is no valid Cloudflare API token of this account.",
 			Remedy: "Paste only the token's value, from **Copy** on the token's page, and look whether the account ID is its account's", URL: a.tokensPage()}
 	case err != nil:
-		return module.CompanyAnswer{}, a.reading(err, "itself", tokensWrite)
+		return module.CompanyAnswer{}, a.unseen(err)
 	case own.Status != active:
 		return module.CompanyAnswer{}, &module.Refused{Said: "Cloudflare says that this token is " + own.Status + ", so nothing can be done with it.",
 			Remedy: "Turn it on again at Cloudflare, or create a new one", URL: a.tokensPage()}

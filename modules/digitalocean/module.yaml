@@ -4,9 +4,9 @@
 # agent is turned off.
 format: 1
 name: digitalocean
-version: 0.1.2
+version: 0.1.5
 title: DigitalOcean
-summary: Each agent works on your team's resources with a personal access token of its own.
+summary: Each agent works on your team's Droplets and other resources with a personal access token of its own.
 category: cloud
 hosts: [api.digitalocean.com, cloud.digitalocean.com, mcp.digitalocean.com]
 
@@ -33,7 +33,7 @@ program:
 company:
   steps:
     - "Find your team's name in the team menu of the [control panel](https://cloud.digitalocean.com/account/team)."
-    - "Connect, then turn agents on under **Agents**. Each one's token is made at DigitalOcean then, and the first proves the team."
+    - "Connect, then turn agents on under **Agents**. For each agent you make a token at DigitalOcean, by the steps shown there. The first agent's token also shows whether the team is the one you named."
   settings:
     team:
       kind: text
@@ -43,7 +43,8 @@ company:
     atlas_token:
       kind: secret
       label: Token for the atlas
-      hint: "Shows what the team runs in the atlas. It is made for that alone and can change nothing: the README lists its eight scopes."
+      hint: "Shows what the team runs in the atlas. It is made for that alone, with the eight scopes under **More**, and can change nothing."
+      more: "Under **Custom Scopes**, tick **account:read**, **droplet:read**, **kubernetes:read**, **database:read**, **load_balancer:read**, **domain:read**, **app:read** and **project:read**, and no other."
       optional: true
       shape: {pattern: "dop_v1_[0-9a-f]{64}", says: "a personal access token, which starts with dop_v1_"}
   check: {by: program}

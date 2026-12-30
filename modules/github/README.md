@@ -6,7 +6,7 @@ Each agent is a **GitHub App of its own** in your organization. It reads, pushes
 
 ## Connect
 
-You need the **organization**, as in `github.com/acme`. Leave both addresses as they are, unless you host GitHub yourself: then give your server's, such as `https://github.example.com`, and its API's, `https://github.example.com/api/v3`. On github.com the form's **Test** says whether there is such an organization.
+You need the **organization**, as in `github.com/acme`. Leave both addresses as they are, unless you host GitHub yourself: then give your server's, such as `https://github.example.com`, and its API's, `https://github.example.com/api/v3`. On github.com the form's **Test** says whether GitHub shows such an organization. It hides some from strangers, and one of those can be connected all the same.
 
 Then choose **which GitHub activity should reach your agents**:
 
@@ -74,6 +74,7 @@ For a person to be mentioned by an agent, give their **GitHub username** on thei
 - A link to a pull request in a chat shows its title and whether it is open or merged.
 - A task can wait until a pull request is merged.
 - An agent can ask to merge one. Once that is allowed, Crewlet merges exactly the commit it asked about, as that agent's app.
+- Checks that you require for such a merge under **Delegated decisions** go by the names GitHub shows. For a workflow that is the name of its job, not of the workflow.
 - An agent can wait for something at GitHub: the latest run of a workflow, a text in its logs, the checks of a branch, or a deployment.
 
 ## The atlas

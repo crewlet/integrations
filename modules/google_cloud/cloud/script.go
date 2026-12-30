@@ -30,6 +30,9 @@ const provider = `gcloud iam workload-identity-pools providers describe "${PROVI
 // at its end. ALL OF IT IS IN A SUBSHELL, so that one that stops does not close Cloud Shell.
 func draw(_ context.Context, _ *module.Run, q module.DrawQuestion) (module.DrawAnswer, error) {
 	c := q.Company
+	if !c.Has("identity_project") {
+		return module.DrawAnswer{}, &module.Refused{Said: "The script has the Identity project ID in it.", Remedy: "Type that first"}
+	}
 	parts := []string{helpersPart, setupPart}
 	if projects := c.List("projects"); len(projects) > 0 {
 		parts = append(parts, preparePart)

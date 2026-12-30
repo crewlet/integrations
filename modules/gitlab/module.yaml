@@ -3,7 +3,7 @@
 # webhook, which the program keeps as well, brings what happens there.
 format: 1
 name: gitlab
-version: 0.1.3
+version: 0.1.4
 title: GitLab
 summary: Each agent gets a service account of its own in your group, so it owns what it builds.
 category: code
@@ -14,7 +14,7 @@ program: {protocol: 1}
 company:
   steps:
     - "Find the path of your [top-level group](https://gitlab.com/dashboard/groups), or of the one on your own GitLab."
-    - "As an owner of that group, create a [legacy personal access token](https://gitlab.com/-/user_settings/personal_access_tokens/legacy/new) with the scope **api**. On your own GitLab an administrator's token can do more."
+    - "As an owner of that group, create a [personal access token](https://gitlab.com/-/user_settings/personal_access_tokens/legacy/new) with the scope **api**. Where GitLab offers more than one kind, choose **Legacy token**. On your own GitLab an administrator's token can do more."
     - "Paste it here and test it."
   settings:
     url:
@@ -31,7 +31,7 @@ company:
     token:
       kind: secret
       label: Access token
-      hint: "A legacy personal access token with the scope **api**, from an owner of the group."
+      hint: "A personal access token with the scope **api**, from an owner of the group. Where GitLab offers more than one kind, choose **Legacy token**."
       more: "Crewlet makes and looks after the agents' accounts with it, and keeps the webhook. It never reaches an agent. An administrator's token on your own GitLab also lets Crewlet block an account that is turned off."
     projects:
       kind: list

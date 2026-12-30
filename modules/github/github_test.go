@@ -267,6 +267,14 @@ func refused(t *testing.T, err error, said, remedy string) {
 	}
 }
 
+// opens holds the refusal err to lead a person to this page.
+func opens(t *testing.T, err error, page string) {
+	t.Helper()
+	if r, ok := err.(*module.Refused); ok && r.URL != page { //nolint:errorlint // see refused
+		t.Errorf("%q leads to %q, want %q", r.Said, r.URL, page)
+	}
+}
+
 // failed holds err to be a fault, which ends the asking, and to say this.
 func failed(t *testing.T, err error, says string) {
 	t.Helper()

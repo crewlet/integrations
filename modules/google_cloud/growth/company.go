@@ -12,8 +12,7 @@ import (
 )
 
 const (
-	usage   = "https://serviceusage.googleapis.com/v1/projects/"
-	library = "https://console.cloud.google.com/apis/library/"
+	usage = "https://serviceusage.googleapis.com/v1/projects/"
 
 	// readerMark is what the company's reader says of itself at Google.
 	readerMark = "Made by Crewlet to read for the company."
@@ -48,19 +47,19 @@ func (s Setup) Check(ctx context.Context, run *module.Run, q module.CompanyQuest
 	var out module.CompanyAnswer
 	off, err := s.off(ctx, c, q.Question)
 	if err != nil {
-		return out, refused(q.Question, err)
+		return out, refused(err)
 	}
 	if len(off) > 0 {
 		if !q.Test {
 			at := usage + url.PathEscape(q.Base.Text("identity_project")) + "/services:batchEnable"
 			if err = Do(ctx, c, http.MethodPost, at, map[string]any{"serviceIds": off}, nil); err != nil {
-				return out, refused(q.Question, err)
+				return out, refused(err)
 			}
 		}
 		found := module.Found{
 			Kind: module.CoveragePartial, Title: "APIs that are off",
-			Said:   strings.Join(off, ", ") + " is off in the identity project, so agents can't use all of " + s.At + ".",
-			Remedy: "Save the form, and Crewlet turns it on", URL: library + off[0] + "?project=" + url.QueryEscape(q.Base.Text("identity_project")),
+			Said:   "Off in the identity project: " + strings.Join(off, ", ") + ". Until that changes, agents can't use all of " + s.At + ".",
+			Remedy: "Save the form, and Crewlet turns on what is off",
 		}
 		if !q.Test {
 			found.Title, found.Remedy = "APIs that were just turned on", "Wait a few minutes until Google has them on everywhere"
@@ -73,7 +72,7 @@ func (s Setup) Check(ctx context.Context, run *module.Run, q module.CompanyQuest
 	}
 	id, err := s.reader(ctx, c, q)
 	if err != nil {
-		return out, refused(q.Question, err)
+		return out, refused(err)
 	}
 	if id != "" && id != q.Company.Text(ReaderID) && !q.Test {
 		out.Keep = map[string]string{ReaderID: id}
