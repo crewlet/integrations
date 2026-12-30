@@ -4,9 +4,9 @@
 # changes an administrator allows first.
 format: 1
 name: app_store_connect
-version: 0.1.2
+version: 0.1.3
 title: App Store Connect
-summary: Each agent works on its own apps with its own team key, and an administrator allows what customers will see.
+summary: Agents work on your iOS apps for iPhone and iPad, TestFlight included, each with its own team key from Apple. An administrator allows what customers will see.
 category: mobile
 hosts: [api.appstoreconnect.apple.com]
 
