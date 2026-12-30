@@ -195,7 +195,7 @@ func resourcesPart(ctx context.Context, run *module.Run, q module.AtlasQuestion)
 		if f.exchange {
 			return out, g.signingIn(err)
 		}
-		return out, &module.Refused{Said: "The atlas's account " + g.email("crewlet-atlas") + " can't search yet: " + f.told(), Remedy: scriptAgain, URL: page("serviceaccounts", g.identity)}
+		return out, &module.Refused{Said: "The atlas's account " + g.email("crewlet-atlas") + " can't search yet: " + f.told(), Remedy: scriptAgain, URL: shell}
 	}
 	if err != nil {
 		return out, err

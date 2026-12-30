@@ -370,7 +370,7 @@ func (g google) converge(ctx context.Context, email string, want module.Access, 
 		listed := is.holds(member(g.provisioner())).beside(project)
 		for _, r := range target {
 			if !ofALevel(r, project) && !slices.Contains(listed, r) {
-				return out, &module.Refused{Said: "The grants list of " + project + " does not have " + r + ", so Crewlet can't give it there.", URL: page("iam", project),
+				return out, &module.Refused{Said: "The grants list of " + project + " does not have " + r + ", so Crewlet can't give it there.", URL: shell,
 					Remedy: "Add it under **Roles agents may ask for** and run the setup script again, or take the grant away from this agent"}
 			}
 		}
@@ -435,9 +435,9 @@ func (g google) changing(err error, project string) error {
 		return &module.Refused{Said: "Your organization lets no account of " + g.identity + " into " + project + ": " + f.told(), URL: page("orgpolicies", project),
 			Remedy: "Add the identity project's organization to the policy iam.allowedPolicyMemberDomains or iam.managed.allowedPolicyMembers there"}
 	case f.outcome == module.OutcomeForbidden && project != "":
-		return &module.Refused{Said: "Crewlet may not change who works in " + project + ": " + f.told(), Remedy: runAgain, URL: at}
+		return &module.Refused{Said: "Crewlet may not change who works in " + project + ": " + f.told(), Remedy: runAgain, URL: shell}
 	case f.outcome == module.OutcomeForbidden:
-		return &module.Refused{Said: "Crewlet may not manage the accounts of " + g.identity + ": " + f.told(), Remedy: scriptAgain, URL: at}
+		return &module.Refused{Said: "Crewlet may not manage the accounts of " + g.identity + ": " + f.told(), Remedy: scriptAgain, URL: shell}
 	}
 	return &module.Refused{Said: "Google refused that: " + f.told(), Remedy: "Settle what Google names there, then try again", URL: at}
 }

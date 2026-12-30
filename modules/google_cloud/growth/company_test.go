@@ -118,7 +118,7 @@ func TestAProductWithoutGoogleCloudsSignIn(t *testing.T) {
 		says, not []string
 	}{
 		"the sign-in": {`401 The target service indicated by the "audience" parameters is invalid.`, []string{"does not let Crewlet in through the Google Cloud connection", "Open Google Cloud", "press Test"}, []string{"its roles", "audience"}},
-		"its roles":   {"403 The caller does not have permission.", []string{"look after agents' accounts", "setup script again", "its roles"}, []string{"press Test"}},
+		"its roles":   {"403 The caller does not have permission.", []string{"look after agents' accounts", "setup script again", "its roles", "https://shell.cloud.google.com/"}, []string{"press Test"}},
 	} {
 		g.Refuse[at] = c.no
 		_, err := e.Company(true)
@@ -127,7 +127,7 @@ func TestAProductWithoutGoogleCloudsSignIn(t *testing.T) {
 			t.Errorf("%s: it says %v, want a refusal", name, err)
 			continue
 		}
-		words := r.Said + " " + r.Remedy
+		words := r.Said + " " + r.Remedy + " " + r.URL
 		for _, one := range c.says {
 			if !strings.Contains(words, one) {
 				t.Errorf("%s: it says %q, want %q", name, words, one)

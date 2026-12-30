@@ -89,7 +89,7 @@ func find(ctx context.Context, c *http.Client, q module.Question, by string) (se
 
 // refused is err as a person is told it, where it is the module's own account that Google lets
 // nothing do. ITS SIGN-IN IS GOOGLE CLOUD'S, whose test tells the reasons for a no apart.
-func refused(q module.Question, err error) error {
+func refused(err error) error {
 	switch f, _ := errors.AsType[*Fault](err); {
 	case Came(err, module.OutcomeRefused):
 		return &module.Refused{Said: "Google does not let Crewlet in through the Google Cloud connection, which this one rests on.",
@@ -97,7 +97,7 @@ func refused(q module.Question, err error) error {
 	case Came(err, module.OutcomeForbidden):
 		return &module.Refused{Said: "Google does not let Crewlet look after agents' accounts" + colon(f.Said),
 			Remedy: "Run Google Cloud's setup script again, which gives crewlet-provisioner its roles",
-			URL:    console + url.QueryEscape(q.Base.Text("identity_project"))}
+			URL:    "https://shell.cloud.google.com/"}
 	}
 	return err
 }
@@ -124,7 +124,7 @@ func (i Identity) Accounts(ctx context.Context, run *module.Run, q module.Accoun
 		}
 		a, there, err := find(ctx, run.HTTP(provisioner), q.Question, id)
 		if err != nil || !there {
-			return module.Account{}, refused(q.Question, err)
+			return module.Account{}, refused(err)
 		}
 		out := module.Account{There: true, On: !a.Disabled, ID: a.ID, Name: a.Email, Also: []string{a.Email}}
 		switch {
@@ -224,7 +224,7 @@ func (i Identity) Change(ctx context.Context, run *module.Run, q module.ChangeQu
 		return i.given(ctx, run, q, at)
 	case "enable 0":
 		err := Do(ctx, c, http.MethodPost, at+":enable", map[string]any{}, nil)
-		return module.ChangeAnswer{Settles: settles}, refused(q.Question, err)
+		return module.ChangeAnswer{Settles: settles}, refused(err)
 	case "disable 0":
 		out := module.ChangeAnswer{Off: true, Settles: settles}
 		if onAt(beside) {
@@ -232,7 +232,7 @@ func (i Identity) Change(ctx context.Context, run *module.Run, q module.ChangeQu
 		} else if err := Do(ctx, c, http.MethodPost, at+":disable", map[string]any{}, nil); Came(err, module.OutcomeGone) {
 			return module.ChangeAnswer{Gone: true}, nil
 		} else if err != nil {
-			return module.ChangeAnswer{}, refused(q.Question, err)
+			return module.ChangeAnswer{}, refused(err)
 		}
 		if users := i.users(q.Question); users != nil {
 			out = users.takenOut(ctx, run, q.Question, m, out)
@@ -244,7 +244,7 @@ func (i Identity) Change(ctx context.Context, run *module.Run, q module.ChangeQu
 		}
 		err := Do(ctx, c, http.MethodDelete, at, nil, nil)
 		if err != nil && !Came(err, module.OutcomeGone) {
-			return module.ChangeAnswer{}, refused(q.Question, err)
+			return module.ChangeAnswer{}, refused(err)
 		}
 		return module.ChangeAnswer{Gone: true}, nil
 	default:
@@ -277,7 +277,7 @@ func (i Identity) create(ctx context.Context, run *module.Run, q module.ChangeQu
 	a, there, err := find(ctx, c, q.Question, email)
 	switch {
 	case err != nil:
-		return module.ChangeAnswer{}, refused(q.Question, err)
+		return module.ChangeAnswer{}, refused(err)
 	case there && !ours(a):
 		return module.ChangeAnswer{}, &module.Refused{Said: "The identity project already has an account " + email + ", which Crewlet did not make for this agent.",
 			Remedy: "Delete it if nobody uses it. The next sync then makes a new one", URL: console + url.QueryEscape(q.Base.Text("identity_project"))}
@@ -295,7 +295,7 @@ func (i Identity) create(ctx context.Context, run *module.Run, q module.ChangeQu
 		}, &a)
 	}
 	if err = cmp.Or(err, kept.Err()); err != nil {
-		return module.ChangeAnswer{}, refused(q.Question, err)
+		return module.ChangeAnswer{}, refused(err)
 	}
 	return module.ChangeAnswer{ID: a.ID, Name: a.Email, Also: []string{a.Email}, Settles: settles}, nil
 }
@@ -329,7 +329,7 @@ func (i Identity) issues(ctx context.Context, c *http.Client, q module.Question,
 	case Came(err, module.OutcomeGone):
 		return module.ChangeAnswer{Settles: settles, Did: later}, nil
 	case err != nil || !done:
-		return module.ChangeAnswer{}, refused(q, err)
+		return module.ChangeAnswer{}, refused(err)
 	}
 	return module.ChangeAnswer{Settles: settles}, nil
 }
