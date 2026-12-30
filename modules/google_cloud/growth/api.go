@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,8 +53,57 @@ func Refuse(format string, args ...any) *module.Refused {
 	return &module.Refused{Said: fmt.Sprintf(format, args...)}
 }
 
-// Told is err as an agent reads it. at is what the product is called.
+// Told is err as an agent reads it, whose own account made the call. at is what the product is
+// called.
+//
+// A NO OF GOOGLE'S IS ABOUT WHOEVER MADE THE CALL, and what to do about it is too. So what the
+// company asks has words of its own: [ToldSignedIn] where a person signed in for it, and
+// [ToldReader] where its reader looks.
 func Told(err error, at string) error {
+	switch f, _ := errors.AsType[*Fault](err); {
+	case Came(err, module.OutcomeRefused):
+		return &module.Refused{Said: "Google does not let Crewlet sign in as this agent" + colon(f.Said),
+			Remedy: "Look at what this agent's row on the Agents tab asks for"}
+	case Came(err, module.OutcomeForbidden):
+		return &module.Refused{Said: at + " does not let this agent do that" + colon(f.Said),
+			Remedy: "Look at what this agent's row on the Agents tab asks for. Some methods need a higher role, which the tool operations names"}
+	}
+	return ToldAnyone(err, at)
+}
+
+// ToldSignedIn is err as a person reads it, of a call with the company's own sign-in. who may
+// sign in there, as Google calls them.
+func ToldSignedIn(err error, at, who string) error {
+	switch f, _ := errors.AsType[*Fault](err); {
+	case Came(err, module.OutcomeRefused):
+		return &module.Refused{Said: "Google does not take the company's sign-in" + colon(f.Said),
+			Remedy: "Sign in again on the connection's settings"}
+	case Came(err, module.OutcomeForbidden):
+		return &module.Refused{Said: at + " does not let the person who signed in do that" + colon(f.Said),
+			Remedy: "Sign in as " + who + " on the connection's settings"}
+	}
+	return ToldAnyone(err, at)
+}
+
+// ToldReader is err as a person reads it, of a call of the company's reader ([Reader]). gives is
+// what a person does so that the product shows it what the company has.
+func ToldReader(err error, at string, q module.Question, gives module.Waits) error {
+	switch f, _ := errors.AsType[*Fault](err); {
+	case Came(err, module.OutcomeRefused):
+		return &module.Refused{Said: "Google does not let Crewlet sign in as the company's reader, " + Reader(q) + colon(f.Said),
+			Remedy: "Save the connection's form, which makes that account again where it is gone. If Google still says no, " +
+				"turn the account on where it is off, or run Google Cloud's setup script again",
+			URL: console + url.QueryEscape(q.Base.Text("identity_project"))}
+	case Came(err, module.OutcomeForbidden) && f.off():
+		return switchedOff(at)
+	case Came(err, module.OutcomeForbidden):
+		return &module.Refused{Said: at + " does not let the company's reader, " + Reader(q) + ", do that" + colon(f.Said), Remedy: gives.For, URL: gives.URL}
+	}
+	return ToldAnyone(err, at)
+}
+
+// ToldAnyone is err in words that fit whoever made the call: an outage, or a no to the call itself.
+func ToldAnyone(err error, at string) error {
 	f, is := errors.AsType[*Fault](err)
 	switch {
 	case !is:
@@ -62,14 +112,19 @@ func Told(err error, at string) error {
 		return Refuse("%s asks for fewer calls. Try again later%s", at, colon(f.Said))
 	case f.Down():
 		return Refuse("%s did not answer (%d). Try again in a few minutes.", at, f.Status)
-	case f.Outcome == module.OutcomeRefused:
-		return &module.Refused{Said: "Google does not let Crewlet sign in as this agent" + colon(f.Said),
-			Remedy: "Look at what this agent's row on the Agents tab asks for"}
-	case f.Outcome == module.OutcomeForbidden:
-		return &module.Refused{Said: at + " does not let this agent do that" + colon(f.Said),
-			Remedy: "Look at what this agent's row on the Agents tab asks for. Some methods need a higher role, which the tool operations names"}
 	}
 	return Refuse("%s refused this%s", at, colon(cmp.Or(f.Said, strconv.Itoa(f.Status))))
+}
+
+// off reports whether Google says that the API is off in the project that the call counts for.
+func (f *Fault) off() bool {
+	return slices.Contains(f.Reasons, "SERVICE_DISABLED") || slices.Contains(f.Reasons, "accessNotConfigured")
+}
+
+// switchedOff is what a person reads of that.
+func switchedOff(at string) *module.Refused {
+	return &module.Refused{Said: "The API of " + at + " is off in the identity project.",
+		Remedy: "Save the connection's form, which turns it on, and wait a few minutes"}
 }
 
 // colon is what else was said behind a colon, or a full stop where that is nothing.

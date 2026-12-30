@@ -43,7 +43,7 @@ func (e *Engine) Webhook(agent string, want module.Want, address string, test bo
 	case kept && address == "":
 		return module.WebhookAnswer{}, errors.New("the engine asks for no webhook without a public address")
 	}
-	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, within: time.Minute, memory: &e.memory}
+	r := &run{Engine: e, do: "webhook", writes: !test, keeping: kept && !test, records: kept, within: time.Minute, memory: &e.memory}
 	question := map[string]any{"want": want, "address": address, "test": test}
 	about := r.asks
 	if !kept {
