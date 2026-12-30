@@ -3,7 +3,7 @@
 # an admin has signed in. Every call is signed as that account and held to the agent's apps first.
 # What the store shows is changed in an edit, which the program plans whole.
 title: Google Play
-summary: Agents read reviews, vitals and reports of your Android apps, halt a rollout at once, and ask before a release, a reply or a listing goes out.
+summary: Agents read reviews, vitals and reports of your Android apps in the Play Store, halt a rollout at once, and ask before a release, a reply or a listing goes out.
 category: mobile
 hosts:
   - androidpublisher.googleapis.com
