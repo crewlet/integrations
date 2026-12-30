@@ -5,9 +5,9 @@
 # runs one script in CloudShell, which makes the stack that says so.
 format: 1
 name: aws
-version: 0.1.1
+version: 0.1.2
 title: AWS
-summary: Agents work in your AWS account, each with an IAM role of its own that signs in for 15 minutes at a time.
+summary: Agents work with EC2, S3, Lambda and more in your Amazon Web Services account, each with an IAM role of its own that signs in for 15 minutes at a time.
 category: cloud
 hosts:
   - "rolesanywhere.{company.home_region}.amazonaws.com"
