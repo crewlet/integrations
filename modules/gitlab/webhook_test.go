@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -12,7 +15,7 @@ import (
 // kept is the webhook seen to by a sync.
 func kept(t *testing.T, e *moduletest.Engine) module.WebhookAnswer {
 	t.Helper()
-	answer, err := e.Webhook(module.WantKept, hooksAddress, false)
+	answer, err := e.Webhook("", module.WantKept, hooksAddress, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +62,7 @@ func TestTheWebhookIsMadeOnceAndPutRight(t *testing.T) {
 	} {
 		change()
 		g.wrote = nil
-		look, err := e.Webhook(module.WantKept, hooksAddress, true)
+		look, err := e.Webhook("", module.WantKept, hooksAddress, true)
 		if err != nil || len(look.Found) != 1 || look.Found[0].Kind != module.IngressBlocked || len(g.wrote) > 0 {
 			t.Errorf("%s: a look finds %+v (%v), and wrote %q", what, look.Found, err, g.wrote)
 		}
@@ -99,7 +102,7 @@ func TestSomebodyElsesWebhookIsLeftAlone(t *testing.T) {
 	if len(g.hooks[""]) != 2 {
 		t.Fatalf("the group has %v", g.hooks[""])
 	}
-	if _, err := e.Webhook(module.WantGone, hooksAddress, false); err != nil {
+	if _, err := e.Webhook("", module.WantGone, hooksAddress, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(g.hooks[""]) != 1 || len(g.hooks["acme/shop"]) > 0 {
@@ -129,7 +132,7 @@ func TestWhereTheWebhookGoes(t *testing.T) {
 	}
 
 	g.plan, e.Given["webhook_on"] = "free", "group"
-	_, err := e.Webhook(module.WantKept, hooksAddress, false)
+	_, err := e.Webhook("", module.WantKept, hooksAddress, false)
 	if no := refusal(t, err); !strings.Contains(no.Said, "has no webhooks of a group") {
 		t.Errorf("the group by choice on a free plan is told as %+v", no)
 	}
@@ -145,7 +148,7 @@ func TestWhereTheWebhookGoes(t *testing.T) {
 	// A PLAN THAT CAN'T BE READ IS NOT A FREE ONE.
 	g = newGitLab(t)
 	g.deny["GET /namespaces/1"] = http.StatusBadGateway
-	if _, err := connected(t, g).Webhook(module.WantKept, hooksAddress, false); err == nil || len(g.wrote) > 0 {
+	if _, err := connected(t, g).Webhook("", module.WantKept, hooksAddress, false); err == nil || len(g.wrote) > 0 {
 		t.Errorf("an unreadable plan comes to %v, and wrote %q", err, g.wrote)
 	}
 }
@@ -154,8 +157,70 @@ func TestWhereTheWebhookGoes(t *testing.T) {
 func TestAGitLabThatCannotSign(t *testing.T) {
 	g := newGitLab(t)
 	g.unsigned = true
-	_, err := connected(t, g).Webhook(module.WantKept, hooksAddress, false)
+	_, err := connected(t, g).Webhook("", module.WantKept, hooksAddress, false)
 	if no := refusal(t, err); no.Remedy != "Update GitLab to 19.1 or newer" || len(g.hooks[""]) > 0 {
 		t.Errorf("is told %+v, and leaves %v", no, g.hooks)
+	}
+}
+
+// TestEveryEventSaysWhenItHappened: of the times that GitLab documents for each kind of event, the
+// definition takes the one of what has just happened. An approval leaves the others as they were.
+func TestEveryEventSaysWhenItHappened(t *testing.T) {
+	definition, err := os.ReadFile("module.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`\n  at: \[(.+)\]\n`).FindSubmatch(definition)
+	kinds := regexp.MustCompile(`object_kind: ([a-z_]+)`).FindAllSubmatch(definition, -1)
+	if line == nil || len(kinds) == 0 {
+		t.Fatal("the definition names no time, or no event")
+	}
+	const before, now = "2026-01-16T05:56:22.000Z", "2026-01-16T05:58:26.000Z"
+	documented := map[string]row{
+		"issue":         {"created_at": before, "updated_at": now},
+		"merge_request": {"created_at": before, "updated_at": before, "actioned_at": now},
+		"note":          {"created_at": before, "updated_at": now},
+		"pipeline":      {"created_at": before, "finished_at": now},
+	}
+	for _, kind := range kinds {
+		var at any
+		for _, path := range strings.Split(string(line[1]), ", ") {
+			if at = documented[string(kind[1])][strings.TrimPrefix(path, "object_attributes.")]; at != nil {
+				break
+			}
+		}
+		if at != now {
+			t.Errorf("an event of kind %s happened at %v by the definition", kind[1], at)
+		}
+	}
+}
+
+// TestAnIssueHasAWriterOnlyWhereTheyOpenedIt: one that somebody moves to another project opens there
+// once more, with the text of its first author, and names whoever moved it as the one who acts.
+func TestAnIssueHasAWriterOnlyWhereTheyOpenedIt(t *testing.T) {
+	e := connected(t, newGitLab(t))
+	for what, c := range map[string]struct{ issue, want string }{
+		"opened":                             {`"author_id":7,"last_edited_at":null`, `{"writer":"ana"}`},
+		"moved by somebody else":             {`"author_id":9,"last_edited_at":null`, `{}`},
+		"moved by its author after a change": {`"author_id":7,"last_edited_at":"2026-01-16T05:56:22.000Z"`, `{}`},
+		"of nobody":                          {`"author_id":null`, `{}`},
+	} {
+		got, err := e.Fetch(module.Delivery{Body: json.RawMessage(
+			`{"object_kind":"issue","user":{"id":7,"username":"ana"},"object_attributes":{"action":"open",` + c.issue + `}}`)})
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+			continue
+		}
+		same(t, what, got, c.want)
+	}
+
+	definition, err := os.ReadFile("module.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, event, _ := strings.Cut(string(definition), "\n    - when: {object_kind: issue, object_attributes.action: open}\n")
+	event, _, _ = strings.Cut(event, "\n    - when: ")
+	if !strings.Contains(event, "\n      writer: fetched.writer\n") {
+		t.Errorf("the definition has another writer for an issue that opens:\n%s", event)
 	}
 }

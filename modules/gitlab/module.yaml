@@ -3,7 +3,7 @@
 # webhook, which the program keeps as well, brings what happens there.
 format: 1
 name: gitlab
-version: 0.1.3
+version: 0.1.4
 title: GitLab
 summary: Each agent gets a service account of its own in your group, so it owns what it builds.
 category: code
@@ -318,10 +318,14 @@ webhook:
   # webhooks of a group.
   missed: {by: program, horizon: 168h, pace: 13s}
   id: header.webhook-id
+  # When it happened. An approval or a new reviewer leaves `updated_at` as it was, so a merge
+  # request's own time comes first, and a pipeline has only that of its end.
+  at: [object_attributes.actioned_at, object_attributes.finished_at, object_attributes.updated_at]
   # What an event is about goes by the project's number, which outlives another name and a
   # move. People read its path among the facts.
   events:
     - when: {object_kind: issue, object_attributes.action: open}
+      fetch: {by: program}
       did: A GitLab issue was opened
       do: >-
         If it is assigned to you, the work is yours. Make any code change it needs in your own checkout, and open the
@@ -336,7 +340,8 @@ webhook:
       title: object_attributes.title
       link: object_attributes.url
       text: object_attributes.description
-      writer: user.username
+      # An issue that somebody moves here opens too, and has what its first author wrote.
+      writer: fetched.writer
       whole: true
       facts: {Project: project.path_with_namespace}
     - when: {object_kind: issue, object_attributes.action: reopen}
