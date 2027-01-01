@@ -30,7 +30,6 @@ jobs:
       contents: read
     outputs:
       sdk: ${{ steps.look.outputs.sdk }}
-      store: ${{ steps.look.outputs.store }}
       modules: ${{ steps.look.outputs.modules }}
       touched: ${{ steps.look.outputs.touched }}
     steps:
@@ -208,66 +207,12 @@ jobs:
         env:
           CREWLET_REGISTRY_USER: ${{ github.actor }}
           CREWLET_REGISTRY_TOKEN: ${{ github.token }}
-        run: scripts/crewlet.sh module push "$MODULE"-*.tar.gz "ghcr.io/crewlet/integrations/$MODULE" | tee published
-      - name: say how the store lists it
-        run: |
-          {
-            echo "To offer it in the store, add this under \`versions\` in \`store/$MODULE.yaml\`:"
-            echo
-            echo '```yaml'
-            sed -nE "s|^ghcr\.io/.*:(.*)|  \1:\n    published: $(date -u +%F)|p; s|^(sha256:.*)|    digest: \"\1\"|p" published
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-  store:
-    needs: changed
-    if: needs.changed.outputs.store == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: fetch and read every version listed
-        run: scripts/crewlet.sh module store store
-
-  list:
-    name: publish the store's list
-    needs: store
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    # The key is this environment's, which only main may use.
-    environment: store
-    # One at a time and none ended midway: an engine refuses a list older than the one it has.
-    concurrency:
-      group: store
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: sign the list and publish it
-        env:
-          CREWLET_STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
-          CREWLET_REGISTRY_USER: ${{ github.actor }}
-          CREWLET_REGISTRY_TOKEN: ${{ github.token }}
-        run: |
-          if [ -z "$CREWLET_STORE_SIGNING_KEY" ]; then
-            echo "::notice::The environment \"store\" has no STORE_SIGNING_KEY yet, so the list is not published."
-            exit 0
-          fi
-          scripts/crewlet.sh module store store ghcr.io/crewlet/integrations/store
+        run: scripts/crewlet.sh module push "$MODULE"-*.tar.gz "ghcr.io/crewlet/integrations/$MODULE"
 
   # The one name a rule on main has to ask for.
   checked:
     if: always()
-    needs: [changed, sign-off, sdk, module, store]
+    needs: [changed, sign-off, sdk, module]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

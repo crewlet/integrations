@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# What a job has to look at after the commits since $1, as its outputs: `sdk` and `store`
-# are true or false, `touched` lists the modules those commits change, as JSON, and
-# `modules` the ones to check.
+# What a job has to look at after the commits since $1, as its outputs: `sdk` is
+# true or false, `touched` lists the modules those commits change, as JSON, and `modules`
+# the ones to check.
 #
 # A change to the checks themselves, or no $1, checks everything. It touches no module, so it
 # publishes none.
@@ -29,7 +29,6 @@ under() { if grep -q "^$1/" <<<"$files"; then echo true; else echo false; fi; }
 
 {
   echo "sdk=$(under sdk)"
-  echo "store=$(under store)"
   echo "touched=$touched"
   echo "modules=$(modules <<<"$files")"
 } | tee -a "${GITHUB_OUTPUT:-/dev/null}"
