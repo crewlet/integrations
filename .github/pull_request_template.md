@@ -4,6 +4,6 @@
 
 ## Checklist
 
-- [ ] It changes one module, the SDK or the store
+- [ ] It changes one module or the SDK
 - [ ] Tests and the docs page cover the change
 - [ ] Commit subjects and the title are `type(scope): summary`, and every commit is signed off

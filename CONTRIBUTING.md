@@ -4,8 +4,8 @@ The engine's [contributing guide](https://github.com/crewlet/crewlet/blob/main/C
 
 What this repository adds:
 
-- The scope is the module's folder name (`feat(datadog): …`), `sdk` or `store`.
-- One pull request changes one module, the SDK or the store, never two of them.
+- The scope is the module's folder name (`feat(datadog): …`) or `sdk`.
+- One pull request changes one module or the SDK, never two of them.
 - What a module cannot do with the SDK is fixed in the SDK or the engine, never around them in the module.
 - Tests replay recorded answers. They never call a vendor, and no recording holds a real key, host or name.
 
@@ -13,7 +13,9 @@ What this repository adds:
 
 1. **Raise `version` in its `module.yaml`** with every change to what its package holds: the definition, the program, the README, the logo and the licence. A published version keeps its bytes for good, so the checks refuse a change without a new one.
 2. **Merge.** `main` publishes the package that was checked to `ghcr.io/crewlet/integrations/<name>`.
-3. **List it** in [`store/`](store/README.md) with a second pull request. The run on `main` prints the lines to add.
+3. **List a new module on [Crewlet Hub](https://github.com/crewlet/hublet)** by sending [its form](https://github.com/crewlet/hublet/issues/new?template=integration.yml) once, with `crewlet/integrations` and the folder `modules/<name>`. Crewlet offers what the Hub lists.
+
+The Hub looks for new versions every hour and opens a pull request there for each module that has one, so a module that is listed needs only the first two steps.
 
 To build and check one on your machine, with Go and Docker:
 

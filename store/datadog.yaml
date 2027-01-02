@@ -1,9 +1,0 @@
-publisher: Crewlet
-source: ghcr.io/crewlet/integrations/datadog
-versions:
-  0.2.0:
-    published: 2026-12-27
-    digest: "sha256:e5890d7ce0cdd81828cb99f2703112f19a317f85f6750c14357397f46988ec12"
-  0.2.1:
-    published: 2026-12-29
-    digest: "sha256:0cfefc284584c6f21fa722248924b971321640fe2c75fbc999721ed5942e5028"
